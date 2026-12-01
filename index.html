@@ -163,10 +163,10 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
       </div>
     </div>
     <div class="card" id="cloudCard">
-      <p class="eyebrow">雲端總表（Google 試算表）</p>
-      <p class="hint" id="cloudStatus" style="margin:0"></p>
-      <div class="row" id="cloudBtns" style="margin-top:8px"></div>
-      <details id="cloudSet" style="margin-top:8px"><summary class="hint" style="cursor:pointer;margin:0">設定雲端總表</summary>
+      <a class="btn primary" id="cloudLink" href="https://docs.google.com/spreadsheets/d/1nKfNnVmgw2iVCpK-fbWl01qD2FaMsIojruRED776qQM/edit?gid=0#gid=0" target="_blank" rel="noopener" style="width:100%;justify-content:center;text-decoration:none">📊 開啟繪圖總表</a>
+      <p class="hint" id="cloudStatus" style="margin:6px 0 0" hidden></p>
+      <div class="row" id="cloudBtns" hidden></div>
+      <details id="cloudSet" hidden><summary class="hint" style="cursor:pointer;margin:0">設定雲端總表</summary>
         <ol class="hint" style="padding-left:18px;line-height:1.6">
           <li>用電腦打開「繪圖總表」試算表 → <b>擴充功能 › Apps Script</b>。</li>
           <li>把原本的內容全部刪掉，貼上程式碼（按下方「複製程式碼」），按 💾 儲存。</li>
@@ -1615,6 +1615,8 @@ function renderCloud(){
   const code=$("#gasCode"); if(code && !code.value) code.value=($("#gasSrc")||{}).textContent.trim();
   const inp=$("#f-gasurl"); if(inp && document.activeElement!==inp && !inp.value) inp.value=c.url||"";
   const t=c.lastOk?new Date(c.lastOk).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}):"";
+  // kani 2026-12-01: the card is just the link; status text appears only when an upload fails
+  st.hidden=!state.cloudErr;
   st.innerHTML = gasBusy ? "☁️ 上傳中…"
     : state.cloudErr ? `<span style="color:var(--danger,#B42318)">${esc(state.cloudErr)}</span>${n?`（${n} 個路口等待上傳）`:""}`
     : n ? `${n} 個路口等待上傳…`

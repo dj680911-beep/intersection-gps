@@ -126,6 +126,9 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:no-preference){.site,.btn,.add{transition:border-color .15s,background .15s}}
+.dev-dlg{border:none;border-radius:16px;padding:18px;width:min(440px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3);background:var(--panel);color:var(--ink)}
+.dev-dlg::backdrop{background:rgba(20,24,22,.45)}
+.dev-dlg .grid{grid-template-columns:1fr}
 </style>
 
 <header class="top">
@@ -603,7 +606,7 @@ const PAGE={W:11.69,H:8.27};
 const OUT={x0:0.2406,x1:11.535,y0:0.111,y1:7.851};   // outer frame of 現場勘查草稿圖 template
 const FR={x0:0.2406,x1:11.535,y0:0.111,y1:6.92};      // map area under the title block
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
-const SCALE_M=50;
+const SCALE_M=100;   // kani 2026-12-01: 比例尺 100 m
 function layoutSite(site, map){
   const W=PAGE.W,H=PAGE.H, items=[];
   const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
@@ -626,8 +629,8 @@ function layoutSite(site, map){
   const bref=(site.devices||[]).find(d=>d.type==="box"&&offs[d.id]), o0=bref?offs[bref.id]:{e:0,n:0};
   [{e:0,n:0}].concat(Object.values(offs)).forEach(o=>{ far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
   const located=Object.keys(offs).length>0;
-  const mPerIn=Math.max(SCALE_M/2.5, far*1.08);            // metres per drawing inch: 50 m bar = 2.5 in, frame covers ~50 m around the junction
-  const hw=Math.max(0.2,Math.min(0.6,6/mPerIn));
+  const mPerIn=Math.max(20, far*1.08);                      // metres per drawing inch (20 m/in by default; zooms out only when devices are far)
+  const hw=Math.max(0.3,Math.min(0.8,9/mPerIn));          // half road width in inches (kani: wider roads)
   cx-=o0.e/mPerIn; cy-=o0.n/mPerIn;                         // junction position relative to the 機箱
   if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
@@ -707,7 +710,8 @@ function layoutSite(site, map){
   if(!(map && map.w && map.h)){
     const nice=SCALE_M, len=nice/mPerIn, sx0=FR.x1-0.35-len, sy=1.15;
     items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
-    items.push({kind:"vline",x:sx0,y:sy,w:0.02,h:0.1,stroke:INK,lw:1,name:"比例尺"}); items.push({kind:"vline",x:sx0+len,y:sy,w:0.02,h:0.1,stroke:INK,lw:1,name:"比例尺"});
+    [0,0.5,1].forEach(f=>items.push({kind:"vline",x:sx0+len*f,y:sy,w:0.02,h:f===0.5?0.07:0.1,stroke:INK,lw:1,name:"比例尺"}));
+    T(sx0+len/2,sy+0.15,0.4,0.16,(nice/2)+"",{size:7,name:"比例尺"});
     T(sx0,sy+0.15,0.3,0.16,"0",{size:7,name:"比例尺"}); T(sx0+len,sy+0.15,0.6,0.16,nice+" m",{size:7,name:"比例尺"});
   }
   // 圖例 (bottom-left, as in the template); extra rows only when the site has those devices
@@ -909,17 +913,21 @@ async function buildVsdx(entries){
     L.items=flattenMasters(L.items);
     pageXml.push(X+`<PageContents ${VNS} xml:space="preserve"><Shapes>`+L.items.map(it=>vShape(it,ctx)).join("")+`</Shapes></PageContents>`);
     const rels=ctx.images.map((im,i)=>{ media++; zip.file(`visio/media/image${media}.jpeg`, map.bytes); return `<Relationship Id="rIdImg${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${media}.jpeg"/>`; });
+    const MF={"29":"master26.xml","28":"master27.xml","22":"master46.xml","23":"master52.xml","24":"master54.xml"};   // master ID -> part (from the stencil)
+    [...new Set((pageXml[pageXml.length-1].match(/Master="\d+"/g)||[]).map(m=>m.slice(8,-1)))].forEach(mid=>{ if(MF[mid]) rels.push(`<Relationship Id="rIdM${mid}" Type="http://schemas.microsoft.com/visio/2010/relationships/master" Target="../masters/${MF[mid]}"/>`); });   // Visio needs each page to point at the masters it uses
     pageRels.push(rels.length?X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`:null);
   });
-  zip.file("[Content_Types].xml",X+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="emf" ContentType="image/x-emf"/><Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/><Override PartName="/visio/masters/masters.xml" ContentType="application/vnd.ms-visio.masters+xml"/>`+VTPL.files.map(f=>`<Override PartName="/visio/masters/${f}" ContentType="application/vnd.ms-visio.master+xml"/>`).join("")+`<Override PartName="/visio/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/visio/pages/pages.xml" ContentType="application/vnd.ms-visio.pages+xml"/>`+entries.map((_,i)=>`<Override PartName="/visio/pages/page${i+1}.xml" ContentType="application/vnd.ms-visio.page+xml"/>`).join("")+`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`);
+  zip.file("[Content_Types].xml",X+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="emf" ContentType="image/x-emf"/><Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/><Override PartName="/visio/masters/masters.xml" ContentType="application/vnd.ms-visio.masters+xml"/>`+VTPL.files.map(f=>`<Override PartName="/visio/masters/${f}" ContentType="application/vnd.ms-visio.master+xml"/>`).join("")+`<Override PartName="/visio/windows.xml" ContentType="application/vnd.ms-visio.windows+xml"/><Override PartName="/visio/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/visio/pages/pages.xml" ContentType="application/vnd.ms-visio.pages+xml"/>`+entries.map((_,i)=>`<Override PartName="/visio/pages/page${i+1}.xml" ContentType="application/vnd.ms-visio.page+xml"/>`).join("")+`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`);
   zip.file("_rels/.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/visio/2010/relationships/document" Target="visio/document.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`);
   const now=new Date().toISOString().replace(/\.\d+Z$/,"Z");
   zip.file("docProps/core.xml",X+`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>現場勘查草稿圖</dc:title><dc:creator>路口設備紀錄</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
   zip.file("docProps/app.xml",X+`<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Microsoft Visio</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged><AppVersion>15.0000</AppVersion></Properties>`);
-  zip.file("visio/_rels/document.xml.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/masters" Target="masters/masters.xml"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/visio/2010/relationships/pages" Target="pages/pages.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>`);
+  zip.file("visio/_rels/document.xml.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/masters" Target="masters/masters.xml"/><Relationship Id="rId4" Type="http://schemas.microsoft.com/visio/2010/relationships/windows" Target="windows.xml"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/visio/2010/relationships/pages" Target="pages/pages.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme" Target="theme/theme1.xml"/></Relationships>`);
   zip.file("visio/pages/pages.xml",X+`<Pages ${VNS} xml:space="preserve">`+entries.map((_,i)=>`<Page ID="${i}" NameU="${xesc(names[i])}" IsCustomNameU="1" Name="${xesc(names[i])}" IsCustomName="1" ViewScale="-1" ViewCenterX="${n4(PAGE.W/2)}" ViewCenterY="${n4(PAGE.H/2)}"><PageSheet LineStyle="0" FillStyle="0" TextStyle="0">${cell("PageWidth",PAGE.W,' U="IN"')}${cell("PageHeight",PAGE.H,' U="IN"')}${cell("ShdwOffsetX",0.125)}${cell("ShdwOffsetY",-0.125)}${cell("PageScale",1,' U="IN"')}${cell("DrawingScale",1,' U="IN"')}${cell("DrawingSizeType",0)}${cell("DrawingScaleType",0)}${cell("InhibitSnap",0)}${cell("PageLockReplace",0)}${cell("PageLockDuplicate",0)}${cell("UIVisibility",0)}${cell("ShdwType",0)}${cell("ShdwObliqueAngle",0)}${cell("ShdwScaleFactor",1)}${cell("DrawingResizeType",1)}${cell("PageShapeSplit",1)}${cell("PageLeftMargin",0.25)}${cell("PageRightMargin",0.25)}${cell("PageTopMargin",0.25)}${cell("PageBottomMargin",0.25)}${cell("ScaleX",1)}${cell("ScaleY",1)}${cell("PagesX",1)}${cell("PagesY",1)}${cell("CenterX",0)}${cell("CenterY",0)}${cell("OnPage",0)}${cell("PrintGrid",0)}${cell("PrintPageOrientation",2)}${cell("PaperKind",9)}${cell("PaperSource",7)}</PageSheet><Rel r:id="rId${i+1}"/></Page>`).join("")+`</Pages>`);
   zip.file("visio/pages/_rels/pages.xml.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+entries.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.microsoft.com/visio/2010/relationships/page" Target="page${i+1}.xml"/>`).join("")+`</Relationships>`);
+  zip.file("visio/windows.xml",X+`<Windows ClientWidth="1600" ClientHeight="900" ${VNS} xml:space="preserve"><Window ID="0" WindowType="Drawing" WindowState="1073741824" WindowLeft="0" WindowTop="0" WindowWidth="1600" WindowHeight="900" ContainerType="Page" Page="0" ViewScale="-1" ViewCenterX="${n4(PAGE.W/2)}" ViewCenterY="${n4(PAGE.H/2)}"><ShowRulers>1</ShowRulers><ShowGrid>0</ShowGrid><ShowPageBreaks>0</ShowPageBreaks><ShowGuides>1</ShowGuides><ShowConnectionPoints>1</ShowConnectionPoints><GlueSettings>9</GlueSettings><SnapSettings>65847</SnapSettings><SnapExtensions>34</SnapExtensions><SnapAngles/><DynamicGridEnabled>1</DynamicGridEnabled><TabSplitterPos>0.5</TabSplitterPos></Window></Windows>`);
   pageXml.forEach((x,i)=>{ zip.file(`visio/pages/page${i+1}.xml`, x); if(pageRels[i]) zip.file(`visio/pages/_rels/page${i+1}.xml.rels`, pageRels[i]); });
+  Object.keys(zip.files).forEach(k=>{ if(zip.files[k].dir) delete zip.files[k]; });   // Office packages carry no folder entries
   return zip.generateAsync({type:"uint8array", compression:"DEFLATE"});
 }
 function b64(bytes){ let s=""; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000)); return btoa(s); }
@@ -1288,6 +1296,35 @@ document.addEventListener("click", e=>{
 });
 document.addEventListener("input", e=>{ if(e.target.id==="adjRot"){ const v=+e.target.value; adjDevs(state.draft).forEach(x=>{ x.rot=v; }); const g=$("#adjDeg"); if(g) g.textContent=v+"°"; const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); scheduleSave(); } });
 
+/* ---------- pop-up form right after a device is added ---------- */
+function openDevDialog(dev){
+  const d=state.draft; let dlg=$("#devDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
+  const fields=DEV_FIELDS[dev.type].filter(f=>(SHOW_DEV[dev.type]||[]).includes(f[0])).map(([k,label,kind,opts])=>{
+    const id=`m-${dev.id}-${k}`;
+    const inp = kind==="select"
+      ? `<div class="seg" role="group" aria-label="${label}">${opts.map(o=>`<button type="button" data-dlgpick="${k}" data-v="${o}" class="${(dev[k]||opts[0])===o?"on":""}">${o}</button>`).join("")}</div>`
+      : `<input id="${id}" data-dev="${esc(dev.id)}" data-k="${k}" value="${esc(dev[k]||"")}" autocomplete="off" enterkeyhint="next">`;
+    return `<div class="field"><label ${kind==="select"?"":`for="${id}"`}>${label}</label>${inp}</div>`;
+  }).join("");
+  dlg=document.createElement("dialog"); dlg.id="devDlg"; dlg.dataset.id=dev.id; dlg.className="dev-dlg";
+  dlg.innerHTML=`<form method="dialog" onsubmit="return false">
+    <h3 style="margin:0 0 4px"><i class="sw-${dev.type}"></i> 新增${esc(TYPES[dev.type].name)}：${esc(devLabel(d,dev))}</h3>
+    <p class="hint" style="margin:0 0 10px">位置：${CORNERS[dev.corner]||""}。填完按「完成」，之後也可以在設備清單裡修改。</p>
+    <div class="grid">${fields||`<p class="hint">這個設備沒有要填的欄位。</p>`}</div>
+    ${IN_ARTIFACT?"":`<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-devgps="${esc(dev.id)}">📍 用 GPS 定位這個設備</button></div>`}
+    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" id="dlgDel">取消新增</button><button class="btn primary" type="button" id="dlgDone">完成</button></div>
+  </form>`;
+  document.body.appendChild(dlg);
+  dlg.addEventListener("cancel", e=>{ e.preventDefault(); $("#dlgDone").click(); });
+  dlg.showModal();
+  const first=dlg.querySelector("input"); if(first && !matchMedia("(pointer:coarse)").matches) first.focus();
+}
+document.addEventListener("click", e=>{
+  const b=e.target.closest("[data-dlgpick]"); if(!b) return;
+  const dlg=$("#devDlg"), dev=state.draft&&state.draft.devices.find(x=>x.id===(dlg&&dlg.dataset.id)); if(!dev) return;
+  dev[b.dataset.dlgpick]=b.dataset.v; b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); scheduleSave();
+});
+
 /* ---------- events ---------- */
 document.addEventListener("click", async e=>{
   const t=e.target.closest("button,[data-corner]"); if(!t) return;
@@ -1298,8 +1335,15 @@ document.addEventListener("click", async e=>{
   if(t.dataset.corner){ state.corner=t.dataset.corner; return renderEditor(); }
   if(t.dataset.add){
     const dev={id:uid(), type:t.dataset.add, corner:state.corner}; if(dev.type==="cam") dev.kind="全景";
-    state.draft.devices.push(dev); scheduleSave(); renderEditor(); toast(`已加入 ${devLabel(state.draft,dev)}（${CORNERS[dev.corner]}）`);
+    state.draft.devices.push(dev); state.openDev=dev.id; scheduleSave(); renderEditor(); openDevDialog(dev);
     if(state.autoGps && !IN_ARTIFACT) locateDevice(state.draft, dev, true);
+    return;
+  }
+  if(t.id==="dlgDone"||t.id==="dlgDel"){
+    const dlg=$("#devDlg"), id=dlg&&dlg.dataset.id;
+    if(t.id==="dlgDel"&&id){ state.draft.devices=state.draft.devices.filter(d=>d.id!==id); scheduleSave(); }
+    if(dlg){ dlg.close(); dlg.remove(); }
+    renderEditor(); if(t.id==="dlgDone"&&id){ const dv=state.draft.devices.find(d=>d.id===id); if(dv) toast(`已加入 ${devLabel(state.draft,dv)}`); }
     return;
   }
   if(t.dataset.del){ e.preventDefault(); state.draft.devices=state.draft.devices.filter(d=>d.id!==t.dataset.del); scheduleSave(); return renderEditor(); }

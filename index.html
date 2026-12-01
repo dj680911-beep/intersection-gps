@@ -149,8 +149,8 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
       <div class="row" style="margin-top:10px;font-size:12px;color:var(--muted)">
         <span>總表每一列：</span>
         <div class="seg" role="group" aria-label="總表列的單位">
-          <button type="button" id="modeSite" class="on">一個路口</button>
-          <button type="button" id="modeCam">一支攝影機</button>
+          <button type="button" id="modeCam" class="on">一支攝影機</button>
+          <button type="button" id="modeSite">一個路口</button>
         </div>
       </div>
     </div>
@@ -243,7 +243,7 @@ function parseCoords(text){
 const fmt6 = v => (v===""||v==null||isNaN(v)) ? "" : Number(v).toFixed(6);
 
 /* ---------- state & storage ---------- */
-const state = { mapMem:{}, sites:[], sel:null, draft:null, dirty:false, q:"", mode:"site", corner:"NE", db:null, store:"local", confirmDel:false, coordMsg:null };
+const state = { autoGps:!IN_ARTIFACT, mapMem:{}, sites:[], sel:null, draft:null, dirty:false, q:"", mode:"cam", corner:"NE", db:null, store:"local", confirmDel:false, coordMsg:null };
 const LS_KEY="intersection-sites-v1";
 function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ return []; } }
 function lsSave(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state.sites)); }catch(e){} }
@@ -262,7 +262,7 @@ async function flushSave(){
   if(!state.draft || !state.dirty) return;
   if(saving){ saveAgain=true; return; }
   saving=true; state.dirty=false;
-  const d=JSON.parse(JSON.stringify(state.draft)); d.updatedAt=Date.now();
+  const d=JSON.parse(JSON.stringify(state.draft,(k,v)=>k==="_locating"?undefined:v)); d.updatedAt=Date.now();
   const i=state.sites.findIndex(s=>s.id===d.id); if(i>=0) state.sites[i]=d; else state.sites.push(d);
   sortSites(); renderList();
   try{
@@ -352,8 +352,10 @@ function renderEditor(){
       return `<div class="field"><label for="${id}">${label}</label>${inp}</div>`;
     }).join("");
     const cornerSel=`<div class="field"><label for="d-${dev.id}-corner">位置</label><select id="d-${dev.id}-corner" data-dev="${esc(dev.id)}" data-k="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${dev.corner===k?"selected":""}>${v}</option>`).join("")}</select></div>`;
-    const noteF=`<div class="field"><label for="d-${dev.id}-note">備註</label><input id="d-${dev.id}-note" data-dev="${esc(dev.id)}" data-k="note" value="${esc(dev.note)}"></div>`;
-    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary><i class="sw-${dev.type}"></i><b>${esc(devLabel(d,dev))}</b><span class="where">${CORNERS[dev.corner]||""}${dev.type==="cam"?" · "+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${cornerSel}${fields}${noteF}</div></details>`;
+    const off=offsetM(d,dev);
+    const gpsRow=`<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} m）`:""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} m`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
+    const noteF=gpsRow+`<div class="field"><label for="d-${dev.id}-note">備註</label><input id="d-${dev.id}-note" data-dev="${esc(dev.id)}" data-k="note" value="${esc(dev.note)}"></div>`;
+    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary><i class="sw-${dev.type}"></i><b>${esc(devLabel(d,dev))}</b><span class="where">${CORNERS[dev.corner]||""}${dev.type==="cam"?" · "+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${cornerSel}${fields}${noteF}</div></details>`;
   }).join("") : `<p class="hint">還沒有設備。先在左邊路口圖點選角落，再按設備按鈕，每按一次加一個。</p>`;
 
   ed.innerHTML=`
@@ -401,6 +403,7 @@ function renderEditor(){
           ${Object.entries(CORNERS).map(([k,v])=>`<button type="button" class="c-${k} ${state.corner===k?"on":""}" data-corner="${k}" aria-pressed="${state.corner===k}">${k==="C"?"中央":v.replace("角","")}</button>`).join("")}
         </div>
         <p class="hint">目前位置：<b>${CORNERS[state.corner]}</b></p>
+        ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增設備時自動 GPS 定位（站在設備旁按）</label>`}
       </div>
       <div class="adds">
         ${TYPE_ORDER.map(k=>`<button type="button" class="add" data-add="${k}"><i class="sw-${k}"></i><span><b>＋ ${TYPES[k].name}</b><small>目前 ${c[k]}${k==="cam"?`（全景 ${c.pano}／車牌 ${c.plate}）`:""}</small></span></button>`).join("")}
@@ -502,7 +505,13 @@ function layoutSite(site, map){
   }));
   // map frame + base
   box(FR.x0,FR.y0,FR.x1,FR.y1,{fill:null,lw:1.2,name:"圖框"});
-  let cx=6.4, cy=3.75; const hw=0.5, arms=armsOf(site);
+  let cx=6.4, cy=3.75; const arms=armsOf(site);
+  // devices with their own GPS fix are drawn at true offsets from the site point (north up)
+  const offs={}; let far=0;
+  (site.devices||[]).forEach(d=>{ const o=offsetM(site,d); if(o){ offs[d.id]=o; far=Math.max(far,Math.abs(o.e)/4.6,Math.abs(o.n)/2.6); } });
+  const located=Object.keys(offs).length>0;
+  const mPerIn=Math.max(8, far*1.08);                      // metres per drawing inch
+  const hw=located?Math.max(0.3,Math.min(0.6,6/mPerIn)):0.5;
   if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
     items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:map.w*s,h:map.h*s,url:map.url,name:"底圖"});
@@ -522,10 +531,11 @@ function layoutSite(site, map){
   items.push({kind:"tri",x:0.65,y:4.35,w:0.26,h:0.38,fill:INK,stroke:null,name:"指北"});
   T(0.65,4.72,0.3,0.24,"N",{size:12,bold:true,name:"指北"});
   // device blocks per corner
-  const blocks={NW:[],NE:[],SW:[],SE:[],C:[]};
-  ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; (blocks[corner]||blocks.NE).push({kind:"camgroup",devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?0.36:0)+g.length*0.46,h:0.66}); });
+  const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
+  const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
+  ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; const b={kind:"camgroup",devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?0.36:0)+g.length*0.46,h:0.66}; if(!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); });
   [...(site.devices||[])].filter(d=>d.type!=="cam").sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
-    .forEach(d=>(blocks[d.corner]||blocks.NE).push({kind:"dev",dev:d,w:0.56,h:0.42}));
+    .forEach(d=>{ const b={kind:"dev",dev:d,w:0.56,h:0.42}; if(!atGps(b,[d])) (blocks[d.corner]||blocks.NE).push(b); });
   const gap=0.15;
   const zones={}, CA=cornerAngles(arms);
   Object.keys(CA.angles).forEach(k=>{
@@ -558,6 +568,22 @@ function layoutSite(site, map){
     });
   });
   let cxr=cx-hw+0.02; blocks.C.forEach(b=>{ place(b,cxr,cy-b.h/2); cxr+=b.w+0.04; });
+  // GPS-located blocks: red star on the exact point, symbols beside it
+  const taken=[];
+  fixed.forEach(b=>{
+    const px=Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,cx+b.e/mPerIn)), py=Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,cy+b.n/mPerIn));
+    items.push({kind:"star",x:px,y:py,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["東西偏移(m)",Math.round(b.e*10)/10],["南北偏移(m)",Math.round(b.n*10)/10]]});
+    let bx=px+0.09, by=py+0.04; if(bx+b.w>FR.x1-0.05) bx=px-0.09-b.w; if(by+b.h>FR.y1-0.05) by=py-0.04-b.h;
+    for(let k=0;k<12&&taken.some(r=>bx<r.x1&&bx+b.w>r.x0&&by<r.y1&&by+b.h>r.y0);k++) by+= (py>cy?1:-1)*0.3;
+    taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
+    place(b,bx,by);
+  });
+  if(located){
+    const nice=[5,10,20,25,50,100,200].find(v=>v/mPerIn>=0.8)||200, len=nice/mPerIn, sx0=FR.x1-0.35-len, sy=1.15;
+    items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
+    items.push({kind:"vline",x:sx0,y:sy,w:0.02,h:0.1,stroke:INK,lw:1,name:"比例尺"}); items.push({kind:"vline",x:sx0+len,y:sy,w:0.02,h:0.1,stroke:INK,lw:1,name:"比例尺"});
+    T(sx0,sy+0.15,0.3,0.16,"0",{size:7,name:"比例尺"}); T(sx0+len,sy+0.15,0.6,0.16,nice+" m",{size:7,name:"比例尺"});
+  }
   // overlay: 新增設備 table + 圖例
   const L0=0.35, L1=0.78, L2=2.15, L3=2.55, RH=0.2; let y=3.4;
   const tRow=(sym,name,qty,o)=>{ box(L0,y-RH,L1,y,{name:"設備表"}); box(L1,y-RH,L2,y,{text:name,size:7.5,bold:true,name:"設備表"}); if(qty!==undefined) box(L2,y-RH,L3,y,{text:String(qty),size:7.5,bold:true,name:"設備表"}); else box(L2,y-RH,L3,y,{name:"設備表"}); if(sym) items.push(Object.assign(sym,{x:(L0+L1)/2,y:y-RH/2})); y-=RH; };
@@ -580,7 +606,7 @@ function layoutSite(site, map){
   // footer info
   const ll=(site.lat!==""&&site.lng!==""&&!isNaN(site.lat)&&!isNaN(site.lng))?[+site.lat,+site.lng]:null, twd=ll?wgsToTwd97(ll[0],ll[1]):null;
   T(9.3,0.45,4.0,0.2,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),{size:7,color:"#5E6864",name:"座標"});
-  T(9.3,6.5,4.0,0.2,"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
+  T(9.3,6.5,4.0,0.2,located?"★ 為 GPS 定位點，設備依座標自動標記；未定位的設備依角落示意":"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
   T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）",{size:7,color:"#5E6864",name:"路型"});
   if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
   return {W,H,items};
@@ -608,6 +634,7 @@ function camShape(site,d,inf,x,y,scale){
   return {kind:"group",x,y,w:W,h:Hh,children:kids,name:inf.code?("攝影機-"+inf.code):"圖例-攝影機",props};
 }
 
+const STAR=Array.from({length:10},(_,i)=>{ const r=i%2?0.2:0.5, a=Math.PI/2+i*Math.PI/5; return [0.5+r*Math.cos(a), 0.5+r*Math.sin(a)*1.05-0.02]; });
 /* ---------- SVG ---------- */
 function svgItems(items,ox,oy,H,S,out){
   const Y=y=>(H-(y+oy))*S;
@@ -620,6 +647,7 @@ function svgItems(items,ox,oy,H,S,out){
     if(it.kind==="rect") out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(it.round||0)*S}" fill="${fill}" ${st}/>`);
     else if(it.kind==="ellipse") out.push(`<ellipse cx="${ax*S}" cy="${Y(it.y)}" rx="${w/2}" ry="${h/2}" fill="${fill}" ${st}/>`);
     else if(it.kind==="diamond") out.push(`<polygon points="${x+w/2},${y} ${x+w},${y+h/2} ${x+w/2},${y+h} ${x},${y+h/2}" fill="${fill}" ${st}/>`);
+    else if(it.kind==="star") out.push(`<polygon points="${STAR.map(([u,v])=>`${x+u*w},${y+(1-v)*h}`).join(" ")}" fill="${fill}" ${st}/>`);
     else if(it.kind==="tri") out.push(`<polygon points="${x+w/2},${y} ${x+w},${y+h} ${x},${y+h}" fill="${fill}" ${st}/>`);
     else if(it.kind==="triR") out.push(`<polygon points="${x},${y+h/2} ${x+w},${y} ${x+w},${y+h}" fill="${fill}" ${st}/>`);
     else if(it.kind==="hline") out.push(`<line x1="${x}" y1="${Y(it.y)}" x2="${x+w}" y2="${Y(it.y)}" ${st}/>`);
@@ -678,6 +706,7 @@ function vShape(it, ctx){
   const nf=noFill?1:0;
   if(it.kind==="rect") sec+=g(nf,[[0,0],[1,0],[1,1],[0,1],[0,0]]);
   else if(it.kind==="diamond") sec+=g(nf,[[0.5,0],[1,0.5],[0.5,1],[0,0.5],[0.5,0]]);
+  else if(it.kind==="star") sec+=g(nf,STAR.concat([STAR[0]]));
   else if(it.kind==="tri") sec+=g(nf,[[0.5,1],[1,0],[0,0],[0.5,1]]);
   else if(it.kind==="triR") sec+=g(nf,[[0,0.5],[1,1],[1,0],[0,0.5]]);
   else if(it.kind==="hline") sec+=g(1,[[0,0.5],[1,0.5]]);
@@ -773,19 +802,22 @@ function siteRows(sites, mode){
         if(ci>0){ r[COL.O]=null; r[COL.R]=null; }
         r[COL.AH]=(d.kind||"全景")==="全景"?1:0; r[COL.AI]=d.kind==="車牌"?1:0; r[COL.AJ]=1;
         r[COL.AK]=codeOf(d)||null; r[COL.AN]=d.label||null; r[COL.AO]=d.pole||null; r[COL.AP]=d.place||[CORNERS[d.corner]].filter(Boolean).join("")||null; r[COL.BH]=d.dir||null;
+        if(hasCoord(d)){ r[COL.BF]=+(+d.lat).toFixed(6); r[COL.BG]=+(+d.lng).toFixed(6); }
         rows.push(r);
       });
     } else {
       base[COL.AH]=c.pano; base[COL.AI]=c.plate; base[COL.AJ]=c.cam;
       base[COL.AK]=cam.map(codeOf).join("\n")||null; base[COL.AN]=joinVals(cam,"label")||null; base[COL.AO]=joinVals(cam,"pole")||null;
       base[COL.AP]=cam.map(d=>d.place||CORNERS[d.corner]||"").join("\n")||null; base[COL.BH]=joinVals(cam,"dir")||null;
+      if(cam.some(hasCoord)){ base[COL.BF]=cam.map(d=>hasCoord(d)?fmt6(d.lat):"").join("\n"); base[COL.BG]=cam.map(d=>hasCoord(d)?fmt6(d.lng):"").join("\n"); }
       rows.push(base);
     }
     s.devices.forEach(d=>{
       const info=DEV_FIELDS[d.type].map(([k,lab,kind,opts])=>{ const v=d[k]||(kind==="select"?opts[0]:""); return v?lab+"："+v:""; }).filter(Boolean).join("；");
-      details.push([si+1,s.name||"",s.district||"",s.boxNo||"",TYPES[d.type].name,d.type==="cam"?(d.kind||"全景"):"",devLabel(s,d),CORNERS[d.corner]||"",info,d.note||""]);
+      details.push([si+1,s.name||"",s.district||"",s.boxNo||"",TYPES[d.type].name,d.type==="cam"?(d.kind||"全景"):"",devLabel(s,d),CORNERS[d.corner]||"",info,d.note||"",hasCoord(d)?+(+d.lat).toFixed(6):"",hasCoord(d)?+(+d.lng).toFixed(6):""]);
     });
   });
+  if(mode==="cam") rows.forEach((r,i)=>{ r[COL.A]=i+1; });
   return {rows, details};
 }
 async function buildXlsx(sites, mode){
@@ -815,13 +847,13 @@ async function buildXlsx(sites, mode){
   rows.forEach((r,ri)=>{
     const row=ws.getRow(ri+3);
     r.forEach((v,ci)=>{ if(v===null||v==="") return; const cl=row.getCell(ci+1); cl.value=v; cl.font=FONT; cl.alignment={wrapText:true,vertical:"top"}; });
-    [COL.P,COL.Q].forEach(ci=>{ row.getCell(ci+1).numFmt="0.000000"; });
+    [COL.P,COL.Q,COL.BF,COL.BG].forEach(ci=>{ row.getCell(ci+1).numFmt="0.000000"; });
   });
   // 設備明細
   const wd=wb.addWorksheet("設備明細",{views:[{state:"frozen",ySplit:1}]});
-  const dh=["路口編號","路口名稱","行政區","機箱編號","設備種類","攝影機類型","標示","位置","細項","備註"];
+  const dh=["路口編號","路口名稱","行政區","機箱編號","設備種類","攝影機類型","標示","位置","細項","備註","Y北緯","x東經"];
   wd.addRow(dh); details.forEach(r=>wd.addRow(r));
-  [10,22,10,12,10,10,10,10,48,24].forEach((w,i)=>wd.getColumn(i+1).width=w);
+  [10,22,10,12,10,10,10,10,48,24,12,12].forEach((w,i)=>wd.getColumn(i+1).width=w);
   wd.eachRow((row,rn)=>row.eachCell(cl=>{ cl.font=Object.assign({bold:rn===1},FONT); if(rn===1) cl.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7E1CD"}}; cl.alignment={vertical:"top",wrapText:true}; }));
   // 統計
   const st=wb.addWorksheet("統計");
@@ -884,6 +916,37 @@ async function offer(filename, data){
 }
 const stamp=()=>today().replace(/-/g,"");
 
+/* ---------- GPS ---------- */
+const NO_GPS_MSG = IN_ARTIFACT ? "Claude 內的頁面不能讀取 GPS。請改用手機 GPS 版網址開啟這個工具。" : "這個瀏覽器不支援定位。";
+/* watches for up to 9 s and returns the most accurate fix */
+function gpsFix(onFix, onErr){
+  if(!navigator.geolocation) return onErr(NO_GPS_MSG);
+  let best=null, done=false, wid=null;
+  const finish=()=>{ if(done) return; done=true; if(wid!==null) navigator.geolocation.clearWatch(wid); clearTimeout(tmr); if(best) onFix(best); else onErr("暫時抓不到 GPS 訊號，請移到空曠處再試一次。"); };
+  const tmr=setTimeout(finish, 9000);
+  wid=navigator.geolocation.watchPosition(p=>{
+    if(!best||p.coords.accuracy<best.accuracy) best={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),accuracy:Math.round(p.coords.accuracy)};
+    if(best.accuracy<=8) finish();
+  }, err=>{
+    if(best) return finish();
+    done=true; clearTimeout(tmr); if(wid!==null) navigator.geolocation.clearWatch(wid);
+    onErr(err&&err.code===1 ? (IN_ARTIFACT?NO_GPS_MSG:"沒有定位權限。請在瀏覽器設定允許這個網頁使用「位置」，手機的定位服務也要打開。") : "暫時抓不到 GPS 訊號，請移到空曠處再試一次。");
+  }, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+}
+const hasCoord = o => o && o.lat!=="" && o.lat!=null && o.lng!=="" && o.lng!=null && !isNaN(o.lat) && !isNaN(o.lng);
+/* metres east/north of the site point (TWD97 is metric) */
+function offsetM(site, o){ if(!hasCoord(site)||!hasCoord(o)) return null; const a=wgsToTwd97(+site.lat,+site.lng), b=wgsToTwd97(+o.lat,+o.lng); return {e:b[0]-a[0], n:b[1]-a[1]}; }
+function cornerFromOffset(off){ if(!off) return null; if(Math.hypot(off.e,off.n)<3) return "C"; return off.n>=0?(off.e>=0?"NE":"NW"):(off.e>=0?"SE":"SW"); }
+function locateDevice(site, dev, quiet){
+  dev._locating=true; if(state.draft===site) renderEditor();
+  gpsFix(fix=>{
+    dev._locating=false; dev.lat=fix.lat; dev.lng=fix.lng; dev.acc=fix.accuracy;
+    const c=cornerFromOffset(offsetM(site,dev)); if(c) dev.corner=c;
+    if(state.draft===site){ scheduleSave(); renderEditor(); }
+    toast(`${devLabel(site,dev)} 已定位（誤差約 ${fix.accuracy} 公尺）`);
+  }, msg=>{ dev._locating=false; if(state.draft===site) renderEditor(); if(!quiet||!IN_ARTIFACT) toast(msg); });
+}
+
 /* ---------- events ---------- */
 document.addEventListener("click", async e=>{
   const t=e.target.closest("button,[data-corner]"); if(!t) return;
@@ -894,7 +957,9 @@ document.addEventListener("click", async e=>{
   if(t.dataset.corner){ state.corner=t.dataset.corner; return renderEditor(); }
   if(t.dataset.add){
     const dev={id:uid(), type:t.dataset.add, corner:state.corner}; if(dev.type==="cam") dev.kind="全景";
-    state.draft.devices.push(dev); scheduleSave(); renderEditor(); toast(`已加入 ${devLabel(state.draft,dev)}（${CORNERS[dev.corner]}）`); return;
+    state.draft.devices.push(dev); scheduleSave(); renderEditor(); toast(`已加入 ${devLabel(state.draft,dev)}（${CORNERS[dev.corner]}）`);
+    if(state.autoGps && !IN_ARTIFACT) locateDevice(state.draft, dev, true);
+    return;
   }
   if(t.dataset.del){ e.preventDefault(); state.draft.devices=state.draft.devices.filter(d=>d.id!==t.dataset.del); scheduleSave(); return renderEditor(); }
   if(t.id==="btnParse"){
@@ -906,28 +971,17 @@ document.addEventListener("click", async e=>{
   }
   if(t.id==="btnGps"){
     const site=state.draft;
-    const fail=m=>{ state.coordMsg={kind:"err",text:m}; renderEditor(); };
-    const noGps=IN_ARTIFACT?"Claude 內的頁面不能讀取 GPS。請改用「手機 GPS 版」網址開啟這個工具，或在 Google 地圖長按位置、複製座標貼到上方。":"這個瀏覽器不支援定位。請在 Google 地圖長按位置、複製座標貼到上方。";
-    if(!navigator.geolocation) return fail(noGps);
     state.coordMsg={kind:"",text:"GPS 定位中…請在空曠處稍候幾秒"}; renderEditor();
-    let best=null, done=false, wid=null;
-    const finish=()=>{ if(done) return; done=true; if(wid!==null) navigator.geolocation.clearWatch(wid); clearTimeout(tmr);
-      if(!best) return;
-      site.lat=+best.latitude.toFixed(6); site.lng=+best.longitude.toFixed(6);
-      state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${Math.round(best.accuracy)} 公尺）${best.accuracy>30?"，誤差偏大，可移到空曠處再按一次":""}`};
-      if(state.draft===site){ scheduleSave(); renderEditor(); } };
-    const tmr=setTimeout(finish, 9000);
-    wid=navigator.geolocation.watchPosition(p=>{
-      if(!best||p.coords.accuracy<best.accuracy) best={latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy};
-      if(best.accuracy<=8) finish();
-    }, err=>{
-      if(best) return finish();
-      done=true; clearTimeout(tmr); if(wid!==null) navigator.geolocation.clearWatch(wid);
-      if(err&&err.code===1) fail(IN_ARTIFACT?noGps:"沒有定位權限。請在瀏覽器網址列的設定允許這個網頁使用「位置」，手機的定位服務也要打開，再按一次。");
-      else fail("暫時抓不到 GPS 訊號，請移到空曠處再試一次。");
-    }, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+    gpsFix(fix=>{
+      site.lat=fix.lat; site.lng=fix.lng;
+      site.devices.forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
+      state.coordMsg={kind:"ok",text:`已用 GPS 定位路口中心（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>30?"，誤差偏大，可移到空曠處再按一次":""}`};
+      if(state.draft===site){ scheduleSave(); renderEditor(); }
+    }, msg=>{ state.coordMsg={kind:"err",text:msg+(IN_ARTIFACT?"":"")}; renderEditor(); });
     return;
   }
+  if(t.dataset.devgps){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgps); if(dev){ state.openDev=dev.id; locateDevice(state.draft,dev); } return; }
+  if(t.dataset.devgpsclear){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgpsclear); if(dev){ delete dev.lat; delete dev.lng; delete dev.acc; scheduleSave(); renderEditor(); } return; }
   if(t.id==="btnCopy"){
     const txt=fmt6(state.draft.lat)+", "+fmt6(state.draft.lng);
     try{ await navigator.clipboard.writeText(txt); toast("已複製 "+txt); }catch(err){ const p=$("#f-paste"); p.value=txt; p.select(); toast("請手動複製已選取的座標"); }
@@ -1033,6 +1087,7 @@ async function handleMapFile(file){
 }
 document.addEventListener("change", e=>{
   if(e.target.id==="f-map") return handleMapFile(e.target.files&&e.target.files[0]);
+  if(e.target.id==="f-autogps"){ state.autoGps=e.target.checked; return; }
   if(e.target.id==="f-import") return importBackup(e.target.files&&e.target.files[0]);
   if(e.target.dataset&&e.target.dataset.dev&&["pole","code"].includes(e.target.dataset.k)) renderEditor();
 });

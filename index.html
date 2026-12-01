@@ -310,7 +310,7 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; state.confirmDel=false; state.coordMsg=null;
+  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
   render(); window.scrollTo({top:0});
 }
 function newSite(){
@@ -381,13 +381,21 @@ function renderEditor(){
     </div>
   </section>
 
-  <section class="card"><h3><span class="step">2</span>路型確認</h3>
-    <p class="hint" style="margin:0 0 10px">依定位座標打開衛星圖，對照實際路口選路型，再微調每條路的方向（北＝0°、東＝90°、南＝180°、西＝270°）。配置圖會照這裡的路型畫道路。</p>
-    <div class="links" style="margin:0 0 12px">${hasLL?`<a href="https://www.google.com/maps/@${(+d.lat).toFixed(6)},${(+d.lng).toFixed(6)},19z/data=!3m1!1e3" target="_blank" rel="noopener">在 Google 地圖看定位點的衛星圖 ↗</a>`:`<span class="hint" style="margin:0">先完成上方定位，這裡就會出現該座標的衛星圖連結</span>`}</div>
+  <section class="card"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
+    <p class="hint" style="margin:0 0 8px">定位完成後會自動查詢周邊道路（OpenStreetMap 圖資），判斷路型、每條路的方向和路名，路口中心也會對齊實際交叉點。</p>
+    <div class="row">
+      <span>目前路型：<b id="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
+      <button class="btn small" type="button" id="btnRoadAuto" ${!hasLL||state.roadBusy?"disabled":""}>${state.roadBusy?"查詢中…":"🔄 重新自動判斷"}</button>
+    </div>
+    ${state.roadMsg?`<p class="msg ${state.roadMsg.kind}">${esc(state.roadMsg.text)}</p>`:(!hasLL?`<p class="hint">先完成第 1 步定位，就會自動判斷。</p>`:"")}
+    <div class="links" style="margin:8px 0 0">${hasLL?`<a href="https://www.google.com/maps/@${(+d.lat).toFixed(6)},${(+d.lng).toFixed(6)},19z/data=!3m1!1e3" target="_blank" rel="noopener">對照 Google 衛星圖 ↗</a>`:""}</div>
+    <details style="margin-top:10px" ${d.roadAuto||!hasLL?"":"open"}><summary class="hint" style="cursor:pointer;margin:0">判斷不對？手動調整路型</summary>
+    <div style="margin-top:10px">
     <div class="row tpls">${ROAD_TPL.map(t=>`<button type="button" class="btn small ${matchTpl(d)===t?"primary":""}" data-tpl="${t[0]}">${t[1]}</button>`).join("")}</div>
     <p class="hint">目前路型：<b id="roadType">${esc(roadTypeName(d))}</b></p>
     <div class="arms">${armsOf(d).map((a,i,arr)=>`<div class="arm"><div class="field"><label for="arm-${i}-b">第 ${i+1} 條路方向：<b id="arm-${i}-lab">${a.bearing}°（${compass(a.bearing)}）</b></label><input type="range" id="arm-${i}-b" min="0" max="359" step="1" value="${a.bearing}" data-arm="${i}" data-ak="bearing"></div><div class="field"><label for="arm-${i}-n">路名</label><input id="arm-${i}-n" value="${esc(a.name)}" data-arm="${i}" data-ak="name" placeholder="例：中山路" autocomplete="off"></div><button type="button" class="btn small ghost" data-armdel="${i}" ${arr.length<=2?"disabled":""} aria-label="移除第 ${i+1} 條路">移除</button></div>`).join("")}</div>
     <button class="btn small" type="button" id="btnArmAdd">＋ 新增一條路</button>
+    </div></details>
   </section>
 
   <section class="card"><h3><span class="step">3</span>路口與地址</h3>
@@ -466,7 +474,15 @@ function matchTpl(site){
   const bs=armsOf(site).map(a=>a.bearing).sort((a,b)=>a-b);
   return ROAD_TPL.find(t=>t[3].length===bs.length&&t[3].every((b,i)=>angDiff(b,bs[i])<=20))||null;
 }
-function roadTypeName(site){ const t=matchTpl(site); if(t) return t[2]; const n=armsOf(site).length; return n+" 岔路口（自訂角度）"; }
+function roadTypeName(site){
+  const bs=armsOf(site).map(a=>a.bearing), n=bs.length, opp=(a,b)=>Math.abs(angDiff(a,b)-180)<=25;
+  const pairs=[]; for(let i=0;i<n;i++) for(let j=i+1;j<n;j++) if(opp(bs[i],bs[j])) pairs.push([i,j]);
+  if(n<=1) return "道路";
+  if(n===2) return pairs.length?"一般路段（非路口）":"彎道";
+  if(n===3) return pairs.length?"T 字路口":"Y 字路口";
+  if(n===4){ const used=new Set(pairs.flat()); return used.size===4?"十字路口":"四岔路口（斜交）"; }
+  return n===5?"五岔路口":n+" 岔路口";
+}
 function cornerAngles(arms){
   const nominal={NE:45,SE:135,SW:225,NW:315};
   const bs=[...new Set(arms.map(a=>norm360(a.bearing)))].sort((a,b)=>a-b);
@@ -916,6 +932,86 @@ async function offer(filename, data){
 }
 const stamp=()=>today().replace(/-/g,"");
 
+/* ---------- automatic road shape from OpenStreetMap (works where the page may reach the internet) ---------- */
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+const HW_RANK={motorway:1,trunk:1,primary:2,secondary:3,tertiary:4,unclassified:5,residential:6,living_street:7,road:7,motorway_link:8,trunk_link:8,primary_link:8,secondary_link:8,tertiary_link:8};
+async function fetchRoads(lat,lng){
+  const q=`[out:json][timeout:20];way(around:70,${(+lat).toFixed(6)},${(+lng).toFixed(6)})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];out geom;`;
+  let last;
+  for(const u of OVERPASS){
+    try{
+      const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),10000);
+      const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
+      clearTimeout(t); if(!r.ok) throw new Error("HTTP "+r.status);
+      return await r.json();
+    }catch(e){ last=e; }
+  }
+  throw last||new Error("network");
+}
+function analyzeRoads(json, lat, lng){
+  const ways=(json&&json.elements||[]).filter(e=>e.type==="way"&&Array.isArray(e.nodes)&&Array.isArray(e.geometry)&&e.nodes.length===e.geometry.length);
+  ways.forEach(w=>{ w.nodes=w.nodes.map(String); });
+  if(!ways.length) return null;
+  const o=wgsToTwd97(+lat,+lng), xy={}, cnt={};
+  ways.forEach(w=>w.nodes.forEach((id,i)=>{ const g=w.geometry[i]; xy[id]=wgsToTwd97(g.lat,g.lon); cnt[id]=(cnt[id]||0)+1; }));
+  const nameOf=w=>(w.tags&&(w.tags["name:zh-Hant"]||w.tags["name:zh-TW"]||w.tags["name:zh"]||w.tags.name))||"";
+  const rankOf=w=>HW_RANK[w.tags&&w.tags.highway]||9;
+  const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+  const junc=Object.keys(cnt).filter(id=>cnt[id]>=2).sort((a,b)=>d(xy[a],o)-d(xy[b],o));
+  const raw=[]; let C;
+  if(junc.length && d(xy[junc[0]],o)<=60){
+    const j0=xy[junc[0]], cl=new Set(junc.filter(id=>d(xy[id],j0)<=28));
+    const pts=[...cl].map(id=>xy[id]); C=[pts.reduce((a,p)=>a+p[0],0)/pts.length, pts.reduce((a,p)=>a+p[1],0)/pts.length];
+    ways.forEach(w=>w.nodes.forEach((id,i)=>{
+      if(!cl.has(id)) return;
+      [-1,1].forEach(step=>{
+        let k=i+step; if(k<0||k>=w.nodes.length||cl.has(w.nodes[k])) return;
+        let prev=xy[id], acc=0, tgt=null;
+        while(k>=0&&k<w.nodes.length){ const p2=xy[w.nodes[k]]; acc+=d(p2,prev); prev=p2; tgt=p2; if(acc>=25||cl.has(w.nodes[k])) break; k+=step; }
+        if(tgt&&d(tgt,C)>3) raw.push({b:norm360(Math.atan2(tgt[0]-C[0],tgt[1]-C[1])*180/Math.PI),name:nameOf(w),rank:rankOf(w)});
+      });
+    }));
+  } else {
+    // not at a junction: use the nearest road as a straight section
+    let best=null; ways.forEach(w=>w.nodes.forEach((id,i)=>{ const dd=d(xy[id],o); if(!best||dd<best.dd) best={w,i,dd}; }));
+    if(!best||best.dd>60) return null;
+    const w=best.w; C=xy[w.nodes[best.i]];
+    [-1,1].forEach(step=>{ const k=Math.max(0,Math.min(w.nodes.length-1,best.i+step*3)); if(k!==best.i){ const t=xy[w.nodes[k]]; raw.push({b:norm360(Math.atan2(t[0]-C[0],t[1]-C[1])*180/Math.PI),name:nameOf(w),rank:rankOf(w)}); } });
+  }
+  if(raw.length<2) return null;
+  // merge arms that point the same way (dual carriageways, slip roads)
+  raw.sort((a,b)=>a.b-b.b);
+  const groups=[];
+  raw.forEach(a=>{ const g=groups.find(g=>angDiff(g.ref,a.b)<=25); if(g){ g.list.push(a); } else groups.push({ref:a.b,list:[a]}); });
+  const arms=groups.map(g=>{
+    let sx=0,sy=0; g.list.forEach(a=>{ sx+=Math.sin(a.b*Math.PI/180); sy+=Math.cos(a.b*Math.PI/180); });
+    const named=g.list.filter(a=>a.name).sort((a,b)=>a.rank-b.rank);
+    return {bearing:norm360(Math.atan2(sx,sy)*180/Math.PI), name:named.length?named[0].name:""};
+  }).sort((a,b)=>a.bearing-b.bearing);
+  if(arms.length<2) return null;
+  const [clat,clng]=twd97ToWgs(C[0],C[1]);
+  return {arms, center:{lat:+clat.toFixed(6), lng:+clng.toFixed(6)}};
+}
+async function autoRoads(site){
+  if(!hasCoord(site)) return;
+  state.roadBusy=true; state.roadMsg={kind:"",text:"正在依座標查詢周邊道路…"}; if(state.draft===site) renderEditor();
+  try{
+    const r=analyzeRoads(await fetchRoads(site.lat,site.lng), site.lat, site.lng);
+    if(!r){ state.roadMsg={kind:"err",text:"這個位置附近查不到道路資料，請在下方手動調整路型。"}; }
+    else{
+      site.arms=r.arms; site.center=r.center; site.roadAuto={source:"OpenStreetMap",at:new Date().toISOString()};
+      if(!site.name){ const names=[...new Set(r.arms.map(a=>a.name.replace(/[一二三四五六七八九十]+段$/,"")).filter(Boolean))]; if(names.length) site.name=names.join("／"); }
+      (site.devices||[]).forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
+      const off=offsetM({lat:site.lat,lng:site.lng},r.center);
+      state.roadMsg={kind:"ok",text:`已自動判斷：${roadTypeName(site)}（${r.arms.map(a=>(a.name||"無名道路")+" "+compass(a.bearing)).join("、")}）。路口中心已對齊實際交叉點${off?`（距 GPS 點 ${Math.round(Math.hypot(off.e,off.n))} m）`:""}。`};
+      if(state.draft===site) scheduleSave();
+    }
+  }catch(e){
+    state.roadMsg={kind:"err",text:IN_ARTIFACT?"Claude 內的頁面連不到地圖資料，無法自動判斷路型。請用手機 GPS 版（會自動判斷），或在下方手動調整。":"連不到地圖資料（網路不穩？），請稍後按「重新自動判斷」，或在下方手動調整。"};
+  }
+  state.roadBusy=false; if(state.draft===site) renderEditor();
+}
+
 /* ---------- GPS ---------- */
 const NO_GPS_MSG = IN_ARTIFACT ? "Claude 內的頁面不能讀取 GPS。請改用手機 GPS 版網址開啟這個工具。" : "這個瀏覽器不支援定位。";
 /* watches for up to 9 s and returns the most accurate fix */
@@ -935,7 +1031,7 @@ function gpsFix(onFix, onErr){
 }
 const hasCoord = o => o && o.lat!=="" && o.lat!=null && o.lng!=="" && o.lng!=null && !isNaN(o.lat) && !isNaN(o.lng);
 /* metres east/north of the site point (TWD97 is metric) */
-function offsetM(site, o){ if(!hasCoord(site)||!hasCoord(o)) return null; const a=wgsToTwd97(+site.lat,+site.lng), b=wgsToTwd97(+o.lat,+o.lng); return {e:b[0]-a[0], n:b[1]-a[1]}; }
+function offsetM(site, o){ const base=hasCoord(site.center)?site.center:site; if(!hasCoord(base)||!hasCoord(o)) return null; const a=wgsToTwd97(+base.lat,+base.lng), b=wgsToTwd97(+o.lat,+o.lng); return {e:b[0]-a[0], n:b[1]-a[1]}; }
 function cornerFromOffset(off){ if(!off) return null; if(Math.hypot(off.e,off.n)<3) return "C"; return off.n>=0?(off.e>=0?"NE":"NW"):(off.e>=0?"SE":"SW"); }
 function locateDevice(site, dev, quiet){
   dev._locating=true; if(state.draft===site) renderEditor();
@@ -966,7 +1062,7 @@ document.addEventListener("click", async e=>{
     const r=parseCoords($("#f-paste").value);
     if(!r) state.coordMsg={kind:"err",text:"請先貼上座標或網址"};
     else if(r.error) state.coordMsg={kind:"err",text:r.error};
-    else { state.draft.lat=+r.lat.toFixed(6); state.draft.lng=+r.lng.toFixed(6); state.coordMsg={kind:"ok",text:`已套用（來源：${r.from}）`}; scheduleSave(); }
+    else { state.draft.lat=+r.lat.toFixed(6); state.draft.lng=+r.lng.toFixed(6); delete state.draft.center; state.coordMsg={kind:"ok",text:`已套用（來源：${r.from}）`}; scheduleSave(); renderEditor(); return autoRoads(state.draft); }
     return renderEditor();
   }
   if(t.id==="btnGps"){
@@ -975,8 +1071,10 @@ document.addEventListener("click", async e=>{
     gpsFix(fix=>{
       site.lat=fix.lat; site.lng=fix.lng;
       site.devices.forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
-      state.coordMsg={kind:"ok",text:`已用 GPS 定位路口中心（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>30?"，誤差偏大，可移到空曠處再按一次":""}`};
+      state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>30?"，誤差偏大，可移到空曠處再按一次":""}`};
+      delete site.center;
       if(state.draft===site){ scheduleSave(); renderEditor(); }
+      autoRoads(site);
     }, msg=>{ state.coordMsg={kind:"err",text:msg+(IN_ARTIFACT?"":"")}; renderEditor(); });
     return;
   }
@@ -988,6 +1086,7 @@ document.addEventListener("click", async e=>{
     return;
   }
   if(t.id==="btnMapDel") return removeMap();
+  if(t.id==="btnRoadAuto") return autoRoads(state.draft);
   if(t.id==="btnBackup"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");
     return offer(`路口資料備份_${stamp()}.json`, JSON.stringify({app:"路口設備紀錄",version:1,exportedAt:new Date().toISOString(),sites:state.sites},null,1));
@@ -995,7 +1094,7 @@ document.addEventListener("click", async e=>{
   if(t.dataset.tpl){
     const tpl=ROAD_TPL.find(x=>x[0]===t.dataset.tpl), old=armsOf(state.draft), usedI=new Set();
     state.draft.arms=tpl[3].map(b=>{ let best=-1,bd=51; old.forEach((o,i)=>{ const dd=angDiff(o.bearing,b); if(!usedI.has(i)&&dd<bd){ bd=dd; best=i; } }); if(best>=0) usedI.add(best); return {bearing:b,name:best>=0?old[best].name:""}; });
-    scheduleSave(); return renderEditor();
+    delete state.draft.roadAuto; scheduleSave(); return renderEditor();
   }
   if(t.dataset.armdel){ const arr=armsOf(state.draft); arr.splice(+t.dataset.armdel,1); state.draft.arms=arr; scheduleSave(); return renderEditor(); }
   if(t.id==="btnArmAdd"){
@@ -1029,6 +1128,7 @@ document.addEventListener("input", e=>{
   if(el.id==="q"){ state.q=el.value; return renderList(); }
   if(el.dataset.arm!==undefined){
     if(!Array.isArray(state.draft.arms)||!state.draft.arms.length) state.draft.arms=armsOf(state.draft);
+    if(el.dataset.ak==="bearing") delete state.draft.roadAuto;
     const a=state.draft.arms[+el.dataset.arm]; if(!a) return;
     if(el.dataset.ak==="bearing"){ a.bearing=norm360(el.value); const lab=document.getElementById(`arm-${el.dataset.arm}-lab`); if(lab) lab.textContent=`${a.bearing}°（${compass(a.bearing)}）`; }
     else a.name=el.value;

@@ -505,6 +505,7 @@ function xmapRoads(site){
 const PAGE={W:11.69,H:8.27};
 const FR={x0:0.3,x1:11.39,y0:0.3,y1:6.65};           // map frame
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
+const SCALE_M=50;
 function layoutSite(site, map){
   const W=PAGE.W,H=PAGE.H, items=[];
   const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
@@ -526,8 +527,8 @@ function layoutSite(site, map){
   const offs={}; let far=0;
   (site.devices||[]).forEach(d=>{ const o=offsetM(site,d); if(o){ offs[d.id]=o; far=Math.max(far,Math.abs(o.e)/4.6,Math.abs(o.n)/2.6); } });
   const located=Object.keys(offs).length>0;
-  const mPerIn=Math.max(8, far*1.08);                      // metres per drawing inch
-  const hw=located?Math.max(0.3,Math.min(0.6,6/mPerIn)):0.5;
+  const mPerIn=Math.max(SCALE_M/2.5, far*1.08);            // metres per drawing inch: 50 m bar = 2.5 in, frame covers ~50 m around the junction
+  const hw=Math.max(0.2,Math.min(0.6,6/mPerIn));
   if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
     items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:map.w*s,h:map.h*s,url:map.url,name:"底圖"});
@@ -594,8 +595,8 @@ function layoutSite(site, map){
     taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
     place(b,bx,by);
   });
-  if(located){
-    const nice=[5,10,20,25,50,100,200].find(v=>v/mPerIn>=0.8)||200, len=nice/mPerIn, sx0=FR.x1-0.35-len, sy=1.15;
+  if(!(map && map.w && map.h)){
+    const nice=SCALE_M, len=nice/mPerIn, sx0=FR.x1-0.35-len, sy=1.15;
     items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
     items.push({kind:"vline",x:sx0,y:sy,w:0.02,h:0.1,stroke:INK,lw:1,name:"比例尺"}); items.push({kind:"vline",x:sx0+len,y:sy,w:0.02,h:0.1,stroke:INK,lw:1,name:"比例尺"});
     T(sx0,sy+0.15,0.3,0.16,"0",{size:7,name:"比例尺"}); T(sx0+len,sy+0.15,0.6,0.16,nice+" m",{size:7,name:"比例尺"});

@@ -1,0 +1,1072 @@
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口設備紀錄（手機 GPS 版）</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: field-notebook tool. Phone = one column (list → editor). Desktop = list rail + editor. */
+:root{
+  --bg:#F3F4F1; --panel:#FFFFFF; --ink:#1C2321; --muted:#5E6864; --line:#D8DCD6;
+  --accent:#1E4F8F; --accent-ink:#FFFFFF; --signal:#E8A317; --danger:#B3261E; --ok:#2E7D4F;
+  --chip:#E8ECE6; --road:#C9CDC6;
+  --f-body:"Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif;
+  --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#131716; --panel:#1C2120; --ink:#E9ECE8; --muted:#9AA39F; --line:#2E3532;
+  --accent:#6EA2E6; --accent-ink:#0D1B2E; --signal:#F0B43C; --danger:#F08A80; --ok:#6CC28F;
+  --chip:#262C2A; --road:#3A403D; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#131716; --panel:#1C2120; --ink:#E9ECE8; --muted:#9AA39F; --line:#2E3532;
+  --accent:#6EA2E6; --accent-ink:#0D1B2E; --signal:#F0B43C; --danger:#F08A80; --ok:#6CC28F;
+  --chip:#262C2A; --road:#3A403D; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{background:var(--bg);color:var(--ink)}
+body{font-family:var(--f-body);font-size:15px;line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 40px}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;align-items:center;gap:12px;padding-block:12px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;min-width:0}
+.brand svg{flex:none}
+.brand h1{font-size:18px;font-weight:900;margin:0;letter-spacing:.02em}
+.brand small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.sync{margin-left:auto;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.dot.ok{background:var(--ok)} .dot.busy{background:var(--signal)} .dot.err{background:var(--danger)}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr);gap:20px;padding-top:16px;max-width:1240px;margin:0 auto}
+@media (min-width:900px){.wrap{grid-template-columns:330px minmax(0,1fr)}}
+.rail{display:flex;flex-direction:column;gap:12px;min-width:0}
+@media (max-width:899px){.wrap.editing .rail{display:none}.wrap:not(.editing) .editor{display:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--panel);border-radius:8px;padding:9px 14px;font-weight:500;min-height:42px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.ghost{background:transparent}
+.btn.danger{color:var(--danger);border-color:var(--danger);background:transparent}
+.btn.small{min-height:34px;padding:5px 10px;font-size:13px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:14px}
+.search{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel)}
+.sites{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.site{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:10px 12px;text-align:left;width:100%}
+.site.on{border-color:var(--accent);box-shadow:inset 3px 0 0 var(--accent)}
+.site .no{font-family:var(--f-mono);font-size:12px;color:var(--muted);width:26px}
+.site b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.site span{font-size:12px;color:var(--muted)}
+.site .cnt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:120px}
+.pill{font-size:11px;padding:1px 6px;border-radius:99px;background:var(--chip);white-space:nowrap;font-variant-numeric:tabular-nums}
+.empty{text-align:center;color:var(--muted);padding:28px 12px}
+.empty b{display:block;color:var(--ink);font-size:16px;margin-bottom:4px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+.stat{background:var(--chip);border-radius:8px;padding:8px;text-align:center}
+.stat b{display:block;font-size:20px;font-variant-numeric:tabular-nums;line-height:1.2}
+.stat span{font-size:11px;color:var(--muted)}
+.eyebrow{font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:0 0 8px}
+.editor{display:flex;flex-direction:column;gap:16px;min-width:0}
+.ed-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.ed-head h2{margin:0;font-size:20px;font-weight:900;min-width:0;flex:1;text-wrap:balance}
+section.card h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
+section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:3px;min-width:0}
+.field.wide{grid-column:1/-1}
+.field label{font-size:12px;color:var(--muted)}
+.field input,.field select,.field textarea{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);min-height:42px}
+.field textarea{min-height:64px;resize:vertical}
+.mono{font-family:var(--f-mono)}
+.hint{font-size:12px;color:var(--muted);margin:6px 0 0}
+.msg{font-size:13px;margin:8px 0 0;padding:8px 10px;border-radius:7px;background:var(--chip)}
+.msg.err{color:var(--danger)} .msg.ok{color:var(--ok)}
+.links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.links a{color:var(--accent);font-size:13px;font-weight:500}
+/* corner picker */
+.picker{display:grid;grid-template-columns:minmax(0,180px) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:520px){.picker{grid-template-columns:minmax(0,1fr)}}
+.xmap{position:relative;aspect-ratio:1;max-width:180px;width:100%;background:var(--bg);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.xmap .xroads{position:absolute;inset:0}
+.xmap .xroads svg{width:100%;height:100%;display:block}
+.tpls{gap:6px}
+.arms{display:flex;flex-direction:column;gap:8px;margin:10px 0}
+.arm{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+@media (max-width:520px){.arm{grid-template-columns:minmax(0,1fr) auto}.arm .field:first-child{grid-column:1/-1}}
+.arm input[type=range]{width:100%;accent-color:var(--accent);min-height:36px}
+.xmap button{position:absolute;width:34%;height:34%;border:0;background:transparent;font-size:12px;font-weight:700;color:var(--muted);border-radius:6px}
+.xmap button.on{background:var(--signal);color:#1C1A12}
+.xmap .c-NW{left:1%;top:1%}.xmap .c-NE{right:1%;top:1%}.xmap .c-SW{left:1%;bottom:1%}.xmap .c-SE{right:1%;bottom:1%}
+.xmap .c-C{left:38%;top:38%;width:24%;height:24%}
+.adds{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:8px}
+.add{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:8px 10px;min-height:48px;text-align:left}
+.add i{flex:none;width:22px;height:16px;display:inline-block}
+.add b{font-size:14px;display:block}
+.add small{font-size:11px;color:var(--muted)}
+.devs{display:flex;flex-direction:column;gap:6px;margin-top:12px}
+.dev{border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.dev summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;flex-wrap:wrap}
+.dev summary::-webkit-details-marker{display:none}
+.dev summary i{flex:none;width:18px;height:13px;display:inline-block}
+.dev summary b{font-size:14px}
+.dev summary .where{font-size:12px;color:var(--muted)}
+.dev summary .x{margin-left:auto}
+.dev .body{padding:4px 10px 12px;display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.sw-box{background:#4F81BD}.sw-cam{background:#8DB4E2;border:1px solid #1C2321}.sw-ifbox{background:#9BBB59}
+.sw-power{background:#F79646;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.sw-net{background:#B4A7D6;border-radius:50%}
+.paper{background:#FFFFFF;border:1px solid var(--line);border-radius:6px;overflow-x:auto}
+.paper svg{display:block;width:100%;min-width:560px;height:auto}
+.exports{display:flex;flex-direction:column;gap:8px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{border:0;background:transparent;padding:6px 10px;font-size:13px}
+.seg button.on{background:var(--accent);color:var(--accent-ink)}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
+@media (prefers-reduced-motion:no-preference){.site,.btn,.add{transition:border-color .15s,background .15s}}
+</style>
+
+<header class="top">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="var(--accent)"/><rect x="13" y="0" width="8" height="34" fill="var(--accent-ink)" opacity=".85"/><rect x="0" y="13" width="34" height="8" fill="var(--accent-ink)" opacity=".85"/><circle cx="26.5" cy="7.5" r="3.2" fill="var(--signal)"/></svg>
+    <div><h1>路口設備紀錄</h1><small>現場標記 → 繪圖總表 Excel ＋ Visio 配置圖</small></div>
+  </div>
+  <div class="sync" id="sync"><span class="dot" id="syncDot"></span><span id="syncText">連線中…</span></div>
+</header>
+
+<main class="wrap" id="wrap">
+  <aside class="rail">
+    <div class="row">
+      <button class="btn primary" id="btnNew" type="button">＋ 新增路口</button>
+      <button class="btn" id="btnXlsx" type="button">匯出總表 Excel</button>
+      <button class="btn" id="btnVsdAll" type="button">全部配置圖</button>
+    </div>
+    <div class="row">
+      <button class="btn small ghost" id="btnBackup" type="button">匯出資料備份</button>
+      <label class="btn small ghost" for="f-import">匯入資料備份</label>
+      <input id="f-import" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div class="card">
+      <p class="eyebrow">統計</p>
+      <div class="stats" id="stats"></div>
+      <div class="row" style="margin-top:10px;font-size:12px;color:var(--muted)">
+        <span>總表每一列：</span>
+        <div class="seg" role="group" aria-label="總表列的單位">
+          <button type="button" id="modeSite" class="on">一個路口</button>
+          <button type="button" id="modeCam">一支攝影機</button>
+        </div>
+      </div>
+    </div>
+    <input class="search" id="q" type="search" placeholder="搜尋路口、行政區、機箱編號">
+    <ul class="sites" id="sites"></ul>
+  </aside>
+
+  <div class="editor" id="editor"></div>
+</main>
+<div class="toast" id="toast" hidden></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
+<script>
+"use strict";
+/* ---------- constants ---------- */
+const IN_ARTIFACT = !!(window.claude && window.claude.use);
+const TYPES = {
+  box:   {name:"機箱",   short:"機箱", fill:"#4F81BD", text:"#FFFFFF", shape:"rect"},
+  cam:   {name:"攝影機", short:"攝影機", fill:"#8DB4E2", text:"#1C2321", shape:"rect"},
+  ifbox: {name:"介面箱", short:"介面箱", fill:"#9BBB59", text:"#1C2321", shape:"rect"},
+  power: {name:"電力點", short:"電力", fill:"#F79646", text:"#1C2321", shape:"diamond"},
+  net:   {name:"網路點", short:"網路", fill:"#B4A7D6", text:"#1C2321", shape:"ellipse"}
+};
+const TYPE_ORDER = ["box","cam","ifbox","power","net"];
+const CORNERS = {NW:"西北角", NE:"東北角", SW:"西南角", SE:"東南角", C:"路口中央"};
+const DEV_FIELDS = {
+  box:   [["pole","機箱裝機桿"],["size","機箱尺寸"]],
+  cam:   [["kind","類型","select",["全景","車牌"]],["pole","架設桿號"],["code","攝影機編號（空白＝自動）"],["label","攝影機名稱"],["place","架設位置"],["dir","方位"]],
+  ifbox: [["place","介面箱地點"]],
+  power: [["ptype","供電類型"],["volt","電壓(V)"],["addr","申請用電地址"]],
+  net:   [["ntype","網路類型"],["boxno","供線箱號"],["addr","供線地址"]]
+};
+const SITE_FIELDS = [
+  ["name","監控路口（路口名稱）",1],["drawNo","圖面編號"],["surveyor","現勘人員"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],["stationCode","派出所代號"],
+  ["unit","需求單位"],["boxNo","機箱編號"],["surveyDate","會勘完成日",0,"date"],["status","目前狀態"],
+  ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","機箱裝機地址（路口地址）",1],["note","備註",1,"textarea"]
+];
+/* Header row of the user's 繪圖總表 (96 columns, A–CR) */
+const HEADERS = ["編號","攝影機出貨","需求單位","機箱編號","分局","派出所\n代號","所別","行政區","里別","路口名稱","機箱\n 裝機桿","機箱裝機地址","機箱 同意書","機箱尺寸","機箱數量","Y北緯","x東經","介面箱","介面箱 同意書","類型","設計","供電類型","台電\n 受理號碼","","台電\n 受理日期","用電申請地點\n (介面箱)地點","一次電(介面箱)\n 施工狀況(電匠)","電壓(V)","降壓器","台電\n 線補費\n 繳交日","台電電號","申請用電地址","目前狀態","全景","車牌","總數","攝影機編號","DVS連接埠","拍攝模式","攝影機名稱","攝影機架設桿","攝影機架設位置","攝影機同意書取得","遠距離傳輸設備","組別","通用支架","延伸支架(60CM)","延伸支架(90CM)","固定夾片","特殊支架","圓形盤","三向調整座","鏡頭(3.6-11)","鏡頭(12-50)","備註","線路附掛同意書地址","線路附掛同意書","Y北緯","x東經","方位","車辨","會勘完成日","網路類型","網路拉設","拉線確認\n(訊力)","網路施工日期\n(紫色代表送件)","網路施工同意書取得","供線箱號","供線地址","致嘉更新","更新批次\n(白)","電路聯單\n 編號","電路編號","速率類型","AT編號","4G Router 數量","4G Router WAN IP","4G Router\nLAN IP","ATU-R\n IP","IPCAM_ID","IPCAM_IP","IPCAM_\nGateway","IPCAM_\nNetmask","攝影機編號","已匯入串流伺服器","機箱架設\n 竣工日","2次電\n竣工日","線路峻工日","客網電路\n 竣工日","攝影機架設\n 竣工日","攝影機測通","數據機","其他","攝影機調測\n 竣工日","備註","機身更換"];
+const HEADER_COLORS = "GGGLLGLLLLMLCLRLLLCGGCLGGCBCCGLGGGGGLGLLMLCRRGGGGGGGCCGGGLLLGGCCCMGCCPPPPPPPPPPPPPPYYGGGGGGGGGCC";
+const COLOR_MAP = {G:"FFB7E1CD",L:"FF00FF00",M:"FFFF00FF",C:"FF00FFFF",R:"FFFF0000",B:"FFB6D7A8",P:"FFEAD1DC",Y:"FFCCCCCC"};
+const SUM_COLS = new Set(["O","R","AC","AH","AI","AJ","AR","BX"]);
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const colName = i => { let s=""; i++; while(i){ const r=(i-1)%26; s=String.fromCharCode(65+r)+s; i=Math.floor((i-1)/26);} return s; };
+const COL = {}; HEADERS.forEach((h,i)=>{ COL[colName(i)] = i; });
+const today = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
+function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>el.hidden=true,3200); }
+function safeName(s){ return String(s||"未命名路口").replace(/[\\/:*?"<>|\n\r]+/g,"_").trim().slice(0,60) || "未命名路口"; }
+
+/* TWD97 TM2 (121°E) <-> WGS84, GRS80 */
+const TM = {a:6378137, f:1/298.257222101, k0:0.9999, lon0:121*Math.PI/180, dx:250000};
+function wgsToTwd97(lat, lon){
+  const {a,f,k0,lon0,dx}=TM, e2=f*(2-f), ep2=e2/(1-e2);
+  const φ=lat*Math.PI/180, λ=lon*Math.PI/180;
+  const N=a/Math.sqrt(1-e2*Math.sin(φ)**2), T=Math.tan(φ)**2, C=ep2*Math.cos(φ)**2, A=(λ-lon0)*Math.cos(φ);
+  const M=a*((1-e2/4-3*e2**2/64-5*e2**3/256)*φ-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*φ)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*φ)-(35*e2**3/3072)*Math.sin(6*φ));
+  const x=dx+k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T**2+72*C-58*ep2)*A**5/120);
+  const y=k0*(M+N*Math.tan(φ)*(A**2/2+(5-T+9*C+4*C**2)*A**4/24+(61-58*T+T**2+600*C-330*ep2)*A**6/720));
+  return [x,y];
+}
+function twd97ToWgs(x, y){
+  const {a,f,k0,lon0,dx}=TM, e2=f*(2-f), ep2=e2/(1-e2);
+  const M=y/k0, μ=M/(a*(1-e2/4-3*e2**2/64-5*e2**3/256));
+  const e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2));
+  const φ1=μ+(3*e1/2-27*e1**3/32)*Math.sin(2*μ)+(21*e1**2/16-55*e1**4/32)*Math.sin(4*μ)+(151*e1**3/96)*Math.sin(6*μ)+(1097*e1**4/512)*Math.sin(8*μ);
+  const C1=ep2*Math.cos(φ1)**2, T1=Math.tan(φ1)**2, N1=a/Math.sqrt(1-e2*Math.sin(φ1)**2), R1=a*(1-e2)/(1-e2*Math.sin(φ1)**2)**1.5, D=(x-dx)/(N1*k0);
+  const lat=φ1-(N1*Math.tan(φ1)/R1)*(D**2/2-(5+3*T1+10*C1-4*C1**2-9*ep2)*D**4/24+(61+90*T1+298*C1+45*T1**2-252*ep2-3*C1**2)*D**6/720);
+  const lon=lon0+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1**2+8*ep2+24*T1**2)*D**5/120)/Math.cos(φ1);
+  return [lat*180/Math.PI, lon*180/Math.PI];
+}
+function parseCoords(text){
+  const t=String(text||"").trim(); if(!t) return null;
+  let m = t.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i);
+  if(m) return {lat:+m[1], lng:+m[2], from:"Google 地圖連結"};
+  const nums=(t.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
+  if(nums.length>=2){
+    const [p,q]=nums;
+    if(p>100000&&p<400000&&q>2400000&&q<2900000){ const [la,lo]=twd97ToWgs(p,q); return {lat:la,lng:lo,from:"TWD97 座標"}; }
+    if(q>100000&&q<400000&&p>2400000&&p<2900000){ const [la,lo]=twd97ToWgs(q,p); return {lat:la,lng:lo,from:"TWD97 座標"}; }
+    if(Math.abs(p)<=90&&Math.abs(q)<=180) return {lat:p,lng:q,from:"經緯度"};
+  }
+  if(/goo\.gl|maps\.app/.test(t)) return {error:"短網址無法直接解析。請在 Google 地圖長按該位置，複製上方顯示的座標（例如 25.04776, 121.51706）再貼上。"};
+  return {error:"看不出座標。可貼上「25.04776, 121.51706」、Google 地圖網址，或 TWD97 的 X, Y。"};
+}
+const fmt6 = v => (v===""||v==null||isNaN(v)) ? "" : Number(v).toFixed(6);
+
+/* ---------- state & storage ---------- */
+const state = { mapMem:{}, sites:[], sel:null, draft:null, dirty:false, q:"", mode:"site", corner:"NE", db:null, store:"local", confirmDel:false, coordMsg:null };
+const LS_KEY="intersection-sites-v1";
+function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ return []; } }
+function lsSave(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state.sites)); }catch(e){} }
+function setSync(kind, text){ $("#syncDot").className="dot "+kind; $("#syncText").textContent=text; }
+
+function normalize(s){
+  return Object.assign({id:uid(), name:"", district:"", village:"", branch:"", station:"", stationCode:"", unit:"", boxNo:"",
+    drawNo:"", surveyor:"", poleNew:"", armNew:"", address:"", lat:"", lng:"", roadEW:"", roadNS:"", surveyDate:"", status:"", note:"", devices:[], createdAt:Date.now(), updatedAt:Date.now()}, s||{});
+}
+function sortSites(){ state.sites.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)); }
+
+let saveTimer=null, saving=false, saveAgain=false;
+function scheduleSave(){ state.dirty=true; setSync("busy","尚未儲存…"); clearTimeout(saveTimer); saveTimer=setTimeout(flushSave, 700); }
+async function flushSave(){
+  clearTimeout(saveTimer);
+  if(!state.draft || !state.dirty) return;
+  if(saving){ saveAgain=true; return; }
+  saving=true; state.dirty=false;
+  const d=JSON.parse(JSON.stringify(state.draft)); d.updatedAt=Date.now();
+  const i=state.sites.findIndex(s=>s.id===d.id); if(i>=0) state.sites[i]=d; else state.sites.push(d);
+  sortSites(); renderList();
+  try{
+    if(state.db){ await state.db.collection("sites").doc(d.id).set(d); setSync("ok","已同步到雲端"); }
+    else { lsSave(); setSync("ok","已存在這台裝置"); }
+  }catch(e){ state.dirty=true; setSync("err","儲存失敗："+(e&&e.message||e.code||"請稍後再試")); }
+  saving=false;
+  if(saveAgain||state.dirty){ saveAgain=false; if(state.dirty) scheduleSave(); }
+}
+async function deleteSite(id){
+  state.sites=state.sites.filter(s=>s.id!==id);
+  if(state.sel===id){ state.sel=null; state.draft=null; state.dirty=false; }
+  try{ if(state.db) await state.db.collection("sites").doc(id).delete(); else lsSave(); toast("已刪除路口"); }
+  catch(e){ toast("刪除失敗，請再試一次"); }
+  render();
+}
+
+/* ---------- list ---------- */
+function counts(site){
+  const c={box:0,cam:0,ifbox:0,power:0,net:0,pano:0,plate:0};
+  (site.devices||[]).forEach(d=>{ c[d.type]=(c[d.type]||0)+1; if(d.type==="cam"){ if(d.kind==="車牌") c.plate++; else if(d.kind==="全景"||!d.kind) c.pano++; } });
+  return c;
+}
+function renderStats(){
+  const t={sites:state.sites.length,box:0,cam:0,ifbox:0,power:0,net:0};
+  state.sites.forEach(s=>{ const c=counts(s); TYPE_ORDER.forEach(k=>t[k]+=c[k]); });
+  const cells=[["路口",t.sites],["機箱",t.box],["攝影機",t.cam],["介面箱",t.ifbox],["電力點",t.power],["網路點",t.net]];
+  $("#stats").innerHTML=cells.map(([k,v])=>`<div class="stat"><b>${v}</b><span>${k}</span></div>`).join("");
+}
+function renderList(){
+  renderStats();
+  const q=state.q.trim().toLowerCase();
+  const list=state.sites.filter(s=>!q||[s.name,s.district,s.village,s.boxNo,s.address].join(" ").toLowerCase().includes(q));
+  const ul=$("#sites");
+  if(!state.sites.length){ ul.innerHTML=`<li class="empty"><b>還沒有路口紀錄</b>到現場後按「＋ 新增路口」，標記定位、地址，再逐一加入機箱、攝影機、介面箱、電力點、網路點。</li>`; return; }
+  if(!list.length){ ul.innerHTML=`<li class="empty">找不到符合「${esc(state.q)}」的路口</li>`; return; }
+  ul.innerHTML=list.map(s=>{
+    const c=counts(s), n=state.sites.indexOf(s)+1;
+    const pills=TYPE_ORDER.filter(k=>c[k]).map(k=>`<span class="pill">${TYPES[k].short} ${c[k]}</span>`).join("");
+    return `<li><button type="button" class="site ${s.id===state.sel?"on":""}" data-id="${esc(s.id)}"><span class="no">${String(n).padStart(2,"0")}</span><span style="min-width:0"><b>${esc(s.name||"未命名路口")}</b><span>${esc([s.district,s.village].filter(Boolean).join(" ")||"未填行政區")}${s.lat!==""&&s.lat!=null?" · 已定位":""}</span></span><span class="cnt">${pills||'<span class="pill">無設備</span>'}</span></button></li>`;
+  }).join("");
+}
+
+/* ---------- editor ---------- */
+function openSite(id){
+  if(state.dirty) flushSave();
+  const s=state.sites.find(x=>x.id===id); if(!s) return;
+  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; state.confirmDel=false; state.coordMsg=null;
+  render(); window.scrollTo({top:0});
+}
+function newSite(){
+  if(state.dirty) flushSave();
+  const s=normalize({surveyDate:today()});
+  state.sites.push(s); state.sel=s.id; state.draft=JSON.parse(JSON.stringify(s)); state.confirmDel=false; state.coordMsg=null;
+  scheduleSave(); render(); window.scrollTo({top:0});
+  setTimeout(()=>{ const el=document.getElementById("f-name"); el&&el.focus(); }, 50);
+}
+function devLabel(site, dev){
+  if(dev.type==="cam"){ const inf=camInfo(site).info[dev.id]; return inf?inf.code:"攝影機"; }
+  const idx=site.devices.filter(d=>d.type===dev.type).indexOf(dev)+1;
+  return TYPES[dev.type].short+idx;
+}
+function renderEditor(){
+  const ed=$("#editor"), d=state.draft;
+  $("#wrap").classList.toggle("editing", !!d);
+  if(!d){
+    ed.innerHTML=`<div class="card empty"><b>選一個路口開始</b>左邊清單點選既有路口，或按「＋ 新增路口」。每個路口可匯出 Visio 配置圖；全部路口可一次匯出總表 Excel。</div>`;
+    return;
+  }
+  const c=counts(d);
+  const siteFields=SITE_FIELDS.map(([k,label,wide,kind])=>{
+    const v=esc(d[k]); const id="f-"+k;
+    const input = kind==="textarea" ? `<textarea id="${id}" data-k="${k}">${v}</textarea>`
+      : kind==="date" ? `<input id="${id}" data-k="${k}" type="date" value="${v}">`
+      : kind==="number" ? `<input id="${id}" data-k="${k}" type="number" min="0" inputmode="numeric" value="${v}">`
+      : `<input id="${id}" data-k="${k}" value="${v}" ${k==="status"?'list="statusList"':""} autocomplete="off">`;
+    return `<div class="field ${wide?"wide":""}"><label for="${id}">${label}</label>${input}</div>`;
+  }).join("");
+  const hasLL = d.lat!=="" && d.lng!=="" && !isNaN(d.lat) && !isNaN(d.lng);
+  const twd = hasLL ? wgsToTwd97(+d.lat,+d.lng) : null;
+  const gmap = hasLL ? `https://www.google.com/maps/search/?api=1&query=${(+d.lat).toFixed(6)},${(+d.lng).toFixed(6)}` : "https://www.google.com/maps";
+  const devHtml = d.devices.length ? d.devices.map(dev=>{
+    const fields=DEV_FIELDS[dev.type].map(([k,label,kind,opts])=>{
+      const id=`d-${dev.id}-${k}`;
+      const inp = kind==="select" ? `<select id="${id}" data-dev="${esc(dev.id)}" data-k="${k}">${opts.map(o=>`<option ${ (dev[k]||opts[0])===o?"selected":""}>${o}</option>`).join("")}</select>`
+        : `<input id="${id}" data-dev="${esc(dev.id)}" data-k="${k}" value="${esc(dev[k])}" autocomplete="off" ${k==="code"?`placeholder="${esc((camInfo(d).info[dev.id]||{}).auto||"")}"`:""}>`;
+      return `<div class="field"><label for="${id}">${label}</label>${inp}</div>`;
+    }).join("");
+    const cornerSel=`<div class="field"><label for="d-${dev.id}-corner">位置</label><select id="d-${dev.id}-corner" data-dev="${esc(dev.id)}" data-k="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${dev.corner===k?"selected":""}>${v}</option>`).join("")}</select></div>`;
+    const noteF=`<div class="field"><label for="d-${dev.id}-note">備註</label><input id="d-${dev.id}-note" data-dev="${esc(dev.id)}" data-k="note" value="${esc(dev.note)}"></div>`;
+    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary><i class="sw-${dev.type}"></i><b>${esc(devLabel(d,dev))}</b><span class="where">${CORNERS[dev.corner]||""}${dev.type==="cam"?" · "+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${cornerSel}${fields}${noteF}</div></details>`;
+  }).join("") : `<p class="hint">還沒有設備。先在左邊路口圖點選角落，再按設備按鈕，每按一次加一個。</p>`;
+
+  ed.innerHTML=`
+  <div class="ed-head">
+    <button class="btn small ghost" type="button" id="btnBack">← 路口清單</button>
+    <h2>${esc(d.name||"未命名路口")}</h2>
+  </div>
+
+  <section class="card"><h3><span class="step">1</span>定位資料</h3>
+    <div class="grid">
+      <div class="field"><label for="f-lat">Y 北緯（WGS84）</label><input id="f-lat" class="mono" data-k="lat" inputmode="decimal" value="${esc(d.lat)}" placeholder="25.047760"></div>
+      <div class="field"><label for="f-lng">X 東經（WGS84）</label><input id="f-lng" class="mono" data-k="lng" inputmode="decimal" value="${esc(d.lng)}" placeholder="121.517060"></div>
+      <div class="field wide"><label for="f-paste">貼上 Google 地圖座標、網址或 TWD97 X, Y</label>
+        <div class="row"><input id="f-paste" style="flex:1;min-width:0" placeholder="例：25.04776, 121.51706" autocomplete="off"><button class="btn" type="button" id="btnParse">套用</button><button class="btn primary" type="button" id="btnGps">📍 GPS 定位</button></div>
+      </div>
+    </div>
+    ${state.coordMsg?`<p class="msg ${state.coordMsg.kind}">${esc(state.coordMsg.text)}</p>`:""}
+    ${twd?`<p class="hint mono">TWD97：X ${twd[0].toFixed(1)}　Y ${twd[1].toFixed(1)}</p>`:""}
+    <div class="links">
+      <a href="${gmap}" target="_blank" rel="noopener">在 Google 地圖查看 ↗</a>
+      <a href="https://maps.nlsc.gov.tw/" target="_blank" rel="noopener">開國土測繪圖資服務雲 ↗</a>
+      ${hasLL?`<button class="btn small" type="button" id="btnCopy">複製座標</button>`:""}
+    </div>
+  </section>
+
+  <section class="card"><h3><span class="step">2</span>路型確認</h3>
+    <p class="hint" style="margin:0 0 10px">依定位座標打開衛星圖，對照實際路口選路型，再微調每條路的方向（北＝0°、東＝90°、南＝180°、西＝270°）。配置圖會照這裡的路型畫道路。</p>
+    <div class="links" style="margin:0 0 12px">${hasLL?`<a href="https://www.google.com/maps/@${(+d.lat).toFixed(6)},${(+d.lng).toFixed(6)},19z/data=!3m1!1e3" target="_blank" rel="noopener">在 Google 地圖看定位點的衛星圖 ↗</a>`:`<span class="hint" style="margin:0">先完成上方定位，這裡就會出現該座標的衛星圖連結</span>`}</div>
+    <div class="row tpls">${ROAD_TPL.map(t=>`<button type="button" class="btn small ${matchTpl(d)===t?"primary":""}" data-tpl="${t[0]}">${t[1]}</button>`).join("")}</div>
+    <p class="hint">目前路型：<b id="roadType">${esc(roadTypeName(d))}</b></p>
+    <div class="arms">${armsOf(d).map((a,i,arr)=>`<div class="arm"><div class="field"><label for="arm-${i}-b">第 ${i+1} 條路方向：<b id="arm-${i}-lab">${a.bearing}°（${compass(a.bearing)}）</b></label><input type="range" id="arm-${i}-b" min="0" max="359" step="1" value="${a.bearing}" data-arm="${i}" data-ak="bearing"></div><div class="field"><label for="arm-${i}-n">路名</label><input id="arm-${i}-n" value="${esc(a.name)}" data-arm="${i}" data-ak="name" placeholder="例：中山路" autocomplete="off"></div><button type="button" class="btn small ghost" data-armdel="${i}" ${arr.length<=2?"disabled":""} aria-label="移除第 ${i+1} 條路">移除</button></div>`).join("")}</div>
+    <button class="btn small" type="button" id="btnArmAdd">＋ 新增一條路</button>
+  </section>
+
+  <section class="card"><h3><span class="step">3</span>路口與地址</h3>
+    <div class="grid">${siteFields}</div>
+    <datalist id="statusList"><option>會勘中</option><option>會勘完成</option><option>施工中</option><option>完工</option></datalist>
+  </section>
+
+  <section class="card"><h3><span class="step">4</span>設備種類與數量</h3>
+    <div class="picker">
+      <div>
+        <div class="xmap" role="group" aria-label="選擇設備所在角落">
+          <div class="xroads" id="xroads">${xmapRoads(d)}</div>
+          ${Object.entries(CORNERS).map(([k,v])=>`<button type="button" class="c-${k} ${state.corner===k?"on":""}" data-corner="${k}" aria-pressed="${state.corner===k}">${k==="C"?"中央":v.replace("角","")}</button>`).join("")}
+        </div>
+        <p class="hint">目前位置：<b>${CORNERS[state.corner]}</b></p>
+      </div>
+      <div class="adds">
+        ${TYPE_ORDER.map(k=>`<button type="button" class="add" data-add="${k}"><i class="sw-${k}"></i><span><b>＋ ${TYPES[k].name}</b><small>目前 ${c[k]}${k==="cam"?`（全景 ${c.pano}／車牌 ${c.plate}）`:""}</small></span></button>`).join("")}
+      </div>
+    </div>
+    <div class="devs">${devHtml}</div>
+  </section>
+
+  <section class="card"><h3><span class="step">5</span>配置圖預覽</h3>
+    <div class="row" style="margin-bottom:10px">
+      <label class="btn small" for="f-map">${mapForPreview(d)?"更換底圖":"＋ 加入地圖底圖"}</label>
+      <input id="f-map" type="file" accept="image/*" hidden>
+      ${mapForPreview(d)?`<button class="btn small ghost" type="button" id="btnMapDel">移除底圖</button>`:""}
+      <span class="hint" style="margin:0">把 Google 地圖或國土測繪的截圖放進來當底圖（選填）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
+    </div>
+    <div class="paper" id="paper">${renderSVG(layoutSite(d,mapForPreview(d)))}</div>
+    <p class="hint">攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…），設備依角落自動排列，位置為示意。匯出後在 Visio 裡可直接拖曳到正確位置、改字，每個設備都帶有「圖形資料」。</p>
+    <div class="row" style="margin-top:10px">
+      <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
+    </div>
+  </section>
+
+  <section class="card">
+    ${state.confirmDel?`<div class="confirm"><span>確定刪除「${esc(d.name||"未命名路口")}」與所有設備？刪除後無法復原。</span><button class="btn danger small" type="button" id="btnDelYes">確定刪除</button><button class="btn small" type="button" id="btnDelNo">取消</button></div>`
+      :`<button class="btn danger small" type="button" id="btnDel">刪除這個路口</button>`}
+  </section>`;
+}
+function refreshEditorBits(){
+  const d=state.draft; if(!d) return;
+  const h=$(".ed-head h2"); if(h) h.textContent=d.name||"未命名路口";
+  const p=$("#paper"); if(p) p.innerHTML=renderSVG(layoutSite(d,mapForPreview(d)));
+  const x=$("#xroads"); if(x) x.innerHTML=xmapRoads(d);
+  const rt=$("#roadType"); if(rt) rt.textContent=roadTypeName(d);
+  document.querySelectorAll("[data-tpl]").forEach(b=>b.classList.toggle("primary", matchTpl(d)&&matchTpl(d)[0]===b.dataset.tpl));
+}
+function render(){ renderList(); renderEditor(); }
+
+/* ---------- camera numbering: one letter per pole (A, B, C…), number per camera on it ---------- */
+function letterOf(i){ let s=""; i++; while(i){ const r=(i-1)%26; s=String.fromCharCode(65+r)+s; i=Math.floor((i-1)/26);} return s; }
+function camInfo(site){
+  const cams=(site.devices||[]).filter(d=>d.type==="cam");
+  const keys=[], groups={};
+  cams.forEach(d=>{ const k=d.pole&&d.pole.trim()?"p:"+d.pole.trim():"c:"+(d.corner||"NE"); if(!groups[k]){ groups[k]=[]; keys.push(k); } groups[k].push(d); });
+  const info={}, ordered=[]; let seq=0;
+  keys.forEach((k,gi)=>groups[k].forEach((d,ci)=>{ seq++; info[d.id]={seq, auto:letterOf(gi)+(ci+1), code:(d.code&&d.code.trim())||letterOf(gi)+(ci+1), group:k}; ordered.push(d); }));
+  return {info, ordered, groups, keys};
+}
+
+/* ---------- road shape (路型): arms with bearings, 0 = north, 90 = east ---------- */
+const ROAD_TPL=[["cross","十字路口","十字路口",[0,90,180,270]],["tN","T 字（北邊沒路）","T 字路口",[90,180,270]],["tE","T 字（東邊沒路）","T 字路口",[0,180,270]],
+  ["tS","T 字（南邊沒路）","T 字路口",[0,90,270]],["tW","T 字（西邊沒路）","T 字路口",[0,90,180]],["y","Y 字路口","Y 字路口",[0,135,225]],["five","五岔路口","五岔路口",[0,72,144,216,288]]];
+const norm360=b=>((Math.round(+b||0)%360)+360)%360;
+const angDiff=(a,b)=>{ const d=Math.abs(norm360(a)-norm360(b)); return d>180?360-d:d; };
+const compass=b=>["北","東北","東","東南","南","西南","西","西北"][Math.round(norm360(b)/45)%8];
+function armsOf(site){
+  if(Array.isArray(site.arms)&&site.arms.length) return site.arms.map(a=>({bearing:norm360(a.bearing),name:a.name||""}));
+  return [{bearing:0,name:site.roadNS||""},{bearing:90,name:site.roadEW||""},{bearing:180,name:site.roadNS||""},{bearing:270,name:site.roadEW||""}];
+}
+function matchTpl(site){
+  const bs=armsOf(site).map(a=>a.bearing).sort((a,b)=>a-b);
+  return ROAD_TPL.find(t=>t[3].length===bs.length&&t[3].every((b,i)=>angDiff(b,bs[i])<=20))||null;
+}
+function roadTypeName(site){ const t=matchTpl(site); if(t) return t[2]; const n=armsOf(site).length; return n+" 岔路口（自訂角度）"; }
+function cornerAngles(arms){
+  const nominal={NE:45,SE:135,SW:225,NW:315};
+  const bs=[...new Set(arms.map(a=>norm360(a.bearing)))].sort((a,b)=>a-b);
+  if(bs.length<2) return {angles:nominal, delta:{NE:45,SE:45,SW:45,NW:45}};
+  const secs=bs.map((b,i)=>({s:b,e:i+1<bs.length?bs[i+1]:bs[0]+360,ks:[]}));
+  Object.entries(nominal).forEach(([k,a])=>{ const S=secs.find(S=>a>=S.s&&a<S.e)||secs.find(S=>a+360>=S.s&&a+360<S.e)||secs[0]; S.ks.push([k,a>=S.s?a:a+360]); });
+  const angles={}, delta={};
+  secs.forEach(S=>{ S.ks.sort((x,y)=>x[1]-y[1]); const n=S.ks.length, span=S.e-S.s; S.ks.forEach(([k],i)=>{ const f=S.s+span*(i+1)/(n+1); angles[k]=f; delta[k]=Math.min(f-S.s,S.e-f); }); });
+  return {angles, delta};
+}
+function rayLen(x,y,dx,dy,pad){
+  const t=[]; if(dx>1e-9) t.push((FR.x1-pad-x)/dx); if(dx<-1e-9) t.push((FR.x0+pad-x)/dx); if(dy>1e-9) t.push((FR.y1-pad-y)/dy); if(dy<-1e-9) t.push((FR.y0+pad-y)/dy);
+  return Math.max(0,Math.min(...t));
+}
+function xmapRoads(site){
+  return `<svg viewBox="0 0 100 100" aria-hidden="true">${armsOf(site).map(a=>{ const t=a.bearing*Math.PI/180; return `<line x1="50" y1="50" x2="${(50+Math.sin(t)*80).toFixed(1)}" y2="${(50-Math.cos(t)*80).toFixed(1)}" stroke="var(--road)" stroke-width="26"/>`; }).join("")}<circle cx="50" cy="50" r="17" fill="var(--road)"/></svg>`;
+}
+
+/* ---------- drawing layout (inches, origin bottom-left; A4 landscape) ---------- */
+const PAGE={W:11.69,H:8.27};
+const FR={x0:0.3,x1:11.39,y0:0.3,y1:6.65};           // map frame
+const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
+function layoutSite(site, map){
+  const W=PAGE.W,H=PAGE.H, items=[];
+  const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
+  const box=(x0,y0,x1,y1,o)=>items.push(Object.assign({kind:"rect",x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h:y1-y0,fill:"#FFFFFF",stroke:INK,lw:0.75},o||{}));
+  const ci=camInfo(site), c=counts(site);
+  // title + header table
+  T(1.7,7.95,2.8,0.4,"編號："+(site.drawNo||""),{size:18,align:"left",name:"圖面編號"});
+  T(W/2,7.95,6.5,0.45,"監控點攝影機線路配置圖",{size:22,bold:true,name:"圖名"});
+  const cols=[0.3,2.6,5.8,7.4,11.39], rows=[7.5,7.08,6.65];
+  const cellsTxt=[["所屬分駐(派出)所",site.station||"","現勘人員",site.surveyor||""],
+                  ["監控路口",[site.district,site.name].filter(Boolean).join(""),"勘察時間",(site.surveyDate||"").replace(/-/g,"/")]];
+  cellsTxt.forEach((r,ri)=>r.forEach((t,ci2)=>{
+    box(cols[ci2],rows[ri+1],cols[ci2+1],rows[ri],{text:t,size:13,name:["表頭","內容","表頭","內容"][ci2],lw:1});
+  }));
+  // map frame + base
+  box(FR.x0,FR.y0,FR.x1,FR.y1,{fill:null,lw:1.2,name:"圖框"});
+  let cx=6.4, cy=3.75; const hw=0.5, arms=armsOf(site);
+  if(map && map.w && map.h){
+    const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
+    items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:map.w*s,h:map.h*s,url:map.url,name:"底圖"});
+  } else {
+    const RC="#D3D6D1", labels=[];
+    arms.forEach(a=>{
+      const th=a.bearing*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx;
+      const L=Math.min(rayLen(cx+px*hw,cy+py*hw,dx,dy,0.03), rayLen(cx-px*hw,cy-py*hw,dx,dy,0.03));
+      let ang=Math.atan2(dy,dx); if(ang>Math.PI/2+1e-6) ang-=Math.PI; if(ang<=-Math.PI/2+1e-6) ang+=Math.PI;
+      items.push({kind:"rect",x:cx+dx*(L-hw)/2,y:cy+dy*(L-hw)/2,w:L+hw,h:2*hw,angle:ang,fill:RC,stroke:null,name:"道路-"+(a.name||compass(a.bearing))});
+      if(a.name){ const t=Math.max(hw*2.2, Math.min(L*0.6, L-1.0)); labels.push({kind:"text",x:cx+dx*t,y:cy+dy*t,w:2.2,h:0.3,angle:ang,text:a.name,size:12,bold:true,color:"#3A403D",align:"center",name:"道路名稱"}); }
+    });
+    items.push({kind:"ellipse",x:cx,y:cy,w:2*hw*1.02,h:2*hw*1.02,fill:RC,stroke:null,name:"路口"});
+    labels.forEach(l=>items.push(l));
+  }
+  // north arrow
+  items.push({kind:"tri",x:0.65,y:4.35,w:0.26,h:0.38,fill:INK,stroke:null,name:"指北"});
+  T(0.65,4.72,0.3,0.24,"N",{size:12,bold:true,name:"指北"});
+  // device blocks per corner
+  const blocks={NW:[],NE:[],SW:[],SE:[],C:[]};
+  ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; (blocks[corner]||blocks.NE).push({kind:"camgroup",devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?0.36:0)+g.length*0.46,h:0.66}); });
+  [...(site.devices||[])].filter(d=>d.type!=="cam").sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
+    .forEach(d=>(blocks[d.corner]||blocks.NE).push({kind:"dev",dev:d,w:0.56,h:0.42}));
+  const gap=0.15;
+  const zones={}, CA=cornerAngles(arms);
+  Object.keys(CA.angles).forEach(k=>{
+    const f=CA.angles[k]*Math.PI/180, sx=Math.sin(f), sy=Math.cos(f);
+    const dl=Math.max(15,Math.min(90,CA.delta[k]))*Math.PI/180, r=(hw+0.22)/Math.sin(dl);
+    const ax=cx+sx*r, ay=cy+sy*r, dx=sx>=-1e-9?1:-1, dy=sy>=-1e-9?1:-1;
+    zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15))};
+  });
+  const place=(b,x0,y0)=>{ // x0,y0 = bottom-left of block
+    if(b.kind==="dev"){
+      const d=b.dev, t=TYPES[d.type], label=devLabel(site,d);
+      items.push(devShape(site,d,x0+b.w/2,y0+b.h/2,0.5,0.32,label));
+      return;
+    }
+    let x=x0;
+    if(b.pole){
+      items.push({kind:"ellipse",x:x+0.15,y:y0+0.2,w:0.26,h:0.26,fill:"#FFE14D",stroke:INK,lw:0.75,text:"桿",size:7,bold:true,name:"桿-"+b.pole,props:[["桿號",b.pole]]});
+      T(x+0.18,y0+0.02,0.7,0.14,b.pole,{size:6.5,color:RED,name:"桿號"});
+      x+=0.36;
+    }
+    b.devs.forEach(d=>{ items.push(camShape(site,d,ci.info[d.id],x+0.21,y0+0.33)); x+=0.46; });
+  };
+  Object.entries(zones).forEach(([k,z])=>{
+    let rowX=0, rowY=0, rowH=0;
+    blocks[k].forEach(b=>{
+      if(rowX>0 && rowX+b.w>z.wmax){ rowY+=rowH+0.08; rowX=0; rowH=0; }
+      const bx = z.dx>0 ? z.ax+rowX : z.ax-rowX-b.w;
+      const by = z.dy>0 ? z.ay+rowY : z.ay-rowY-b.h;
+      place(b,bx,by); rowX+=b.w+0.1; rowH=Math.max(rowH,b.h);
+    });
+  });
+  let cxr=cx-hw+0.02; blocks.C.forEach(b=>{ place(b,cxr,cy-b.h/2); cxr+=b.w+0.04; });
+  // overlay: 新增設備 table + 圖例
+  const L0=0.35, L1=0.78, L2=2.15, L3=2.55, RH=0.2; let y=3.4;
+  const tRow=(sym,name,qty,o)=>{ box(L0,y-RH,L1,y,{name:"設備表"}); box(L1,y-RH,L2,y,{text:name,size:7.5,bold:true,name:"設備表"}); if(qty!==undefined) box(L2,y-RH,L3,y,{text:String(qty),size:7.5,bold:true,name:"設備表"}); else box(L2,y-RH,L3,y,{name:"設備表"}); if(sym) items.push(Object.assign(sym,{x:(L0+L1)/2,y:y-RH/2})); y-=RH; };
+  box(L0,y-RH,L2,y,{text:"新增設備",size:7.5,bold:true,name:"設備表"}); box(L2,y-RH,L3,y,{text:"數量",size:7.5,bold:true,name:"設備表"}); y-=RH;
+  const sw=(t)=>({kind:TYPES[t].shape==="round"?"rect":TYPES[t].shape,w:0.26,h:0.13,fill:TYPES[t].fill,stroke:INK,lw:0.5,name:"圖例-"+TYPES[t].name});
+  tRow(camShape(site,{kind:"全景"},{seq:1,code:""},0,0,0.7),"新增全景鏡頭",c.pano);
+  tRow(camShape(site,{kind:"車牌"},{seq:1,code:""},0,0,0.7),"新增車道(車牌)鏡頭",c.plate);
+  tRow(sw("box"),"機箱",c.box); tRow(sw("ifbox"),"介面箱",c.ifbox); tRow(sw("power"),"電力點",c.power); tRow(sw("net"),"網路點",c.net);
+  tRow({kind:"ellipse",w:0.13,h:0.13,fill:"#FFFFFF",stroke:BLUE,lw:0.75,name:"圖例-自立桿"},"自立桿",+site.poleNew||0);
+  tRow({kind:"hline",w:0.3,h:0.02,stroke:BLUE,lw:0.75,name:"圖例-橫桿"},"自立桿橫桿數",+site.armNew||0);
+  // overlay: camera number table
+  const camRows=ci.ordered.length, perCol=14;
+  if(camRows){
+    for(let k=0;k<Math.ceil(camRows/perCol);k++){
+      const X0=2.65+k*1.25, X1=X0+0.5, X2=X0+1.2; let yy=3.4;
+      box(X0,yy-RH,X1,yy,{text:"序號",size:7.5,bold:true,fill:"#92D050",name:"對照表"}); box(X1,yy-RH,X2,yy,{text:"攝影機編號",size:7.5,bold:true,name:"對照表"}); yy-=RH;
+      ci.ordered.slice(k*perCol,(k+1)*perCol).forEach(d=>{ const inf=ci.info[d.id]; box(X0,yy-RH,X1,yy,{text:String(inf.seq),size:7.5,fill:"#92D050",name:"對照表"}); box(X1,yy-RH,X2,yy,{text:inf.code,size:7.5,name:"對照表"}); yy-=RH; });
+    }
+  }
+  // footer info
+  const ll=(site.lat!==""&&site.lng!==""&&!isNaN(site.lat)&&!isNaN(site.lng))?[+site.lat,+site.lng]:null, twd=ll?wgsToTwd97(ll[0],ll[1]):null;
+  T(9.3,0.45,4.0,0.2,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),{size:7,color:"#5E6864",name:"座標"});
+  T(9.3,6.5,4.0,0.2,"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
+  T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）",{size:7,color:"#5E6864",name:"路型"});
+  if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
+  return {W,H,items};
+}
+function devProps(site,d,extra){
+  const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);
+  DEV_FIELDS[d.type].forEach(([k,lab,kind,opts])=>{ if(k==="code") return; const v=d[k]||(kind==="select"?opts[0]:""); if(v) props.push([lab,v]); });
+  if(d.note) props.push(["備註",d.note]);
+  return props;
+}
+function devShape(site,d,x,y,w,h,label){
+  const t=TYPES[d.type];
+  return {kind:t.shape==="round"?"rect":t.shape, round:t.shape==="round"?0.05:0, x,y,w,h,fill:t.fill,stroke:INK,lw:0.5,text:label,size:6.5,bold:true,color:t.text,name:label,props:devProps(site,d,[["標示",label]])};
+}
+/* camera = group: body with sequence number + lens (circle = 全景, triangle = 車道) + code label above */
+function camShape(site,d,inf,x,y,scale){
+  const s=scale||1, kind=d.kind||"全景", W=0.42*s, Hh=(inf.code?0.46:0.26)*s;
+  const kids=[
+    {kind:"rect",x:0.15*s,y:0.11*s,w:0.28*s,h:0.2*s,fill:TYPES.cam.fill,stroke:INK,lw:0.5,text:inf.code===""?"":String(inf.seq),size:7*s,bold:true,color:INK,name:"機身"},
+    kind==="車牌" ? {kind:"triR",x:0.355*s,y:0.11*s,w:0.12*s,h:0.16*s,fill:"#FFFFFF",stroke:INK,lw:0.5,name:"鏡頭"}
+                  : {kind:"ellipse",x:0.355*s,y:0.11*s,w:0.12*s,h:0.12*s,fill:"#FFFFFF",stroke:INK,lw:0.5,name:"鏡頭"}
+  ];
+  if(inf.code) kids.push({kind:"text",x:0.21*s,y:0.36*s,w:0.42*s,h:0.18*s,text:inf.code,size:8,bold:true,color:BLUE,align:"center",name:"編號"});
+  const props=d.type?devProps(site,d,[["攝影機編號",inf.code],["序號",inf.seq]]):null;
+  return {kind:"group",x,y,w:W,h:Hh,children:kids,name:inf.code?("攝影機-"+inf.code):"圖例-攝影機",props};
+}
+
+/* ---------- SVG ---------- */
+function svgItems(items,ox,oy,H,S,out){
+  const Y=y=>(H-(y+oy))*S;
+  items.forEach(it=>{
+    const ax=it.x+ox, x=(ax-it.w/2)*S, y=Y(it.y+it.h/2), w=it.w*S, h=it.h*S;
+    const fill=it.fill||"none", st=it.stroke?`stroke="${it.stroke}" stroke-width="${(it.lw||0.75)*S/72}"${it.dash===2?` stroke-dasharray="${S*0.05} ${S*0.035}"`:""}`:"";
+    if(it.kind==="group"){ svgItems(it.children, ax-it.w/2, it.y+oy-it.h/2, H, S, out); return; }
+    if(it.angle){ out.push(`<g transform="rotate(${(-it.angle*180/Math.PI).toFixed(3)} ${ax*S} ${Y(it.y)})">`); svgItems([Object.assign({},it,{angle:0,x:ax,y:it.y+oy})],0,0,H,S,out); out.push("</g>"); return; }
+    if(it.kind==="image"){ if(it.url) out.push(`<image href="${esc(it.url)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`); return; }
+    if(it.kind==="rect") out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(it.round||0)*S}" fill="${fill}" ${st}/>`);
+    else if(it.kind==="ellipse") out.push(`<ellipse cx="${ax*S}" cy="${Y(it.y)}" rx="${w/2}" ry="${h/2}" fill="${fill}" ${st}/>`);
+    else if(it.kind==="diamond") out.push(`<polygon points="${x+w/2},${y} ${x+w},${y+h/2} ${x+w/2},${y+h} ${x},${y+h/2}" fill="${fill}" ${st}/>`);
+    else if(it.kind==="tri") out.push(`<polygon points="${x+w/2},${y} ${x+w},${y+h} ${x},${y+h}" fill="${fill}" ${st}/>`);
+    else if(it.kind==="triR") out.push(`<polygon points="${x},${y+h/2} ${x+w},${y} ${x+w},${y+h}" fill="${fill}" ${st}/>`);
+    else if(it.kind==="hline") out.push(`<line x1="${x}" y1="${Y(it.y)}" x2="${x+w}" y2="${Y(it.y)}" ${st}/>`);
+    else if(it.kind==="vline") out.push(`<line x1="${ax*S}" y1="${y}" x2="${ax*S}" y2="${y+h}" ${st}/>`);
+    if(it.text){
+      const fs=(it.size||9)*S/72, left=it.align==="left", tx=left?x+0.03*S:ax*S;
+      out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="${left?"start":"middle"}" dominant-baseline="central" ${it.bold?'font-weight="700"':""}>${esc(it.text)}</text>`);
+    }
+  });
+}
+function renderSVG(L, sized){
+  const S=100, out=[`<svg xmlns="http://www.w3.org/2000/svg" ${sized?`width="${L.W}in" height="${L.H}in" `:""}viewBox="0 0 ${L.W*S} ${L.H*S}" font-family="DFKai-SB, BiauKai, Noto Sans TC, Microsoft JhengHei, sans-serif" role="img" aria-label="監控點攝影機線路配置圖預覽"><rect width="${L.W*S}" height="${L.H*S}" fill="#FFFFFF"/>`];
+  svgItems(L.items,0,0,L.H,S,out);
+  out.push("</svg>");
+  return out.join("");
+}
+
+/* ---------- VSDX writer ---------- */
+const VNS='xmlns="http://schemas.microsoft.com/office/visio/2012/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"';
+const xesc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"");
+const n4 = v => (Math.round(v*1e6)/1e6).toString();
+const cell = (n,v,extra) => `<Cell N="${n}" V="${typeof v==="number"?n4(v):xesc(v)}"${extra||""}/>`;
+function xform(it){
+  const w=it.w,h=it.h;
+  return cell("PinX",it.x)+cell("PinY",it.y)+cell("Width",w)+cell("Height",h)+cell("LocPinX",w/2,' F="Width*0.5"')+cell("LocPinY",h/2,' F="Height*0.5"')+cell("Angle",it.angle||0,' U="RAD"')+cell("FlipX",0)+cell("FlipY",0)+cell("ResizeMode",0);
+}
+function propSection(props){
+  if(!props||!props.length) return "";
+  return `<Section N="Property">`+props.map(([label,val],i)=>`<Row N="Prop${i+1}">${cell("Value",String(val),' U="STR"')}${cell("Prompt","")}${cell("Label",label)}${cell("Format","")}${cell("SortKey","")}${cell("Type",0)}${cell("Invisible",0)}${cell("Verify",0)}${cell("LangID","zh-TW")}</Row>`).join("")+`</Section>`;
+}
+function vShape(it, ctx){
+  const id=++ctx.id, w=it.w, h=it.h, nm=xesc((it.name||"Shape")+"."+id);
+  if(it.kind==="group"){
+    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="Group" LineStyle="0" FillStyle="0" TextStyle="0">${xform(it)}${propSection(it.props)}<Shapes>${it.children.map(k=>vShape(k,ctx)).join("")}</Shapes></Shape>`;
+  }
+  const rect=(nf,nl)=>`<Section N="Geometry" IX="0">${cell("NoFill",nf)}${cell("NoLine",nl)}${cell("NoShow",0)}${cell("NoSnap",0)}${cell("NoQuickDrag",0)}`+[[0,0],[1,0],[1,1],[0,1],[0,0]].map((p,i)=>`<Row T="${i?"RelLineTo":"RelMoveTo"}" IX="${i+1}">${cell("X",p[0])}${cell("Y",p[1])}</Row>`).join("")+`</Section>`;
+  if(it.kind==="image"){
+    ctx.images.push(it);
+    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="Foreign" LineStyle="0" FillStyle="0" TextStyle="0">${xform(it)}${cell("ImgOffsetX",0,' F="ImgWidth*0"')}${cell("ImgOffsetY",0,' F="ImgHeight*0"')}${cell("ImgWidth",w,' F="Width*1"')}${cell("ImgHeight",h,' F="Height*1"')}${cell("LockAspect",1)}${rect(1,1)}<ForeignData ForeignType="Bitmap" CompressionType="JPEG"><Rel r:id="rIdImg${ctx.images.length}"/></ForeignData></Shape>`;
+  }
+  const c=[xform(it)];
+  const noFill=!it.fill, noLine=!it.stroke;
+  c.push(cell("LineWeight",(it.lw||0.75)/72,' U="PT"'), cell("LineColor",it.stroke||"#000000"), cell("LinePattern",noLine?0:(it.dash||1)));
+  c.push(cell("FillForegnd",it.fill||"#FFFFFF"), cell("FillPattern",noFill?0:1), cell("FillBkgnd","#FFFFFF"));
+  if(it.round) c.push(cell("Rounding",it.round,' U="IN"'));
+  c.push(cell("TxtPinX",w/2,' F="Width*0.5"'),cell("TxtPinY",h/2,' F="Height*0.5"'),cell("TxtWidth",w,' F="Width*1"'),cell("TxtHeight",h,' F="Height*1"'),
+    cell("TxtLocPinX",w/2,' F="TxtWidth*0.5"'),cell("TxtLocPinY",h/2,' F="TxtHeight*0.5"'),cell("TxtAngle",0),
+    cell("LeftMargin",0.02,' U="IN"'),cell("RightMargin",0.02,' U="IN"'),cell("TopMargin",0,' U="IN"'),cell("BottomMargin",0,' U="IN"'),cell("VerticalAlign",1));
+  let sec="";
+  if(it.text!=null && it.text!==""){
+    sec+=`<Section N="Character"><Row IX="0">${cell("Color",it.color||"#000000")}${cell("Style",it.bold?1:0)}${cell("Size",(it.size||9)/72,' U="PT"')}${cell("LangID","zh-TW")}</Row></Section>`;
+    sec+=`<Section N="Paragraph"><Row IX="0">${cell("HorzAlign",it.align==="left"?0:1)}</Row></Section>`;
+  }
+  sec+=propSection(it.props);
+  const g=(nf,pts)=>`<Section N="Geometry" IX="0">${cell("NoFill",nf)}${cell("NoLine",noLine?1:0)}${cell("NoShow",0)}${cell("NoSnap",0)}${cell("NoQuickDrag",0)}`+pts.map((p,i)=>`<Row T="${i?"RelLineTo":"RelMoveTo"}" IX="${i+1}">${cell("X",p[0])}${cell("Y",p[1])}</Row>`).join("")+`</Section>`;
+  const nf=noFill?1:0;
+  if(it.kind==="rect") sec+=g(nf,[[0,0],[1,0],[1,1],[0,1],[0,0]]);
+  else if(it.kind==="diamond") sec+=g(nf,[[0.5,0],[1,0.5],[0.5,1],[0,0.5],[0.5,0]]);
+  else if(it.kind==="tri") sec+=g(nf,[[0.5,1],[1,0],[0,0],[0.5,1]]);
+  else if(it.kind==="triR") sec+=g(nf,[[0,0.5],[1,1],[1,0],[0,0.5]]);
+  else if(it.kind==="hline") sec+=g(1,[[0,0.5],[1,0.5]]);
+  else if(it.kind==="vline") sec+=g(1,[[0.5,0],[0.5,1]]);
+  else if(it.kind==="ellipse") sec+=`<Section N="Geometry" IX="0">${cell("NoFill",nf)}${cell("NoLine",noLine?1:0)}${cell("NoShow",0)}${cell("NoSnap",0)}${cell("NoQuickDrag",0)}<Row T="Ellipse" IX="1">${cell("X",w/2,' F="Width*0.5"')}${cell("Y",h/2,' F="Height*0.5"')}${cell("A",w,' F="Width*1"')}${cell("B",h/2,' F="Height*0.5"')}${cell("C",w/2,' F="Width*0.5"')}${cell("D",h,' F="Height*1"')}</Row></Section>`;
+  return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">${c.join("")}${sec}${it.text!=null&&it.text!==""?`<Text>${xesc(it.text)}</Text>`:""}</Shape>`;
+}
+const STYLE0=`<StyleSheet ID="0" NameU="No Style" IsCustomNameU="1" Name="No Style" IsCustomName="1">`+
+  [["EnableLineProps",1],["EnableFillProps",1],["EnableTextProps",1],["HideForApply",0],["LineWeight",0.01041666666666667],["LineColor","#000000"],["LinePattern",1],["Rounding",0],["EndArrowSize",2],["BeginArrow",0],["EndArrow",0],["LineCap",0],["BeginArrowSize",2],["LineColorTrans",0],["CompoundType",0],
+   ["FillForegnd","#FFFFFF"],["FillBkgnd","#000000"],["FillPattern",1],["ShdwForegnd","#000000"],["ShdwPattern",0],["FillForegndTrans",0],["FillBkgndTrans",0],["ShdwForegndTrans",0],["ShapeShdwType",0],["ShapeShdwOffsetX",0],["ShapeShdwOffsetY",0],["ShapeShdwObliqueAngle",0],["ShapeShdwScaleFactor",1],["ShapeShdwBlur",0],["ShapeShdwShow",0],
+   ["LeftMargin",0],["RightMargin",0],["TopMargin",0],["BottomMargin",0],["VerticalAlign",1],["TextBkgnd",0],["DefaultTabStop",0.5],["TextDirection",0],["TextBkgndTrans",0],
+   ["NoObjHandles",0],["NonPrinting",0],["NoCtlHandles",0],["NoAlignBox",0],["UpdateAlignBox",0],["HideText",0],["DynFeedback",0],["GlueType",0],["WalkPreference",0],["ObjType",0],["IsDropSource",0],["NoLiveDynamics",0],["LocalizeMerge",0],["NoProofing",0],["Calendar",0],["LangID","zh-TW"],["DropOnPageScale",1]
+  ].map(([n,v,e])=>cell(n,v,e)).join("")+
+  `<Section N="Character"><Row IX="0">${cell("Color","#000000")}${cell("Style",0)}${cell("Case",0)}${cell("Pos",0)}${cell("FontScale",1)}${cell("Size",0.1666666666666667)}${cell("DblUnderline",0)}${cell("Overline",0)}${cell("Strikethru",0)}${cell("DoubleStrikethrough",0)}${cell("Letterspace",0)}${cell("ColorTrans",0)}${cell("ComplexScriptSize",-1)}${cell("LangID","zh-TW")}</Row></Section>`+
+  `<Section N="Paragraph"><Row IX="0">${cell("IndFirst",0)}${cell("IndLeft",0)}${cell("IndRight",0)}${cell("SpLine",-1.2)}${cell("SpBefore",0)}${cell("SpAfter",0)}${cell("HorzAlign",1)}${cell("Bullet",0)}${cell("BulletStr","")}${cell("BulletFontSize",-1)}${cell("TextPosAfterBullet",0)}${cell("Flags",0)}</Row></Section>`+
+  `</StyleSheet>`;
+/* sites: [{site, map:{w,h,bytes}|null}] */
+async function buildVsdx(entries){
+  const zip=new JSZip(), X='<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n';
+  const used=new Set();
+  const names=entries.map(({site})=>{ let b=(site.name||"未命名路口").slice(0,28).replace(/[\[\]{}"<>]/g,""), n=b, k=2; while(used.has(n)) n=b+"-"+(k++); used.add(n); return n; });
+  const pageXml=[], pageRels=[]; let media=0;
+  entries.forEach(({site,map})=>{
+    const L=layoutSite(site, map?{w:map.w,h:map.h}:null), ctx={id:0,images:[]};
+    pageXml.push(X+`<PageContents ${VNS} xml:space="preserve"><Shapes>`+L.items.map(it=>vShape(it,ctx)).join("")+`</Shapes></PageContents>`);
+    const rels=ctx.images.map((im,i)=>{ media++; zip.file(`visio/media/image${media}.jpeg`, map.bytes); return `<Relationship Id="rIdImg${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${media}.jpeg"/>`; });
+    pageRels.push(rels.length?X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`:null);
+  });
+  zip.file("[Content_Types].xml",X+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/><Override PartName="/visio/pages/pages.xml" ContentType="application/vnd.ms-visio.pages+xml"/>`+entries.map((_,i)=>`<Override PartName="/visio/pages/page${i+1}.xml" ContentType="application/vnd.ms-visio.page+xml"/>`).join("")+`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`);
+  zip.file("_rels/.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId2" Type="http://schemas.microsoft.com/visio/2010/relationships/document" Target="visio/document.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>`);
+  const now=new Date().toISOString().replace(/\.\d+Z$/,"Z");
+  zip.file("docProps/core.xml",X+`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>監控點攝影機線路配置圖</dc:title><dc:creator>路口設備紀錄</dc:creator><dcterms:created xsi:type="dcterms:W3CDTF">${now}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>`);
+  zip.file("docProps/app.xml",X+`<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties" xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes"><Application>Microsoft Visio</Application><DocSecurity>0</DocSecurity><ScaleCrop>false</ScaleCrop><LinksUpToDate>false</LinksUpToDate><SharedDoc>false</SharedDoc><HyperlinksChanged>false</HyperlinksChanged><AppVersion>15.0000</AppVersion></Properties>`);
+  zip.file("visio/document.xml",X+`<VisioDocument ${VNS} xml:space="preserve"><DocumentSettings TopPage="0" DefaultTextStyle="0" DefaultLineStyle="0" DefaultFillStyle="0" DefaultGuideStyle="0"><GlueSettings>9</GlueSettings><SnapSettings>65847</SnapSettings><SnapExtensions>34</SnapExtensions><SnapAngles/><DynamicGridEnabled>1</DynamicGridEnabled><ProtectStyles>0</ProtectStyles><ProtectShapes>0</ProtectShapes><ProtectMasters>0</ProtectMasters><ProtectBkgnds>0</ProtectBkgnds></DocumentSettings><Colors><ColorEntry IX="0" RGB="#000000"/><ColorEntry IX="1" RGB="#FFFFFF"/></Colors><FaceNames/><StyleSheets>${STYLE0}</StyleSheets><DocumentSheet NameU="TheDoc" IsCustomNameU="1" Name="TheDoc" IsCustomName="1" LineStyle="0" FillStyle="0" TextStyle="0">${cell("OutputFormat",0)}${cell("LockPreview",0)}${cell("AddMarkup",0)}${cell("ViewMarkup",0)}${cell("DocLockReplace",0)}${cell("NoCoauth",0)}${cell("DocLockDuplicatePage",0)}${cell("PreviewQuality",0)}${cell("PreviewScope",0)}${cell("DocLangID","zh-TW")}</DocumentSheet></VisioDocument>`);
+  zip.file("visio/_rels/document.xml.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.microsoft.com/visio/2010/relationships/pages" Target="pages/pages.xml"/></Relationships>`);
+  zip.file("visio/pages/pages.xml",X+`<Pages ${VNS} xml:space="preserve">`+entries.map((_,i)=>`<Page ID="${i}" NameU="${xesc(names[i])}" IsCustomNameU="1" Name="${xesc(names[i])}" IsCustomName="1" ViewScale="-1" ViewCenterX="${n4(PAGE.W/2)}" ViewCenterY="${n4(PAGE.H/2)}"><PageSheet LineStyle="0" FillStyle="0" TextStyle="0">${cell("PageWidth",PAGE.W,' U="IN"')}${cell("PageHeight",PAGE.H,' U="IN"')}${cell("ShdwOffsetX",0.125)}${cell("ShdwOffsetY",-0.125)}${cell("PageScale",1,' U="IN"')}${cell("DrawingScale",1,' U="IN"')}${cell("DrawingSizeType",0)}${cell("DrawingScaleType",0)}${cell("InhibitSnap",0)}${cell("PageLockReplace",0)}${cell("PageLockDuplicate",0)}${cell("UIVisibility",0)}${cell("ShdwType",0)}${cell("ShdwObliqueAngle",0)}${cell("ShdwScaleFactor",1)}${cell("DrawingResizeType",1)}${cell("PageShapeSplit",1)}${cell("PageLeftMargin",0.25)}${cell("PageRightMargin",0.25)}${cell("PageTopMargin",0.25)}${cell("PageBottomMargin",0.25)}${cell("ScaleX",1)}${cell("ScaleY",1)}${cell("PagesX",1)}${cell("PagesY",1)}${cell("CenterX",0)}${cell("CenterY",0)}${cell("OnPage",0)}${cell("PrintGrid",0)}${cell("PrintPageOrientation",2)}${cell("PaperKind",9)}${cell("PaperSource",7)}</PageSheet><Rel r:id="rId${i+1}"/></Page>`).join("")+`</Pages>`);
+  zip.file("visio/pages/_rels/pages.xml.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`+entries.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.microsoft.com/visio/2010/relationships/page" Target="page${i+1}.xml"/>`).join("")+`</Relationships>`);
+  pageXml.forEach((x,i)=>{ zip.file(`visio/pages/page${i+1}.xml`, x); if(pageRels[i]) zip.file(`visio/pages/_rels/page${i+1}.xml.rels`, pageRels[i]); });
+  return zip.generateAsync({type:"uint8array", compression:"DEFLATE"});
+}
+function b64(bytes){ let s=""; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000)); return btoa(s); }
+function svgFile(site,map){
+  const m=map?{w:map.w,h:map.h,url:"data:image/jpeg;base64,"+b64(map.bytes)}:null;
+  return `<?xml version="1.0" encoding="UTF-8"?>\n`+renderSVG(layoutSite(site,m),true);
+}
+/* base maps: uploaded asset (kept with the site) or a this-session-only copy */
+async function loadMap(site){
+  const mem=state.mapMem[site.id];
+  try{
+    if(mem) return {w:mem.w,h:mem.h,bytes:new Uint8Array(await mem.blob.arrayBuffer())};
+    if(site.map && site.map.url){ const r=await fetch(site.map.url); if(!r.ok) return null; return {w:site.map.w,h:site.map.h,bytes:new Uint8Array(await r.arrayBuffer())}; }
+  }catch(e){}
+  return null;
+}
+function mapForPreview(site){
+  const mem=state.mapMem[site.id]; if(mem) return {w:mem.w,h:mem.h,url:mem.url};
+  if(site.map && site.map.url) return {w:site.map.w,h:site.map.h,url:site.map.url};
+  return null;
+}
+/* Visio files go out inside a .zip (the viewer only allows common file types). */
+async function buildVisioZip(sites){
+  const outer=new JSZip(), used=new Set(), entries=[];
+  for(const s of sites) entries.push({site:s, map:await loadMap(s)});
+  for(const e of entries){
+    let b=safeName((e.site.drawNo?e.site.drawNo+"_":"")+(e.site.name||"")), n=b, k=2; while(used.has(n)) n=b+"-"+(k++); used.add(n);
+    outer.file(n+".vsdx", await buildVsdx([e]));
+    outer.file(n+".svg", svgFile(e.site,e.map));
+  }
+  if(entries.length>1) outer.file("全部路口（多頁）.vsdx", await buildVsdx(entries));
+  outer.file("說明.txt","用 Microsoft Visio 開啟 .vsdx 即可編輯（Visio 2013 以後版本）。\r\n需要舊版 .vsd 時：在 Visio 選「檔案 > 另存新檔」，存檔類型選「Visio 2003-2010 繪圖 (*.vsd)」。\r\n.svg 為同一張圖的備份，Visio、瀏覽器、Word 都能開啟。\r\n");
+  return outer.generateAsync({type:"blob", compression:"DEFLATE"});
+}
+
+/* ---------- Excel (繪圖總表 format) ---------- */
+function joinVals(devs,k,fallback){ const v=devs.map(d=>d[k]||fallback||""); return v.some(Boolean)?v.join("\n"):""; }
+function siteRows(sites, mode){
+  const rows=[], details=[];
+  sites.forEach((s,si)=>{
+    const by=t=>s.devices.filter(d=>d.type===t);
+    const ci=camInfo(s), codeOf=d=>ci.info[d.id]?ci.info[d.id].code:"";
+    const box=by("box"), cam=ci.ordered, ifb=by("ifbox"), pw=by("power"), net=by("net"), c=counts(s);
+    const base=new Array(HEADERS.length).fill(null);
+    const set=(col,v)=>{ if(v!==""&&v!=null) base[COL[col]]=v; };
+    set("A",si+1); set("C",s.unit); set("D",s.boxNo); set("E",s.branch); set("F",s.stationCode); set("G",s.station); set("H",s.district); set("I",s.village); set("J",s.name);
+    set("K",joinVals(box,"pole")); set("L",s.address); set("N",joinVals(box,"size")); set("O",box.length);
+    if(s.lat!==""&&!isNaN(s.lat)) set("P",+(+s.lat).toFixed(6)); if(s.lng!==""&&!isNaN(s.lng)) set("Q",+(+s.lng).toFixed(6));
+    set("R",ifb.length); set("Z",joinVals(ifb,"place")); set("V",joinVals(pw,"ptype")); set("AB",joinVals(pw,"volt")); set("AF",joinVals(pw,"addr"));
+    set("AG",s.status); set("BC",s.note); set("BJ",s.surveyDate);
+    set("BK",joinVals(net,"ntype")); set("BP",joinVals(net,"boxno")); set("BQ",joinVals(net,"addr"));
+    if(mode==="cam" && cam.length){
+      cam.forEach((d,ci)=>{
+        const r=base.slice();
+        if(ci>0){ r[COL.O]=null; r[COL.R]=null; }
+        r[COL.AH]=(d.kind||"全景")==="全景"?1:0; r[COL.AI]=d.kind==="車牌"?1:0; r[COL.AJ]=1;
+        r[COL.AK]=codeOf(d)||null; r[COL.AN]=d.label||null; r[COL.AO]=d.pole||null; r[COL.AP]=d.place||[CORNERS[d.corner]].filter(Boolean).join("")||null; r[COL.BH]=d.dir||null;
+        rows.push(r);
+      });
+    } else {
+      base[COL.AH]=c.pano; base[COL.AI]=c.plate; base[COL.AJ]=c.cam;
+      base[COL.AK]=cam.map(codeOf).join("\n")||null; base[COL.AN]=joinVals(cam,"label")||null; base[COL.AO]=joinVals(cam,"pole")||null;
+      base[COL.AP]=cam.map(d=>d.place||CORNERS[d.corner]||"").join("\n")||null; base[COL.BH]=joinVals(cam,"dir")||null;
+      rows.push(base);
+    }
+    s.devices.forEach(d=>{
+      const info=DEV_FIELDS[d.type].map(([k,lab,kind,opts])=>{ const v=d[k]||(kind==="select"?opts[0]:""); return v?lab+"："+v:""; }).filter(Boolean).join("；");
+      details.push([si+1,s.name||"",s.district||"",s.boxNo||"",TYPES[d.type].name,d.type==="cam"?(d.kind||"全景"):"",devLabel(s,d),CORNERS[d.corner]||"",info,d.note||""]);
+    });
+  });
+  return {rows, details};
+}
+async function buildXlsx(sites, mode){
+  if(typeof ExcelJS==="undefined") throw new Error("Excel 元件沒有載入，請重新整理頁面再試");
+  const wb=new ExcelJS.Workbook(); wb.creator="路口設備紀錄"; wb.created=new Date();
+  wb.calcProperties.fullCalcOnLoad=true;
+  const FONT={name:"Microsoft JhengHei",size:10};
+  const ws=wb.addWorksheet("工作表1",{views:[{state:"frozen",ySplit:2}]});
+  const {rows,details}=siteRows(sites,mode);
+  const last=Math.max(1054, rows.length+2);
+  HEADERS.forEach((h,i)=>{
+    const L=colName(i); ws.getColumn(i+1).width=13;
+    const top=ws.getCell(1,i+1), hd=ws.getCell(2,i+1);
+    if(h!==""){
+      const fn=SUM_COLS.has(L)?9:3;
+      const vals=rows.map(r=>r[i]).filter(v=>v!==null&&v!=="");
+      const result=fn===9?vals.reduce((a,v)=>a+(typeof v==="number"?v:0),0):vals.length;
+      top.value={formula:`SUBTOTAL(${fn},${L}3:${L}${last})`, result};
+    }
+    top.font=Object.assign({bold:true},FONT); top.alignment={horizontal:"center"};
+    hd.value=h; hd.font=Object.assign({bold:h!==""},FONT);
+    hd.fill={type:"pattern",pattern:"solid",fgColor:{argb:COLOR_MAP[HEADER_COLORS[i]]}};
+    hd.alignment={wrapText:true,vertical:"middle",horizontal:"center"};
+    hd.border={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
+  });
+  ws.getRow(2).height=48;
+  rows.forEach((r,ri)=>{
+    const row=ws.getRow(ri+3);
+    r.forEach((v,ci)=>{ if(v===null||v==="") return; const cl=row.getCell(ci+1); cl.value=v; cl.font=FONT; cl.alignment={wrapText:true,vertical:"top"}; });
+    [COL.P,COL.Q].forEach(ci=>{ row.getCell(ci+1).numFmt="0.000000"; });
+  });
+  // 設備明細
+  const wd=wb.addWorksheet("設備明細",{views:[{state:"frozen",ySplit:1}]});
+  const dh=["路口編號","路口名稱","行政區","機箱編號","設備種類","攝影機類型","標示","位置","細項","備註"];
+  wd.addRow(dh); details.forEach(r=>wd.addRow(r));
+  [10,22,10,12,10,10,10,10,48,24].forEach((w,i)=>wd.getColumn(i+1).width=w);
+  wd.eachRow((row,rn)=>row.eachCell(cl=>{ cl.font=Object.assign({bold:rn===1},FONT); if(rn===1) cl.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7E1CD"}}; cl.alignment={vertical:"top",wrapText:true}; }));
+  // 統計
+  const st=wb.addWorksheet("統計");
+  const sh=["行政區","路口數","機箱","攝影機-全景","攝影機-車牌","攝影機總數","介面箱","電力點","網路點"];
+  st.addRow(["路口設備統計（公式連動「工作表1」與「設備明細」，修改資料後會自動重算）"]); st.mergeCells(1,1,1,sh.length);
+  st.addRow(sh);
+  const dists=[...new Set(sites.map(s=>s.district).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+  const WS="'工作表1'!", D="'設備明細'!", rg=col=>`${WS}$${col}$3:$${col}$${last}`;
+  const sumCnt=(dist,key)=>sites.filter(s=>dist==null||s.district===dist).reduce((a,s)=>a+counts(s)[key],0);
+  const nSites=dist=>sites.filter(s=>dist==null||s.district===dist).length;
+  dists.forEach(dname=>{
+    const r=st.rowCount+1, ref=`$A${r}`;
+    st.addRow([dname,
+      {formula:`COUNTIFS(${rg("H")},${ref},${rg("A")},"<>")`,result:mode==="cam"?null:nSites(dname)},
+      {formula:`SUMIF(${rg("H")},${ref},${rg("O")})`,result:sumCnt(dname,"box")},
+      {formula:`SUMIF(${rg("H")},${ref},${rg("AH")})`,result:sumCnt(dname,"pano")},
+      {formula:`SUMIF(${rg("H")},${ref},${rg("AI")})`,result:sumCnt(dname,"plate")},
+      {formula:`SUMIF(${rg("H")},${ref},${rg("AJ")})`,result:sumCnt(dname,"cam")},
+      {formula:`SUMIF(${rg("H")},${ref},${rg("R")})`,result:sumCnt(dname,"ifbox")},
+      {formula:`COUNTIFS(${D}$C:$C,${ref},${D}$E:$E,"電力點")`,result:sumCnt(dname,"power")},
+      {formula:`COUNTIFS(${D}$C:$C,${ref},${D}$E:$E,"網路點")`,result:sumCnt(dname,"net")}]);
+  });
+  const tr=st.rowCount+1;
+  st.addRow(["合計",
+    {formula:`SUMPRODUCT((${rg("J")}<>"")/COUNTIFS(${rg("J")},${rg("J")}&"",${rg("H")},${rg("H")}&""))`,result:nSites(null)},
+    {formula:`SUM(${rg("O")})`,result:sumCnt(null,"box")},
+    {formula:`SUM(${rg("AH")})`,result:sumCnt(null,"pano")},
+    {formula:`SUM(${rg("AI")})`,result:sumCnt(null,"plate")},
+    {formula:`SUM(${rg("AJ")})`,result:sumCnt(null,"cam")},
+    {formula:`SUM(${rg("R")})`,result:sumCnt(null,"ifbox")},
+    {formula:`COUNTIF(${D}$E:$E,"電力點")`,result:sumCnt(null,"power")},
+    {formula:`COUNTIF(${D}$E:$E,"網路點")`,result:sumCnt(null,"net")}]);
+  // 路口數 per district in camera mode counts unique 路口名稱
+  if(mode==="cam") for(let r=3;r<tr;r++){ const dn=st.getCell(r,1).value; st.getCell(r,2).value={formula:`SUMPRODUCT((${rg("H")}=$A${r})*(${rg("J")}<>"")/COUNTIFS(${rg("J")},${rg("J")}&"",${rg("H")},${rg("H")}&""))`,result:nSites(dn)}; }
+  [14,10,10,13,13,12,10,10,10].forEach((w,i)=>st.getColumn(i+1).width=w);
+  st.eachRow((row,rn)=>row.eachCell(cl=>{ cl.font=Object.assign({bold:rn<=2||rn===tr},FONT); if(rn===2) cl.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7E1CD"}}; if(rn>=2) cl.border={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}}; if(rn>2&&cl.col>1) cl.alignment={horizontal:"center"}; }));
+  return wb.xlsx.writeBuffer();
+}
+
+/* ---------- downloads ---------- */
+let dl=null;
+async function offer(filename, data){
+  try{
+    if(!dl && !IN_ARTIFACT){
+      const blob = data instanceof Blob ? data : new Blob([data]);
+      const a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=filename; document.body.appendChild(a); a.click();
+      setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); }, 4000);
+      toast("已下載 "+filename); return;
+    }
+    if(!dl) throw {code:"unavailable"};
+    await dl.save({filename, data});
+    toast("已下載 "+filename);
+  }catch(e){
+    const code=e&&e.code;
+    if(code==="declined") toast("已取消下載");
+    else if(code==="rate_limited") toast("下載視窗已開啟，請先處理再試");
+    else if(code==="host_unavailable") toast("這個 App 無法存檔，請改用瀏覽器或電腦開啟此頁");
+    else toast("這個畫面無法下載檔案，請改用瀏覽器開啟此頁");
+  }
+}
+const stamp=()=>today().replace(/-/g,"");
+
+/* ---------- events ---------- */
+document.addEventListener("click", async e=>{
+  const t=e.target.closest("button,[data-corner]"); if(!t) return;
+  if(t.matches(".site")) return openSite(t.dataset.id);
+  if(t.id==="btnNew") return newSite();
+  if(t.id==="btnBack"){ await flushSave(); state.sel=null; state.draft=null; return render(); }
+  if(t.id==="modeSite"||t.id==="modeCam"){ state.mode=t.id==="modeCam"?"cam":"site"; $("#modeSite").classList.toggle("on",state.mode==="site"); $("#modeCam").classList.toggle("on",state.mode==="cam"); return; }
+  if(t.dataset.corner){ state.corner=t.dataset.corner; return renderEditor(); }
+  if(t.dataset.add){
+    const dev={id:uid(), type:t.dataset.add, corner:state.corner}; if(dev.type==="cam") dev.kind="全景";
+    state.draft.devices.push(dev); scheduleSave(); renderEditor(); toast(`已加入 ${devLabel(state.draft,dev)}（${CORNERS[dev.corner]}）`); return;
+  }
+  if(t.dataset.del){ e.preventDefault(); state.draft.devices=state.draft.devices.filter(d=>d.id!==t.dataset.del); scheduleSave(); return renderEditor(); }
+  if(t.id==="btnParse"){
+    const r=parseCoords($("#f-paste").value);
+    if(!r) state.coordMsg={kind:"err",text:"請先貼上座標或網址"};
+    else if(r.error) state.coordMsg={kind:"err",text:r.error};
+    else { state.draft.lat=+r.lat.toFixed(6); state.draft.lng=+r.lng.toFixed(6); state.coordMsg={kind:"ok",text:`已套用（來源：${r.from}）`}; scheduleSave(); }
+    return renderEditor();
+  }
+  if(t.id==="btnGps"){
+    const site=state.draft;
+    const fail=m=>{ state.coordMsg={kind:"err",text:m}; renderEditor(); };
+    const noGps=IN_ARTIFACT?"Claude 內的頁面不能讀取 GPS。請改用「手機 GPS 版」網址開啟這個工具，或在 Google 地圖長按位置、複製座標貼到上方。":"這個瀏覽器不支援定位。請在 Google 地圖長按位置、複製座標貼到上方。";
+    if(!navigator.geolocation) return fail(noGps);
+    state.coordMsg={kind:"",text:"GPS 定位中…請在空曠處稍候幾秒"}; renderEditor();
+    let best=null, done=false, wid=null;
+    const finish=()=>{ if(done) return; done=true; if(wid!==null) navigator.geolocation.clearWatch(wid); clearTimeout(tmr);
+      if(!best) return;
+      site.lat=+best.latitude.toFixed(6); site.lng=+best.longitude.toFixed(6);
+      state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${Math.round(best.accuracy)} 公尺）${best.accuracy>30?"，誤差偏大，可移到空曠處再按一次":""}`};
+      if(state.draft===site){ scheduleSave(); renderEditor(); } };
+    const tmr=setTimeout(finish, 9000);
+    wid=navigator.geolocation.watchPosition(p=>{
+      if(!best||p.coords.accuracy<best.accuracy) best={latitude:p.coords.latitude,longitude:p.coords.longitude,accuracy:p.coords.accuracy};
+      if(best.accuracy<=8) finish();
+    }, err=>{
+      if(best) return finish();
+      done=true; clearTimeout(tmr); if(wid!==null) navigator.geolocation.clearWatch(wid);
+      if(err&&err.code===1) fail(IN_ARTIFACT?noGps:"沒有定位權限。請在瀏覽器網址列的設定允許這個網頁使用「位置」，手機的定位服務也要打開，再按一次。");
+      else fail("暫時抓不到 GPS 訊號，請移到空曠處再試一次。");
+    }, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
+    return;
+  }
+  if(t.id==="btnCopy"){
+    const txt=fmt6(state.draft.lat)+", "+fmt6(state.draft.lng);
+    try{ await navigator.clipboard.writeText(txt); toast("已複製 "+txt); }catch(err){ const p=$("#f-paste"); p.value=txt; p.select(); toast("請手動複製已選取的座標"); }
+    return;
+  }
+  if(t.id==="btnMapDel") return removeMap();
+  if(t.id==="btnBackup"){
+    await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");
+    return offer(`路口資料備份_${stamp()}.json`, JSON.stringify({app:"路口設備紀錄",version:1,exportedAt:new Date().toISOString(),sites:state.sites},null,1));
+  }
+  if(t.dataset.tpl){
+    const tpl=ROAD_TPL.find(x=>x[0]===t.dataset.tpl), old=armsOf(state.draft), usedI=new Set();
+    state.draft.arms=tpl[3].map(b=>{ let best=-1,bd=51; old.forEach((o,i)=>{ const dd=angDiff(o.bearing,b); if(!usedI.has(i)&&dd<bd){ bd=dd; best=i; } }); if(best>=0) usedI.add(best); return {bearing:b,name:best>=0?old[best].name:""}; });
+    scheduleSave(); return renderEditor();
+  }
+  if(t.dataset.armdel){ const arr=armsOf(state.draft); arr.splice(+t.dataset.armdel,1); state.draft.arms=arr; scheduleSave(); return renderEditor(); }
+  if(t.id==="btnArmAdd"){
+    const arr=armsOf(state.draft), bs=arr.map(a=>a.bearing).sort((a,b)=>a-b); let gapStart=0,gap=-1;
+    bs.forEach((b,i)=>{ const nx=i+1<bs.length?bs[i+1]:bs[0]+360; if(nx-b>gap){ gap=nx-b; gapStart=b; } });
+    arr.push({bearing:norm360(bs.length?gapStart+gap/2:0),name:""}); state.draft.arms=arr; scheduleSave(); return renderEditor();
+  }
+  if(t.id==="btnDel"){ state.confirmDel=true; return renderEditor(); }
+  if(t.id==="btnDelNo"){ state.confirmDel=false; return renderEditor(); }
+  if(t.id==="btnDelYes"){ return deleteSite(state.draft.id); }
+  if(t.id==="btnVsd"){
+    await flushSave(); t.disabled=true;
+    try{ await offer(`${safeName(state.draft.name)}_配置圖.zip`, await buildVisioZip([state.draft])); }catch(err){ toast("配置圖產生失敗："+(err.message||err)); }
+    t.disabled=false; return;
+  }
+  if(t.id==="btnVsdAll"){
+    await flushSave(); if(!state.sites.length) return toast("還沒有路口可以匯出");
+    t.disabled=true;
+    try{ await offer(`路口配置圖_全部_${stamp()}.zip`, await buildVisioZip(state.sites)); }catch(err){ toast("配置圖產生失敗："+(err.message||err)); }
+    t.disabled=false; return;
+  }
+  if(t.id==="btnXlsx"){
+    await flushSave(); if(!state.sites.length) return toast("還沒有路口可以匯出");
+    t.disabled=true;
+    try{ const buf=await buildXlsx(state.sites, state.mode); await offer(`繪圖總表_${stamp()}.xlsx`, new Blob([buf])); }catch(err){ toast("總表產生失敗："+(err.message||err)); }
+    t.disabled=false; return;
+  }
+});
+document.addEventListener("input", e=>{
+  const el=e.target; if(!state.draft) { if(el.id==="q"){ state.q=el.value; renderList(); } return; }
+  if(el.id==="q"){ state.q=el.value; return renderList(); }
+  if(el.dataset.arm!==undefined){
+    if(!Array.isArray(state.draft.arms)||!state.draft.arms.length) state.draft.arms=armsOf(state.draft);
+    const a=state.draft.arms[+el.dataset.arm]; if(!a) return;
+    if(el.dataset.ak==="bearing"){ a.bearing=norm360(el.value); const lab=document.getElementById(`arm-${el.dataset.arm}-lab`); if(lab) lab.textContent=`${a.bearing}°（${compass(a.bearing)}）`; }
+    else a.name=el.value;
+    scheduleSave(); return refreshEditorBits();
+  }
+  const k=el.dataset.k; if(!k) return;
+  if(el.dataset.dev){
+    const dev=state.draft.devices.find(d=>d.id===el.dataset.dev); if(!dev) return;
+    dev[k]=el.value; state.openDev=dev.id; scheduleSave();
+    if(el.tagName==="SELECT") renderEditor(); else refreshEditorBits();
+    return;
+  }
+  if(k==="lat"||k==="lng"){ const v=el.value.trim(); state.draft[k]= v===""?"":(isNaN(+v)?v:+v); }
+  else state.draft[k]=el.value;
+  scheduleSave(); refreshEditorBits();
+});
+document.addEventListener("toggle", e=>{ const b=e.target.closest&&e.target.closest("[data-devbox]"); if(b&&b.open) state.openDev=b.dataset.devbox; }, true);
+window.addEventListener("pagehide", ()=>{ if(state.dirty) flushSave(); });
+
+/* ---------- backup import (moves records between the phone GPS version and the cloud version) ---------- */
+async function importBackup(file){
+  if(!file) return;
+  let list;
+  try{ const j=JSON.parse(await file.text()); list=Array.isArray(j)?j:j.sites; if(!Array.isArray(list)) throw 0; }
+  catch(e){ return toast("這不是路口資料備份檔"); }
+  let n=0;
+  for(const raw of list){
+    if(!raw||typeof raw!=="object") continue;
+    const site=normalize(JSON.parse(JSON.stringify(raw))); delete site.map;
+    const i=state.sites.findIndex(x=>x.id===site.id); if(i>=0) state.sites[i]=site; else state.sites.push(site);
+    try{ if(state.db) await state.db.collection("sites").doc(site.id).set(site); n++; }catch(e){}
+  }
+  if(!state.db){ lsSave(); n=list.length; }
+  sortSites(); render(); toast(`已匯入 ${n} 個路口`);
+  const inp=document.getElementById("f-import"); if(inp) inp.value="";
+}
+
+/* ---------- base map upload ---------- */
+let assetsNs;
+async function getAssets(){ if(assetsNs!==undefined) return assetsNs; try{ assetsNs=window.claude&&window.claude.use?await window.claude.use("assets"):null; }catch(e){ assetsNs=null; } return assetsNs; }
+function loadImg(url){ return new Promise((res,rej)=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>rej(new Error("無法讀取這張圖片")); im.src=url; }); }
+async function handleMapFile(file){
+  if(!file||!state.draft) return;
+  const site=state.draft; toast("處理底圖中…");
+  try{
+    const src=URL.createObjectURL(file); const im=await loadImg(src); URL.revokeObjectURL(src);
+    const k=Math.min(1, 2400/Math.max(im.naturalWidth,im.naturalHeight)), w=Math.round(im.naturalWidth*k), h=Math.round(im.naturalHeight*k);
+    const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const g=cv.getContext("2d"); g.fillStyle="#FFFFFF"; g.fillRect(0,0,w,h); g.drawImage(im,0,0,w,h);
+    const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.88));
+    const as=await getAssets(); let saved=false;
+    if(as){ try{ const r=await as.upload(blob); site.map={id:r.id,url:r.url,w,h}; delete state.mapMem[site.id]; saved=true; scheduleSave(); }catch(e){} }
+    if(!saved){ state.mapMem[site.id]={url:URL.createObjectURL(blob),blob,w,h}; }
+    toast(saved?"已加入底圖":"已加入底圖（只在這次開啟有效）");
+  }catch(e){ toast(e.message||"底圖加入失敗"); }
+  if(state.draft&&state.draft.id===site.id) renderEditor();
+}
+document.addEventListener("change", e=>{
+  if(e.target.id==="f-map") return handleMapFile(e.target.files&&e.target.files[0]);
+  if(e.target.id==="f-import") return importBackup(e.target.files&&e.target.files[0]);
+  if(e.target.dataset&&e.target.dataset.dev&&["pole","code"].includes(e.target.dataset.k)) renderEditor();
+});
+async function removeMap(){
+  const d=state.draft; if(!d) return;
+  if(state.mapMem[d.id]){ delete state.mapMem[d.id]; }
+  if(d.map){ const old=d.map; d.map=null; scheduleSave(); const as=await getAssets(); if(as&&old.id){ try{ await as.delete(old.id); }catch(e){} } }
+  renderEditor(); toast("已移除底圖");
+}
+
+/* ---------- boot ---------- */
+render();
+setSync("busy","連線中…");
+(async()=>{
+  const timer=setTimeout(()=>{ if(state.store!=="db"){ state.sites=lsLoad().map(normalize); sortSites(); setSync("",IN_ARTIFACT?"只存在這台裝置":"資料存在這支手機的瀏覽器"); render(); } }, 10000);
+  let db=null;
+  try{ db = window.claude && window.claude.use ? await window.claude.use("db") : null; }catch(e){ db=null; }
+  try{ dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null; }catch(e){ dl=null; }
+  if(!db){ clearTimeout(timer); state.sites=lsLoad().map(normalize); sortSites(); setSync("",IN_ARTIFACT?"只存在這台裝置":"資料存在這支手機的瀏覽器"); render(); return; }
+  state.db=db; state.store="db";
+  db.collection("sites").onSnapshot(snap=>{
+    clearTimeout(timer);
+    const remote=snap.docs.map(d=>normalize(Object.assign({}, d.data(), {id:d.id})));
+    // keep the local copy of the site being edited while it has unsaved changes
+    if(state.draft && (state.dirty||saving)){ const i=remote.findIndex(s=>s.id===state.draft.id); const local=JSON.parse(JSON.stringify(state.draft)); if(i>=0) remote[i]=local; else remote.push(local); }
+    state.sites=remote; sortSites();
+    if(state.draft && !state.dirty && !saving){
+      const fresh=state.sites.find(s=>s.id===state.draft.id);
+      if(!fresh){ state.draft=null; state.sel=null; renderEditor(); }
+      else if(JSON.stringify(fresh)!==JSON.stringify(state.draft)){ const ae=document.activeElement; if(!(ae&&ae.closest&&ae.closest("#editor"))){ state.draft=JSON.parse(JSON.stringify(fresh)); renderEditor(); } }
+    }
+    if(!state.dirty) setSync("ok","已同步到雲端");
+    renderList();
+  }, err=>{ clearTimeout(timer); setSync("err","雲端讀取失敗，改存在這台裝置"); state.db=null; state.store="local"; state.sites=lsLoad().map(normalize); sortSites(); render(); });
+})();
+</script>
+</body></html>

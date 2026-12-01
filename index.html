@@ -277,13 +277,13 @@ const DEV_FIELDS = {
   net:   [["ntype","網路類型"],["boxno","供線箱號"],["addr","供線地址"]]
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
-const SHOW_SITE = ["name","address"];
+const SHOW_SITE = ["name","surveyor","address"];   // kani 2026-12-01: 現勘人員 back on the form and title block
 const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[]};
 const SHOW_TYPES = ["box","cam","ifbox"];
 const SITE_FIELDS = [
   ["name","路口名稱",1],["drawNo","圖面編號"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],
   ["unit","需求單位"],["boxNo","機箱編號"],["surveyDate","會勘完成日",0,"date"],["status","目前狀態"],
-  ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","機箱裝機地址",1],["note","備註",1,"textarea"]
+  ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","機箱裝機地址",1],["note","備註",1,"textarea"],["surveyor","現勘人員",1]
 ];
 /* Header row of the user's 繪圖總表 (95 columns, A–CQ; 派出所代號 removed 2026-12-01) */
 const HEADERS = ["編號", "攝影機出貨", "需求單位", "機箱編號", "分局", "所別", "行政區", "里別", "路口名稱", "機箱\n 裝機桿", "機箱裝機地址", "機箱 同意書", "機箱尺寸", "機箱數量", "Y北緯", "x東經", "介面箱", "介面箱 同意書", "類型", "設計", "供電類型", "台電\n 受理號碼", "", "台電\n 受理日期", "用電申請地點\n (介面箱)地點", "一次電(介面箱)\n 施工狀況(電匠)", "電壓(V)", "降壓器", "台電\n 線補費\n 繳交日", "台電電號", "申請用電地址", "目前狀態", "全景", "車牌", "總數", "攝影機編號", "DVS連接埠", "拍攝模式", "攝影機名稱", "攝影機架設桿", "攝影機架設位置", "攝影機同意書取得", "遠距離傳輸設備", "組別", "通用支架", "延伸支架(60CM)", "延伸支架(90CM)", "固定夾片", "特殊支架", "圓形盤", "三向調整座", "鏡頭(3.6-11)", "鏡頭(12-50)", "備註", "線路附掛同意書地址", "線路附掛同意書", "Y北緯", "x東經", "方位", "車辨", "會勘完成日", "網路類型", "網路拉設", "拉線確認\n(訊力)", "網路施工日期\n(紫色代表送件)", "網路施工同意書取得", "供線箱號", "供線地址", "致嘉更新", "更新批次\n(白)", "電路聯單\n 編號", "電路編號", "速率類型", "AT編號", "4G Router 數量", "4G Router WAN IP", "4G Router\nLAN IP", "ATU-R\n IP", "IPCAM_ID", "IPCAM_IP", "IPCAM_\nGateway", "IPCAM_\nNetmask", "攝影機編號", "已匯入串流伺服器", "機箱架設\n 竣工日", "2次電\n竣工日", "線路峻工日", "客網電路\n 竣工日", "攝影機架設\n 竣工日", "攝影機測通", "數據機", "其他", "攝影機調測\n 竣工日", "備註", "機身更換"];
@@ -617,7 +617,9 @@ function layoutSite(site, map){
   T(W/2,8.02,6.5,0.4,"現場勘查草稿圖",{size:20,bold:true,name:"圖名"});
   const hc=[OUT.x0,2.324,6.08,7.834,OUT.x1], hr=[OUT.y1,7.386,6.92];
   box(hc[0],hr[1],hc[1],hr[0],{text:"所屬單位",size:18,bold:true,name:"表頭"});
-  box(hc[1],hr[1],hc[4],hr[0],{text:[site.branch,site.station].filter(Boolean).join(" "),size:16,name:"所屬單位"});
+  box(hc[1],hr[1],hc[2],hr[0],{text:[site.branch,site.station].filter(Boolean).join(" "),size:16,name:"所屬單位"});
+  box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,name:"表頭"});
+  box(hc[3],hr[1],hc[4],hr[0],{text:site.surveyor||"",size:(site.surveyor||"").length>12?12:16,name:"現勘人員"});
   ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",(site.surveyDate||"").replace(/-/g,"/")]
     .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],{text:t,size:i%2?16:18,bold:!(i%2),name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"}));
   items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.2,name:"圖框"});

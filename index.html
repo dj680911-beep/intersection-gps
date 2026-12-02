@@ -89,8 +89,8 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .xmap .xroads svg{width:100%;height:100%;display:block}
 .tpls{gap:6px}
 .arms{display:flex;flex-direction:column;gap:8px;margin:10px 0}
-.arm{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) auto;gap:8px;align-items:end;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
-@media (max-width:520px){.arm{grid-template-columns:minmax(0,1fr) auto}.arm .field:first-child{grid-column:1/-1}}
+.arm{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr) 5.5em auto;gap:8px;align-items:end;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+@media (max-width:520px){.arm{grid-template-columns:minmax(0,1fr) 5em auto}.arm .field:first-child{grid-column:1/-1}}
 .arm input[type=range]{width:100%;accent-color:var(--accent);min-height:36px}
 .xmap button{position:absolute;width:34%;height:34%;border:0;background:transparent;font-size:12px;font-weight:700;color:var(--muted);border-radius:6px}
 .xmap button.on{background:var(--signal);color:#1C1A12}
@@ -508,7 +508,7 @@ function renderEditor(){
     <div style="margin-top:10px">
     <div class="row tpls">${ROAD_TPL.map(t=>`<button type="button" class="btn small ${matchTpl(d)===t?"primary":""}" data-tpl="${t[0]}">${t[1]}</button>`).join("")}</div>
     <p class="hint">目前路型：<b id="roadType">${esc(roadTypeName(d))}</b></p>
-    <div class="arms">${armsOf(d).map((a,i,arr)=>`<div class="arm"><div class="field"><label for="arm-${i}-b">第 ${i+1} 條路方向：<b id="arm-${i}-lab">${a.bearing}°（${compass(a.bearing)}）</b></label><input type="range" id="arm-${i}-b" min="0" max="359" step="1" value="${a.bearing}" data-arm="${i}" data-ak="bearing"></div><div class="field"><label for="arm-${i}-n">路名</label><input id="arm-${i}-n" value="${esc(a.name)}" data-arm="${i}" data-ak="name" placeholder="例：中山路" autocomplete="off"></div><button type="button" class="btn small ghost" data-armdel="${i}" ${arr.length<=2?"disabled":""} aria-label="移除第 ${i+1} 條路">移除</button></div>`).join("")}</div>
+    <div class="arms">${armsOf(d).map((a,i,arr)=>`<div class="arm"><div class="field"><label for="arm-${i}-b">第 ${i+1} 條路方向：<b id="arm-${i}-lab">${a.bearing}°（${compass(a.bearing)}）</b></label><input type="range" id="arm-${i}-b" min="0" max="359" step="1" value="${a.bearing}" data-arm="${i}" data-ak="bearing"></div><div class="field"><label for="arm-${i}-n">路名</label><input id="arm-${i}-n" value="${esc(a.name)}" data-arm="${i}" data-ak="name" placeholder="例：中山路" autocomplete="off"></div><div class="field"><label for="arm-${i}-w">路寬(m)</label><input id="arm-${i}-w" type="number" inputmode="decimal" min="3" max="80" step="1" value="${a.widthM}" data-arm="${i}" data-ak="widthM"></div><button type="button" class="btn small ghost" data-armdel="${i}" ${arr.length<=2?"disabled":""} aria-label="移除第 ${i+1} 條路">移除</button></div>`).join("")}</div>
     <button class="btn small" type="button" id="btnArmAdd">＋ 新增一條路</button>
     </div></details>
   </section>
@@ -585,8 +585,8 @@ const norm360=b=>((Math.round(+b||0)%360)+360)%360;
 const angDiff=(a,b)=>{ const d=Math.abs(norm360(a)-norm360(b)); return d>180?360-d:d; };
 const compass=b=>["北","東北","東","東南","南","西南","西","西北"][Math.round(norm360(b)/45)%8];
 function armsOf(site){
-  if(Array.isArray(site.arms)&&site.arms.length) return site.arms.map(a=>({bearing:norm360(a.bearing),name:a.name||""}));
-  return [{bearing:0,name:site.roadNS||""},{bearing:90,name:site.roadEW||""},{bearing:180,name:site.roadNS||""},{bearing:270,name:site.roadEW||""}];
+  if(Array.isArray(site.arms)&&site.arms.length) return site.arms.map(a=>({bearing:norm360(a.bearing),name:a.name||"",widthM:+a.widthM||ROAD_W_DEFAULT}));
+  return [{bearing:0,name:site.roadNS||""},{bearing:90,name:site.roadEW||""},{bearing:180,name:site.roadNS||""},{bearing:270,name:site.roadEW||""}].map(a=>Object.assign(a,{widthM:ROAD_W_DEFAULT}));
 }
 function matchTpl(site){
   const bs=armsOf(site).map(a=>a.bearing).sort((a,b)=>a-b);
@@ -624,7 +624,8 @@ const PAGE={W:11.69,H:8.27};
 const OUT={x0:0.2406,x1:11.535,y0:0.111,y1:7.851};   // outer frame of 現場勘查草稿圖 template
 const FR={x0:0.2406,x1:11.535,y0:0.111,y1:6.92};      // map area under the title block
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
-const SCALE_M=100;   // kani 2026-12-01: 比例尺 100 m
+const SCALE_M=150;   // kani 2026-12-01: 比例尺 150 m, drawn 5 in long beside the 主機 box
+const M_PER_IN=SCALE_M/5;   // kani 2026-12-01: 比例尺 100 m
 function layoutSite(site, map){
   const W=PAGE.W,H=PAGE.H, items=[];
   const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
@@ -649,8 +650,9 @@ function layoutSite(site, map){
   const bref=(site.devices||[]).find(d=>d.type==="box"&&offs[d.id]), o0=bref?offs[bref.id]:{e:0,n:0};
   [{e:0,n:0}].concat(Object.values(offs)).forEach(o=>{ far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
   const located=Object.keys(offs).length>0;
-  const mPerIn=Math.max(20, far*1.08);                      // metres per drawing inch (20 m/in by default; zooms out only when devices are far)
-  const hw=Math.max(0.3,Math.min(0.8,9/mPerIn));          // half road width in inches (kani: wider roads)
+  const mPerIn=Math.max(M_PER_IN, far*1.08);                // metres per drawing inch (kani: 20 m road = 1.5 in; zooms out only when devices are far)
+  // kani 2026-12-01: road widths drawn to the real scale (same as the 100 m bar); hw = widest half-width, used around the junction
+  const hwOf=a=>(+a.widthM||ROAD_W_DEFAULT)/2/mPerIn, hw=Math.max(...arms.map(hwOf), ROAD_W_DEFAULT/2/mPerIn*0.5);
   cx-=o0.e/mPerIn; cy-=o0.n/mPerIn;                         // junction position relative to the 機箱
   if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
@@ -658,11 +660,11 @@ function layoutSite(site, map){
   } else {
     const RC="#D3D6D1", labels=[];
     arms.forEach(a=>{
-      const th=a.bearing*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx;
+      const th=a.bearing*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx, hw=hwOf(a);
       const L=Math.min(rayLen(cx+px*hw,cy+py*hw,dx,dy,0.03), rayLen(cx-px*hw,cy-py*hw,dx,dy,0.03));
       let ang=Math.atan2(dy,dx); if(ang>Math.PI/2+1e-6) ang-=Math.PI; if(ang<=-Math.PI/2+1e-6) ang+=Math.PI;
       items.push({kind:"rect",x:cx+dx*(L-hw)/2,y:cy+dy*(L-hw)/2,w:L+hw,h:2*hw,angle:ang,fill:RC,stroke:null,name:"道路-"+(a.name||compass(a.bearing))});
-      if(a.name){ const t=Math.max(hw*2.2, Math.min(L*0.6, L-1.0)); labels.push({kind:"text",x:cx+dx*t,y:cy+dy*t,w:2.2,h:0.3,angle:ang,text:a.name,size:12,bold:true,color:"#3A403D",align:"center",name:"道路名稱"}); }
+      if(a.name){ const t=Math.max(hw*2.2, Math.min(L*0.6, L-1.0)); labels.push({kind:"text",x:cx+dx*t,y:cy+dy*t,w:2.2,h:0.3,angle:ang,text:a.name,size:Math.max(7,Math.min(12,hw*2*72*0.8)),bold:true,color:"#3A403D",align:"center",name:"道路名稱"}); }
     });
     items.push({kind:"ellipse",x:cx,y:cy,w:2*hw*1.02,h:2*hw*1.02,fill:RC,stroke:null,name:"路口"});
     labels.forEach(l=>items.push(l));
@@ -728,10 +730,11 @@ function layoutSite(site, map){
     items.push({kind:"star",x:px,y:py,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["來源","現場指定（拖曳）"]].concat(hasCoord(list[0])?[["Y北緯",fmt6(list[0].lat)],["x東經",fmt6(list[0].lng)]]:[])});
   });
   if(!(map && map.w && map.h)){
-    const nice=SCALE_M, len=nice/mPerIn, sx0=FR.x1-0.35-len, sy=1.15;
+    let nice=SCALE_M; const room=FR.x1-0.25-6.18+0.01; while(nice/mPerIn>room && nice>10) nice/=2;   // 100 m when it fits beside the 主機 box, else 50 m
+    const len=nice/mPerIn, sx0=FR.x1-0.25-len, sy=1.15;
     items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
-    [0,0.5,1].forEach(f=>items.push({kind:"vline",x:sx0+len*f,y:sy,w:0.02,h:f===0.5?0.07:0.1,stroke:INK,lw:1,name:"比例尺"}));
-    T(sx0+len/2,sy+0.15,0.4,0.16,(nice/2)+"",{size:7,name:"比例尺"});
+    const nTick=nice%3===0?3:2;   // 0–50–100–150 or 0–25–50
+    for(let k=0;k<=nTick;k++){ const f=k/nTick; items.push({kind:"vline",x:sx0+len*f,y:sy,w:0.02,h:(k===0||k===nTick)?0.1:0.07,stroke:INK,lw:1,name:"比例尺"}); if(k>0&&k<nTick) T(sx0+len*f,sy+0.15,0.4,0.16,String(Math.round(nice*f)),{size:7,name:"比例尺"}); }
     T(sx0,sy+0.15,0.3,0.16,"0",{size:7,name:"比例尺"}); T(sx0+len,sy+0.15,0.6,0.16,nice+" m",{size:7,name:"比例尺"});
   }
   // 圖例 (bottom-left, as in the template); extra rows only when the site has those devices
@@ -739,16 +742,20 @@ function layoutSite(site, map){
   const sw=t=>({kind:TYPES[t].shape==="round"?"rect":TYPES[t].shape,w:0.26,h:0.13,fill:TYPES[t].fill,stroke:INK,lw:0.5,name:"圖例-"+TYPES[t].name});
   const leg=[[mScaled("22",1,{name:"圖例-主機"}),"主機",c.box],
     [mScaled("23",1,{name:"圖例-介面箱"}),"介面箱",c.ifbox],
-    [mScaled("28",1,{name:"圖例-全景",angle:-Math.PI/2}),"新增全景鏡頭",c.pano],
-    [mScaled("29",1,{name:"圖例-車牌",angle:-Math.PI/2}),"新增車牌鏡頭",c.plate]];
+    [mScaled("28",1,{name:"圖例-全景"}),"新增全景鏡頭",c.pano],
+    [mScaled("29",1,{name:"圖例-車牌"}),"新增車牌鏡頭",c.plate]];
   if(c.power) leg.push([sw("power"),"電力點",c.power]);
   if(c.net) leg.push([mScaled("24",1,{name:"圖例-網路點"}),"網路點",c.net]);
   if(+site.poleNew) leg.push([{kind:"ellipse",w:0.13,h:0.13,fill:"#FFFFFF",stroke:BLUE,lw:0.75,name:"圖例-自立桿"},"自立桿",+site.poleNew]);
   if(+site.armNew) leg.push([{kind:"hline",w:0.3,h:0.02,stroke:BLUE,lw:0.75,name:"圖例-橫桿"},"自立桿橫桿",+site.armNew]);
-  let ly=LB+leg.length*RH+HH;
+  // kani 2026-12-01: legend symbols keep the stencil's own orientation (no rotation, locked in Visio); tall ones get a taller row
+  const rhOf=sym=>Math.max(RH, (sym.h||0)+0.06);
+  leg.forEach(([sym])=>{ if(sym.kind==="master") sym.lockRot=true; });
+  let ly=LB+leg.reduce((a,[sym])=>a+rhOf(sym),0)+HH;
   [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,lw:1.5,name:"圖例表"}));
   ly-=HH;
   leg.forEach(([sym,name,qty])=>{
+    const RH=rhOf(sym);
     box(LX[0],ly-RH,LX[1],ly,{lw:1.5,name:"圖例表"}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:1.5,name:"圖例表"}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:1.5,name:"圖例表"});
     items.push(Object.assign(sym,{x:(LX[0]+LX[1])/2,y:ly-RH/2})); ly-=RH;
   });
@@ -858,7 +865,7 @@ function vShape(it, ctx){
     const m=VTPL.masters[it.master];
     const kids=t=>t.kids?`<Shapes>${t.kids.map(k=>{ const kid=++ctx.id; return `<Shape ID="${kid}" Type="${k.type}" MasterShape="${k.id}">${kids(k)}</Shape>`; }).join("")}</Shapes>`:"";
     const sz=(Math.abs(it.w-m.w)>1e-6||Math.abs(it.h-m.h)>1e-6)?cell("Width",it.w)+cell("Height",it.h):"";
-    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="${m.tree.type}" Master="${it.master}">${cell("PinX",it.x)}${cell("PinY",it.y)}${sz}${it.angle?cell("Angle",it.angle):""}${propSection(it.props)}${kids(m.tree)}</Shape>`;
+    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="${m.tree.type}" Master="${it.master}">${cell("PinX",it.x)}${cell("PinY",it.y)}${sz}${it.angle?cell("Angle",it.angle):""}${it.lockRot?cell("LockRotate",1):""}${propSection(it.props)}${kids(m.tree)}</Shape>`;
   }
   if(it.kind==="group"){
     return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="Group" LineStyle="0" FillStyle="0" TextStyle="0">${xform(it)}${propSection(it.props)}<Shapes>${it.children.map(k=>vShape(k,ctx)).join("")}</Shapes></Shape>`;
@@ -1117,6 +1124,15 @@ const stamp=()=>today().replace(/-/g,"");
 
 /* ---------- automatic road shape from OpenStreetMap (works where the page may reach the internet) ---------- */
 const OVERPASS=["https://overpass-api.de/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+/* real road width in metres: OSM width tag, else lanes × 3.5 m, else a typical width for the road class */
+const HW_WIDTH={motorway:24,trunk:24,primary:20,secondary:16,tertiary:12,unclassified:8,residential:8,living_street:6,road:8,service:5,motorway_link:7,trunk_link:7,primary_link:7,secondary_link:7,tertiary_link:7};
+const ROAD_W_DEFAULT=12;
+function widthOfWay(w){
+  const t=w.tags||{}, wd=parseFloat(String(t.width||t["est_width"]||"").replace(",","."));
+  if(wd>2&&wd<80) return wd;
+  const ln=parseInt(t.lanes,10); if(ln>0&&ln<20) return ln*3.5;
+  return HW_WIDTH[t.highway]||ROAD_W_DEFAULT;
+}
 const HW_RANK={motorway:1,trunk:1,primary:2,secondary:3,tertiary:4,unclassified:5,residential:6,living_street:7,road:7,motorway_link:8,trunk_link:8,primary_link:8,secondary_link:8,tertiary_link:8};
 async function fetchRoads(lat,lng){
   const q=`[out:json][timeout:20];way(around:70,${(+lat).toFixed(6)},${(+lng).toFixed(6)})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];out geom;`;
@@ -1151,7 +1167,7 @@ function analyzeRoads(json, lat, lng){
         let k=i+step; if(k<0||k>=w.nodes.length||cl.has(w.nodes[k])) return;
         let prev=xy[id], acc=0, tgt=null;
         while(k>=0&&k<w.nodes.length){ const p2=xy[w.nodes[k]]; acc+=d(p2,prev); prev=p2; tgt=p2; if(acc>=25||cl.has(w.nodes[k])) break; k+=step; }
-        if(tgt&&d(tgt,C)>3) raw.push({b:norm360(Math.atan2(tgt[0]-C[0],tgt[1]-C[1])*180/Math.PI),name:nameOf(w),rank:rankOf(w)});
+        if(tgt&&d(tgt,C)>3) raw.push({b:norm360(Math.atan2(tgt[0]-C[0],tgt[1]-C[1])*180/Math.PI),name:nameOf(w),rank:rankOf(w),wd:widthOfWay(w),ow:(w.tags||{}).oneway==="yes",wid:w.id});
       });
     }));
   } else {
@@ -1159,7 +1175,7 @@ function analyzeRoads(json, lat, lng){
     let best=null; ways.forEach(w=>w.nodes.forEach((id,i)=>{ const dd=d(xy[id],o); if(!best||dd<best.dd) best={w,i,dd}; }));
     if(!best||best.dd>60) return null;
     const w=best.w; C=xy[w.nodes[best.i]];
-    [-1,1].forEach(step=>{ const k=Math.max(0,Math.min(w.nodes.length-1,best.i+step*3)); if(k!==best.i){ const t=xy[w.nodes[k]]; raw.push({b:norm360(Math.atan2(t[0]-C[0],t[1]-C[1])*180/Math.PI),name:nameOf(w),rank:rankOf(w)}); } });
+    [-1,1].forEach(step=>{ const k=Math.max(0,Math.min(w.nodes.length-1,best.i+step*3)); if(k!==best.i){ const t=xy[w.nodes[k]]; raw.push({b:norm360(Math.atan2(t[0]-C[0],t[1]-C[1])*180/Math.PI),name:nameOf(w),rank:rankOf(w),wd:widthOfWay(w),ow:(w.tags||{}).oneway==="yes",wid:w.id}); } });
   }
   if(raw.length<2) return null;
   // merge arms that point the same way (dual carriageways, slip roads)
@@ -1169,7 +1185,10 @@ function analyzeRoads(json, lat, lng){
   const arms=groups.map(g=>{
     let sx=0,sy=0; g.list.forEach(a=>{ sx+=Math.sin(a.b*Math.PI/180); sy+=Math.cos(a.b*Math.PI/180); });
     const named=g.list.filter(a=>a.name).sort((a,b)=>a.rank-b.rank);
-    return {bearing:norm360(Math.atan2(sx,sy)*180/Math.PI), name:named.length?named[0].name:""};
+    // dual carriageway (two one-way roads merged into one arm): add their widths; otherwise the widest
+    const seen=new Set(), ow=g.list.filter(a=>a.ow&&!seen.has(a.wid)&&seen.add(a.wid));
+    const widthM=Math.round(Math.max(...g.list.map(a=>a.wd||0), ow.length>1?ow.reduce((t,a)=>t+a.wd,0):0)||ROAD_W_DEFAULT);
+    return {bearing:norm360(Math.atan2(sx,sy)*180/Math.PI), name:named.length?named[0].name:"", widthM};
   }).sort((a,b)=>a.bearing-b.bearing);
   if(arms.length<2) return null;
   const [clat,clng]=twd97ToWgs(C[0],C[1]);
@@ -1400,7 +1419,7 @@ document.addEventListener("click", async e=>{
   }
   if(t.dataset.tpl){
     const tpl=ROAD_TPL.find(x=>x[0]===t.dataset.tpl), old=armsOf(state.draft), usedI=new Set();
-    state.draft.arms=tpl[3].map(b=>{ let best=-1,bd=51; old.forEach((o,i)=>{ const dd=angDiff(o.bearing,b); if(!usedI.has(i)&&dd<bd){ bd=dd; best=i; } }); if(best>=0) usedI.add(best); return {bearing:b,name:best>=0?old[best].name:""}; });
+    state.draft.arms=tpl[3].map(b=>{ let best=-1,bd=51; old.forEach((o,i)=>{ const dd=angDiff(o.bearing,b); if(!usedI.has(i)&&dd<bd){ bd=dd; best=i; } }); if(best>=0) usedI.add(best); return {bearing:b,name:best>=0?old[best].name:"",widthM:best>=0?old[best].widthM:ROAD_W_DEFAULT}; });
     delete state.draft.roadAuto; scheduleSave(); return renderEditor();
   }
   if(t.dataset.armdel){ const arr=armsOf(state.draft); arr.splice(+t.dataset.armdel,1); state.draft.arms=arr; scheduleSave(); return renderEditor(); }
@@ -1438,6 +1457,7 @@ document.addEventListener("input", e=>{
     if(el.dataset.ak==="bearing") delete state.draft.roadAuto;
     const a=state.draft.arms[+el.dataset.arm]; if(!a) return;
     if(el.dataset.ak==="bearing"){ a.bearing=norm360(el.value); const lab=document.getElementById(`arm-${el.dataset.arm}-lab`); if(lab) lab.textContent=`${a.bearing}°（${compass(a.bearing)}）`; }
+    else if(el.dataset.ak==="widthM"){ const v=parseFloat(el.value); if(v>=3&&v<=80) a.widthM=v; else return; }
     else a.name=el.value;
     scheduleSave(); return refreshEditorBits();
   }

@@ -445,6 +445,9 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const colName = i => { let s=""; i++; while(i){ const r=(i-1)%26; s=String.fromCharCode(65+r)+s; i=Math.floor((i-1)/26);} return s; };
 const COL = {}; HEADERS.forEach((h,i)=>{ COL[colName(i)] = i; });
+/* kani 2026-12-02: 勘查時間 shown in 中華民國曆 (115/12/02); stored as 2026-12-02 */
+const rocDate = v => { const m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(v||"")); return m?`${+m[1]-1911}/${m[2].padStart(2,"0")}/${m[3].padStart(2,"0")}`:String(v||""); };
+const fromRoc = v => { const t=String(v||"").trim(), m=/^(?:民國)?\s*(\d{2,3})\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})日?$/.exec(t); return m&&+m[1]<1000?`${+m[1]+1911}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`:t.replace(/\//g,"-"); };
 const today = () => { const d=new Date(); return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0"); };
 function toast(t){ const el=$("#toast"); el.textContent=t; el.hidden=false; clearTimeout(toast._t); toast._t=setTimeout(()=>el.hidden=true,3200); }
 function safeName(s){ return String(s||"未命名路口").replace(/[\\/:*?"<>|\n\r]+/g,"_").trim().slice(0,60) || "未命名路口"; }
@@ -589,7 +592,7 @@ function renderGallery(){
   const list=galSites(); gal.ids=list.map(x=>x.id);
   $("#galCount").textContent=list.length?`共 ${list.length} 張`:"";
   $("#galGrid").innerHTML=list.length?list.map((x,i)=>{ const c=counts(x);
-    return `<button type="button" class="gal-card" data-galidx="${i}">${galSvg(x)}<b>${esc(x.name||"未命名路口")}</b><small>${esc(x.surveyDate||"")}　機箱 ${c.box}・攝影機 ${c.cam}・介面箱 ${c.ifbox}</small></button>`; }).join("")
+    return `<button type="button" class="gal-card" data-galidx="${i}">${galSvg(x)}<b>${esc(x.name||"未命名路口")}</b><small>${esc(rocDate(x.surveyDate))}　機箱 ${c.box}・攝影機 ${c.cam}・介面箱 ${c.ifbox}</small></button>`; }).join("")
     :`<p class="gal-empty">這台裝置還沒有畫好的路口。按「＋ 新增路口」開始。</p>`;
 }
 function renderViewer(){
@@ -641,7 +644,7 @@ function renderEditor(){
   const siteFields=SHOW_SITE.map(k=>SITE_FIELDS.find(f=>f[0]===k)).filter(Boolean).map(([k,label,wide,kind])=>{
     const v=esc(d[k]); const id="f-"+k;
     const input = kind==="textarea" ? `<textarea id="${id}" data-k="${k}">${v}</textarea>`
-      : kind==="date" ? `<input id="${id}" data-k="${k}" type="date" value="${v}">`
+      : kind==="date" ? `<input id="${id}" data-k="${k}" type="date" value="${v}"><small class="hint roc" data-roc="${k}">${v?"民國 "+rocDate(v):""}</small>`
       : kind==="number" ? `<input id="${id}" data-k="${k}" type="number" min="0" inputmode="numeric" value="${v}">`
       : `<input id="${id}" data-k="${k}" value="${v}" ${k==="status"?'list="statusList"':""} autocomplete="off">`;
     return `<div class="field ${wide?"wide":""} ${kind==="date"?"date":""}"><label for="${id}">${label}</label>${input}</div>`;
@@ -863,7 +866,7 @@ function layoutCore(site, map, refP){
   box(hc[1],hr[1],hc[2],hr[0],Object.assign(fitText(site.dept||[site.branch,site.station].filter(Boolean).join(" "),hc[2]-hc[1],hr[0]-hr[1],16),{name:"所屬單位"}));
   box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,name:"表頭"});
   box(hc[3],hr[1],hc[4],hr[0],Object.assign(fitText(site.surveyor||"",hc[4]-hc[3],hr[0]-hr[1],16),{name:"現勘人員"}));
-  ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",(site.surveyDate||today()).replace(/-/g,"/")]
+  ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",rocDate(site.surveyDate||today())]
     .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],Object.assign(i%2?fitText(t,hc[i+1]-hc[i],hr[1]-hr[2],16):{text:t,size:18},{bold:!(i%2),name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"})));
   items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.2,name:"圖框"});
   let cx=6.4, cy=3.75; const arms=armsOf(site);
@@ -1409,7 +1412,7 @@ function siteRows(sites, mode){
     const bl=box.find(hasCoord)||(hasCoord(s)?s:null);   // K Y北緯 / L x東經 = 機箱定位；機箱沒單獨定位時用路口的 GPS 定位點
     if(bl){ set("K",+(+bl.lat).toFixed(6)); set("L",+(+bl.lng).toFixed(6)); }
     set("M",ifb.length); set("N",joinVals(pw,"addr")||s.ifboxPlace||joinVals(ifb,"place"));   // 申請用電地址 = 電力點地址，沒有就用 (介面箱)地點
-    set("O",s.status); set("AB",s.surveyDate);
+    set("O",s.status); set("AB",s.surveyDate?rocDate(s.surveyDate):"");
     ["AD","AE","AF","AG"].forEach((L,i)=>set(L,c[COUNT_TYPES[i]]||0));   // I.R, COP, POE SWITCH, 4G
     if(mode==="cam" && cam.length){
       cam.forEach((d,ci)=>{
@@ -1992,6 +1995,7 @@ document.addEventListener("input", e=>{
   }
   if(k==="lat"||k==="lng"){ const v=el.value.trim(); state.draft[k]= v===""?"":(isNaN(+v)?v:+v); }
   else state.draft[k]=el.value;
+  { const r=document.querySelector(`[data-roc="${k}"]`); if(r) r.textContent=el.value?"民國 "+rocDate(el.value):""; }
   scheduleSave(); refreshEditorBits();
 });
 document.addEventListener("toggle", e=>{ const b=e.target.closest&&e.target.closest("[data-devbox]"); if(b&&b.open) state.openDev=b.dataset.devbox; }, true);
@@ -2063,7 +2067,7 @@ async function gasPost(url, payload){
   if(!j.ok) throw new Error(j.error||"試算表拒絕寫入");
   return j;
 }
-function cloudRows(site){ return siteRows([site],"cam").rows.map(r=>r.map(v=>v==null?"":v)); }
+function cloudRows(site){ return siteRows([site],"cam").rows.map(r=>r.map((v,i)=>v==null?"":i===COL.AB&&/^\d{2,3}\/\d/.test(v)?"'"+v:v)); }   // the leading ' keeps Google Sheets from turning 115/12/02 into a date
 let gasTimer=null, gasBusy=false;
 /* the cloud (Claude) version writes straight into 繪圖總表 through the viewer's Google Sheets connector */
 const SHEET_ID="1nKfNnVmgw2iVCpK-fbWl01qD2FaMsIojruRED776qQM", SHEET_TAB="工作表1", SHEET_GID=0, SHEET_URL="https://docs.google.com/spreadsheets/d/"+SHEET_ID+"/edit#gid=0";
@@ -2268,7 +2272,7 @@ async function buildImportTemplate(){
    ["1. 在「路口」分頁一列填一個路口；「路口名稱」必填。"],
    ["2. 在「設備」分頁一列填一個設備；「路口名稱」要和「路口」分頁一模一樣，「設備類型」填 主機／介面箱／攝影機／I.R／COP／POE SWITCH／4G／中華桿／路燈桿／台電桿／號誌桿／民宅。"],
    ["3. 攝影機的「拍攝模式」填 全景、車牌 或 球型；「位置」填 西北角／東北角／西南角／東南角／路口中央（可空白）。"],
-   ["4. 勘查時間用 2026-12-02 這種格式；座標用 WGS84 小數（例如 25.041500、121.543600），可空白。"],
+   ["4. 勘查時間用民國 115/12/02 或西元 2026-12-02 都可以；座標用 WGS84 小數（例如 25.041500、121.543600），可空白。"],
    ["5. 開頭是「"+EXAMPLE_MARK+"」的列是範例，匯入時會略過，可以直接刪掉。"],
    ["6. 存檔後在工具按「匯入資料備份」選這個 Excel。路口名稱已存在的會更新資料；該路口在「設備」分頁有列的話，設備會換成這份檔案裡的。"]]
    .forEach(r=>help.addRow(r)); help.getRow(1).font={bold:true,size:14}; help.getColumn(1).width=110;
@@ -2301,7 +2305,7 @@ async function importXlsx(file){
   const typeOf={"主機":"box","機箱":"box","介面箱":"ifbox","攝影機":"cam","鏡頭":"cam","中華桿":"cht","中華電信桿":"cht","路燈桿":"lamp","路燈":"lamp","台電桿":"tpc","電桿":"tpc","號誌桿":"sig","民宅":"house","I.R":"ir","IR":"ir","COP":"cop","POE SWITCH":"poe","POESWITCH":"poe","POE":"poe","4G":"g4"}, cornerOf={}; Object.entries(CORNERS).forEach(([k,v])=>{ cornerOf[v]=k; });
   const touched=[], byName=new Map(); state.sites.forEach(s=>byName.set((s.name||"").trim(),s));
   const getSite=name=>{ let s=byName.get(name); if(!s){ s=normalize({name,surveyDate:today()}); state.sites.push(s); byName.set(name,s); } if(!touched.includes(s)) touched.push(s); return s; };
-  sites.forEach(o=>{ const s=getSite(o.name); IMP_SITE.forEach(([k])=>{ if(k!=="name"&&o[k]) s[k]=(k==="lat"||k==="lng")?+o[k]:o[k]; }); s.updatedAt=Date.now(); });
+  sites.forEach(o=>{ const s=getSite(o.name); IMP_SITE.forEach(([k])=>{ if(k!=="name"&&o[k]) s[k]=(k==="lat"||k==="lng")?+o[k]:k==="surveyDate"?fromRoc(o[k]):o[k]; }); s.updatedAt=Date.now(); });
   const devBy=new Map(); devs.forEach(o=>{ const t=typeOf[o.type]; if(!t) return; if(!devBy.has(o.site)) devBy.set(o.site,[]); devBy.get(o.site).push(Object.assign({},o,{type:t})); });
   let nd=0;
   devBy.forEach((list,name)=>{

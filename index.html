@@ -169,6 +169,23 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .fab-menu button:hover,.fab-menu button:focus-visible{background:var(--bg)}
 .fab-menu b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px}
 #editor section.card{scroll-margin-top:84px}
+.gal-btn{position:fixed;left:calc(14px + env(safe-area-inset-left,0px));bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:15;width:48px;height:48px;border-radius:50%;border:0;background:var(--panel);box-shadow:0 3px 10px rgba(0,0,0,.28);font-size:22px;cursor:pointer;opacity:.92}
+.gal,.viewer{position:fixed;inset:0;z-index:30;background:var(--bg);display:flex;flex-direction:column}
+.gal[hidden],.viewer[hidden]{display:none}
+.gal-head,.v-head{display:flex;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;border-bottom:1px solid var(--line);background:var(--panel)}
+.gal-head b,.v-head b{font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gal-head span,.v-head span{color:var(--muted);font-size:13px}
+.gal-head button,.v-head button,.v-foot>button{min-width:40px;height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:18px;color:var(--ink);cursor:pointer}
+.gal-grid{flex:1;overflow:auto;padding:12px 16px calc(16px + env(safe-area-inset-bottom,0px));display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;align-content:start}
+.gal-card{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:8px;text-align:left;cursor:pointer;color:var(--ink)}
+.gal-card svg{width:100%;height:auto;display:block;background:#fff;border-radius:4px}
+.gal-card b{display:block;margin-top:6px;font-size:15px}
+.gal-card small{color:var(--muted);font-size:12px}
+.gal-empty{color:var(--muted);padding:24px 4px}
+.v-body{flex:1;overflow:auto;background:#5b6360;-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y pinch-zoom}
+.v-paper{margin:12px auto;background:#fff;width:calc(100% - 24px)}
+.v-paper svg{width:100%;height:auto;display:block}
+.v-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--panel)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:no-preference){.site,.btn,.add{transition:border-color .15s,background .15s}}
 .dev-dlg{border:none;border-radius:16px;padding:18px;width:min(440px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3);background:var(--panel);color:var(--ink)}
@@ -234,6 +251,18 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
   <div class="editor" id="editor"></div>
 </main>
 <div class="toast" id="toast" hidden></div>
+<button type="button" class="gal-btn" id="galBtn" aria-label="已繪製圖面清單" title="已繪製圖面">🗂️</button>
+<div class="gal" id="gal" hidden role="dialog" aria-label="已繪製圖面">
+  <div class="gal-head"><b>已繪製圖面</b><span id="galCount"></span><button type="button" class="gal-x" data-gal="close" aria-label="關閉">✕</button></div>
+  <div class="gal-grid" id="galGrid"></div>
+</div>
+<div class="viewer" id="viewer" hidden role="dialog" aria-label="看圖">
+  <div class="v-head"><button type="button" data-gal="back" aria-label="回清單">←</button><b id="vName"></b><span id="vIdx"></span><button type="button" data-gal="close" aria-label="關閉">✕</button></div>
+  <div class="v-body" id="vBody"><div class="v-paper" id="vPaper"></div></div>
+  <div class="v-foot"><button type="button" data-gal="prev" aria-label="上一張">‹</button>
+    <span class="seg"><button type="button" data-vz="1" class="on">1×</button><button type="button" data-vz="2">2×</button><button type="button" data-vz="3">3×</button></span>
+    <button type="button" data-gal="edit">編輯</button><button type="button" data-gal="next" aria-label="下一張">›</button></div>
+</div>
 <div class="fab" id="fab" hidden>
   <nav class="fab-menu" id="fabMenu" hidden aria-label="快速跳到">
     <button type="button" data-jump="top">⬆ 回到頂端</button>
@@ -545,6 +574,50 @@ function devLabel(site, dev){
   const idx=site.devices.filter(d=>d.type===dev.type).indexOf(dev)+1;
   return TYPES[dev.type].short+idx;
 }
+/* ---------- 已繪製圖面 (gallery + full-screen viewer) ---------- */
+const gal={idx:0, zoom:1, ids:[]};
+const galSites=()=>state.sites.map(x=>state.draft&&state.draft.id===x.id?state.draft:x);
+function galMap(site){
+  const again=()=>{ if(!$("#gal").hidden) renderGallery(); if(!$("#viewer").hidden) renderViewer(); };
+  roadGeomFor(site, again);
+  const mem=state.mapMem&&state.mapMem[site.id]; if(mem) return {w:mem.w,h:mem.h,url:mem.url};
+  if(site.map && site.map.url) return {w:site.map.w,h:site.map.h,url:site.map.url};
+  return nlscFor(site, again);
+}
+const galSvg=site=>{ try{ return renderSVG(layoutSite(site, galMap(site))); }catch(e){ return `<p class="gal-empty">這張圖暫時畫不出來</p>`; } };
+function renderGallery(){
+  const list=galSites(); gal.ids=list.map(x=>x.id);
+  $("#galCount").textContent=list.length?`共 ${list.length} 張`:"";
+  $("#galGrid").innerHTML=list.length?list.map((x,i)=>{ const c=counts(x);
+    return `<button type="button" class="gal-card" data-galidx="${i}">${galSvg(x)}<b>${esc(x.name||"未命名路口")}</b><small>${esc(x.surveyDate||"")}　機箱 ${c.box}・攝影機 ${c.cam}・介面箱 ${c.ifbox}</small></button>`; }).join("")
+    :`<p class="gal-empty">這台裝置還沒有畫好的路口。按「＋ 新增路口」開始。</p>`;
+}
+function renderViewer(){
+  const list=galSites(); if(!list.length) return;
+  gal.idx=(gal.idx+list.length)%list.length; const x=list[gal.idx];
+  $("#vName").textContent=x.name||"未命名路口"; $("#vIdx").textContent=`${gal.idx+1} / ${list.length}`;
+  $("#vPaper").innerHTML=galSvg(x); $("#vPaper").style.width=gal.zoom>1?`calc(${gal.zoom*100}% - 24px)`:"";
+  document.querySelectorAll("#viewer [data-vz]").forEach(b=>b.classList.toggle("on",+b.dataset.vz===gal.zoom));
+}
+function galShow(which){ $("#gal").hidden=which!=="gal"; $("#viewer").hidden=which!=="viewer"; document.body.style.overflow=which?"hidden":""; if(which==="gal") renderGallery(); if(which==="viewer") renderViewer(); }
+document.addEventListener("click", e=>{
+  const t=e.target.closest&&e.target.closest("#galBtn,[data-gal],[data-galidx],[data-vz]"); if(!t) return;
+  if(t.id==="galBtn") return galShow("gal");
+  if(t.dataset.galidx!=null){ gal.idx=+t.dataset.galidx; gal.zoom=1; return galShow("viewer"); }
+  if(t.dataset.vz){ gal.zoom=+t.dataset.vz; return renderViewer(); }
+  const a=t.dataset.gal;
+  if(a==="close") return galShow(null);
+  if(a==="back") return galShow("gal");
+  if(a==="prev"||a==="next"){ gal.idx+=a==="next"?1:-1; gal.zoom=1; $("#vBody").scrollTo(0,0); return renderViewer(); }
+  if(a==="edit"){ const x=galSites()[gal.idx]; galShow(null); if(x) openSite(x.id); }
+});
+// swipe left / right in the viewer (only when not zoomed in)
+(()=>{ let x0=null, y0=0;
+  document.addEventListener("touchstart",e=>{ if($("#viewer").hidden||gal.zoom>1||e.touches.length!==1||!e.target.closest("#vBody")){ x0=null; return; } x0=e.touches[0].clientX; y0=e.touches[0].clientY; },{passive:true});
+  document.addEventListener("touchend",e=>{ if(x0==null) return; const dx=e.changedTouches[0].clientX-x0, dy=e.changedTouches[0].clientY-y0; x0=null;
+    if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){ gal.idx+=dx<0?1:-1; renderViewer(); } },{passive:true});
+})();
+document.addEventListener("keydown", e=>{ if($("#viewer").hidden) return; if(e.key==="ArrowRight"){ gal.idx++; renderViewer(); } if(e.key==="ArrowLeft"){ gal.idx--; renderViewer(); } if(e.key==="Escape") galShow("gal"); });
 function fabOpen(on){ const m=$("#fabMenu"), b=$("#fabBtn"); if(!m) return; m.hidden=!on; b.setAttribute("aria-expanded",on?"true":"false"); b.textContent=on?"✕":"☰"; }
 document.addEventListener("click", async e=>{
   const t=e.target.closest&&e.target.closest("#fabBtn,[data-jump]");

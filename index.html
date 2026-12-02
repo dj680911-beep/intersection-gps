@@ -767,7 +767,8 @@ function layoutCore(site, map, refP){
   }
   cx+=S.x; cy+=S.y;                                          // junction position relative to the 機箱
   if(map && map.geo){
-    items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:FR.x1-FR.x0,h:FR.y1-FR.y0,url:map.url,name:"底圖-國土測繪"});
+    const sh=map.shift||{dx:0,dy:0};
+    items.push({kind:"image",x:(FR.x0+FR.x1)/2+sh.dx,y:(FR.y0+FR.y1)/2+sh.dy,w:FR.x1-FR.x0,h:FR.y1-FR.y0,url:map.url,clipFR:!!map.shift,name:"底圖-國土測繪"});
     T(FR.x1-1.6,FR.y1-0.12,3.0,0.14,"底圖：內政部國土測繪中心 "+(NLSC_LAYERS[map.layer]||""),{size:6,color:"#5E6864",align:"right",name:"底圖來源"});
   } else if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
@@ -826,7 +827,7 @@ function layoutCore(site, map, refP){
   const isManual=(b,list)=>{ const q=epos(list[0]); if(!q) return false; manualB.push([b,Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)),Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y))]); return true; };
   ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?POLE_D+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); });
   const devStart=items.length, ranges=[];
-  [...(site.devices||[])].filter(d=>d.type!=="cam"&&(d.type!=="range"||!ranges.push(d))).sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
+  [...(site.devices||[])].filter(d=>!(d._locating&&!hasCoord(d))&&d.type!=="cam"&&(d.type!=="range"||!ranges.push(d))).sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
     .forEach(d=>{ const b={kind:"dev",key:d.id,dev:d,w:devW(d),h:0.42};
       if(d===refBox && !refPending){ if(refGeo){ b.e=refGeo.e; b.n=refGeo.n; fixed.unshift(b); } else manualB.push([b,J.x-b.w/2,J.y-STAR_DY]); return; }   // 機箱1 = drawing centre
       if(!isManual(b,[d])&&!atGps(b,[d])) (blocks[d.corner]||blocks.NE).push(b); });
@@ -903,24 +904,19 @@ function layoutCore(site, map, refP){
     for(let k=0;k<=nTick;k++){ const f=k/nTick; items.push({kind:"vline",x:sx0+len*f,y:sy,w:0.02,h:(k===0||k===nTick)?0.1:0.07,stroke:INK,lw:1,name:"比例尺"}); if(k>0&&k<nTick) T(sx0+len*f,sy+0.12,0.4,0.14,String(Math.round(nice*f)),{size:fs,name:"比例尺"}); }
     T(sx0,sy+0.12,0.3,0.14,"0",{size:fs,name:"比例尺"}); T(sx0+len,sy+0.12,0.6,0.14,nice+" m",{size:fs,name:"比例尺"});
   }
-  // 圖例 (bottom-left, as in the template); extra rows only when the site has those devices
-  const LX=[0.33,0.879,2.054,2.559], RH=0.275, HH=0.32, LB=0.175;
-  const sw=t=>({kind:TYPES[t].shape==="round"?"rect":TYPES[t].shape,w:0.26,h:0.13,fill:TYPES[t].fill,stroke:INK,lw:0.5,name:"圖例-"+TYPES[t].name});
-  const leg=[[mScaled("22",1,{name:"圖例-主機"}),"主機",c.box],
-    [mScaled("23",1,{name:"圖例-介面箱"}),"介面箱",c.ifbox],
-    // kani 2026-12-02: legend cameras always face right (stencil draws 全景 aimed ~71° below right, 車牌 ~165° to the left)
-    [mScaled("28",1,{name:"圖例-全景",angle:71.3*Math.PI/180,kidAngle:{8:-Math.PI/2}}),"新增全景鏡頭",c.pano],
-    [mScaled("29",1,{name:"圖例-車牌",angle:165*Math.PI/180,kidAngle:{8:-Math.PI/2}}),"新增車牌鏡頭",c.plate]];   // kidAngle keeps the number upright
-  // kani 2026-12-02: the legend is always just these four rows (other symbols may be on the drawing but are not listed)
-  // kani 2026-12-01: legend symbols keep the stencil's own orientation (no rotation, locked in Visio); tall ones get a taller row
-  const bh=sym=>{ const a=sym.angle||0; return Math.abs((sym.w||0)*Math.sin(a))+Math.abs((sym.h||0)*Math.cos(a)); };
-  const rhOf=sym=>Math.max(RH, bh(sym)+0.06);
-  leg.forEach(([sym])=>{ sym.lock=true; });
-  let ly=LB+leg.reduce((a,[sym])=>a+rhOf(sym),0)+HH;
+  // 圖例 (bottom-left, as in the template)
+  // kani 2026-12-02: four rows of equal height; every symbol scaled to the same visual height and centred in its cell
+  const LX=[0.33,0.879,2.054,2.559], RH=0.3, HH=0.3, LB=0.19, SYM_H=0.2, SYM_W=LX[1]-LX[0]-0.1;
+  const legDefs=[["22",{name:"圖例-主機"},"主機",c.box],["23",{name:"圖例-介面箱"},"介面箱",c.ifbox],
+    // legend cameras always face right (stencil draws 全景 aimed ~71° below right, 車牌 ~165° to the left)
+    ["28",{name:"圖例-全景",angle:71.3*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增全景鏡頭",c.pano],
+    ["29",{name:"圖例-車牌",angle:165*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增車牌鏡頭",c.plate]];
+  const bbox=(mid,a)=>{ const m=VTPL.masters[mid]; a=a||0; return [Math.abs(m.w*Math.cos(a))+Math.abs(m.h*Math.sin(a)), Math.abs(m.w*Math.sin(a))+Math.abs(m.h*Math.cos(a))]; };
+  const leg=legDefs.map(([mid,o,name,q])=>{ const [bw,bh]=bbox(mid,o.angle), k=o.angle?0.9:Math.min(SYM_H/bh, SYM_W/bw); /* cameras: the stencil frame is much larger than the drawn symbol */ return [mScaled(mid,k,Object.assign({lock:true},o)),name,q]; });
+  let ly=LB+leg.length*RH+HH;
   [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}));
   ly-=HH;
   leg.forEach(([sym,name,qty])=>{
-    const RH=rhOf(sym);
     box(LX[0],ly-RH,LX[1],ly,{lw:1.5,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:1.5,name:"圖例表",lock:true});
     items.push(Object.assign(sym,{x:(LX[0]+LX[1])/2,y:ly-RH/2})); ly-=RH;
   });
@@ -993,6 +989,7 @@ function svgItems(items,ox,oy,H,S,out){
     if(it.kind==="group"){ svgItems(it.children, ax-it.w/2, it.y+oy-it.h/2, H, S, out); return; }
     if(it.kind==="master"){ const P=VTPL.png[it.master], m=VTPL.masters[it.master]; const ss=P?P.s*S*Math.max(w/(m.w*S)||1,h/(m.h*S)||1):0; out.push(P?`<image href="${P.u}" x="${x+w/2-ss/2}" y="${y+h/2-ss/2}" width="${ss}" height="${ss}"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#DDE" stroke="${INK}" stroke-width="1"/>`);
       if(it.text&&String(it.text).trim()) out.push(`<text x="${ax*S}" y="${Y(it.y)}" font-size="${(it.size||9)*S/72}" fill="${INK}" text-anchor="middle" dominant-baseline="central">${esc(it.text)}</text>`); return; }
+    if(it.kind==="image"&&it.clipFR){ if(it.url) out.push(`<svg x="${FR.x0*S}" y="${Y(FR.y1)}" width="${(FR.x1-FR.x0)*S}" height="${(FR.y1-FR.y0)*S}" overflow="hidden"><image href="${esc(it.url)}" x="${x-FR.x0*S}" y="${y-Y(FR.y1)}" width="${w}" height="${h}" preserveAspectRatio="none"/></svg>`); return; }
     if(it.kind==="image"){ if(it.url) out.push(`<image href="${esc(it.url)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`); return; }
     if(it.kind==="rect") out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(it.round||0)*S}" fill="${fill}" ${st}/>`);
     else if(it.kind==="ellipse") out.push(`<ellipse cx="${ax*S}" cy="${Y(it.y)}" rx="${w/2}" ry="${h/2}" fill="${fill}" ${st}/>`);
@@ -1118,16 +1115,19 @@ async function buildVsdx(entries){
   const tpl=await JSZip.loadAsync(VTPL.b64,{base64:true});
   for(const f of ["visio/document.xml","visio/theme/theme1.xml","visio/masters/masters.xml","visio/masters/_rels/masters.xml.rels"].concat(VTPL.files.map(f=>"visio/masters/"+f)))
     zip.file(f, await tpl.file(f).async("uint8array"));
+  const mx=await tpl.file("visio/masters/masters.xml").async("string"), mr=await tpl.file("visio/masters/_rels/masters.xml.rels").async("string");
+  const rid={}; mr.replace(/<Relationship\b[^>]*>/g,t=>{ const i=/Id=["']([^"']+)/.exec(t), g=/Target=["']([^"']+)/.exec(t); if(i&&g) rid[i[1]]=g[1].split("/").pop(); return t; });
+  const MF={}; mx.replace(/<Master\b[^>]*\bID=["'](\d+)["'][\s\S]*?<Rel\b[^>]*r:id=["']([^"']+)/g,(m,id,r)=>{ if(rid[r]) MF[id]=rid[r]; return m; });   // master ID -> part
   const used=new Set();
   const names=entries.map(({site})=>{ let b=(site.name||"未命名路口").slice(0,28).replace(/[\[\]{}"<>]/g,""), n=b, k=2; while(used.has(n)) n=b+"-"+(k++); used.add(n); return n; });
   const pageXml=[], pageRels=[]; let media=0;
-  entries.forEach(({site,map})=>{
-    const L=layoutSite(site, map?{w:map.w,h:map.h}:null), ctx={id:0,images:[]};
+  entries.forEach(({site:s0,map})=>{
+    const site=JSON.parse(JSON.stringify(s0,(k,v)=>k==="_locating"?undefined:v));   // a device still being located is drawn in the file anyway
+    const L=layoutSite(site, map?{w:map.w,h:map.h,geo:map.geo,layer:map.layer}:null), ctx={id:0,images:[]};   /* keep geo: 國土測繪 map keeps its scale bar and credit in the file */
     L.items=flattenMasters(L.items);
     pageXml.push(X+`<PageContents ${VNS} xml:space="preserve"><Shapes>`+L.items.map(it=>vShape(it,ctx)).join("")+`</Shapes></PageContents>`);
     const rels=ctx.images.map((im,i)=>{ media++; zip.file(`visio/media/image${media}.jpeg`, map.bytes); return `<Relationship Id="rIdImg${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image${media}.jpeg"/>`; });
-    const MF={"29":"master26.xml","28":"master27.xml","22":"master46.xml","23":"master52.xml","24":"master54.xml"};   // master ID -> part (from the stencil)
-    [...new Set((pageXml[pageXml.length-1].match(/Master="\d+"/g)||[]).map(m=>m.slice(8,-1)))].forEach(mid=>{ if(MF[mid]) rels.push(`<Relationship Id="rIdM${mid}" Type="http://schemas.microsoft.com/visio/2010/relationships/master" Target="../masters/${MF[mid]}"/>`); });   // Visio needs each page to point at the masters it uses
+    [...new Set((pageXml[pageXml.length-1].match(/Master="\d+"/g)||[]).map(m=>m.slice(8,-1)))].forEach(mid=>{ if(!MF[mid]) console.warn("vsdx: no master part for",mid); else rels.push(`<Relationship Id="rIdM${mid}" Type="http://schemas.microsoft.com/visio/2010/relationships/master" Target="../masters/${MF[mid]}"/>`); });   // Visio needs each page to point at the masters it uses
     pageRels.push(rels.length?X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels.join("")}</Relationships>`:null);
   });
   zip.file("[Content_Types].xml",X+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="png" ContentType="image/png"/><Default Extension="emf" ContentType="image/x-emf"/><Override PartName="/visio/document.xml" ContentType="application/vnd.ms-visio.drawing.main+xml"/><Override PartName="/visio/masters/masters.xml" ContentType="application/vnd.ms-visio.masters+xml"/>`+VTPL.files.map(f=>`<Override PartName="/visio/masters/${f}" ContentType="application/vnd.ms-visio.master+xml"/>`).join("")+`<Override PartName="/visio/windows.xml" ContentType="application/vnd.ms-visio.windows+xml"/><Override PartName="/visio/theme/theme1.xml" ContentType="application/vnd.openxmlformats-officedocument.theme+xml"/><Override PartName="/visio/pages/pages.xml" ContentType="application/vnd.ms-visio.pages+xml"/>`+entries.map((_,i)=>`<Override PartName="/visio/pages/page${i+1}.xml" ContentType="application/vnd.ms-visio.page+xml"/>`).join("")+`<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`);
@@ -1145,7 +1145,7 @@ async function buildVsdx(entries){
 }
 function b64(bytes){ let s=""; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000)); return btoa(s); }
 function svgFile(site,map){
-  const m=map?{w:map.w,h:map.h,url:"data:image/jpeg;base64,"+b64(map.bytes)}:null;
+  const m=map?{w:map.w,h:map.h,geo:map.geo,layer:map.layer,url:"data:image/jpeg;base64,"+b64(map.bytes)}:null;
   return `<?xml version="1.0" encoding="UTF-8"?>\n`+renderSVG(layoutSite(site,m),true);
 }
 /* base maps: uploaded asset (kept with the site) or a this-session-only copy */
@@ -1190,14 +1190,17 @@ async function buildNlscMap(site, L, layer){
 }
 function nlscMsg(code){ return code==="cors"?"國土測繪圖資不允許網頁直接擷取，請改用「＋ 放截圖當底圖」":code==="offline"?"沒有網路，暫時抓不到國土測繪底圖":"暫時抓不到國土測繪底圖（伺服器沒回應），稍後再試"; }
 /* returns the ready map, or null while it loads (the preview refreshes itself when it arrives) */
+const nlscLast={};
 function nlscFor(site, onReady){
   const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
   const L=layoutSite(site,null), key=nlscKey(site,L,layer), c=nlscCache[key];
-  if(c) return c.fail?null:(c.pending?null:c);
+  const lk=site.id+"|"+layer, last=nlscLast[lk];
+  const shifted=()=>last&&Math.abs(last.mPerIn-L.mPerIn)<1e-9&&last.base===geomKey(site)?Object.assign({},last.m,{shift:{dx:L.cx-last.cx,dy:L.cy-last.cy}}):null;
+  if(c){ if(c.fail) return null; if(c.pending) return shifted(); nlscLast[lk]={m:c,cx:L.cx,cy:L.cy,mPerIn:L.mPerIn,base:geomKey(site)}; return c; }
   nlscCache[key]={pending:true};
   buildNlscMap(site,L,layer).then(m=>{ nlscCache[key]=m; state.nlscErr=null; onReady&&onReady(); })
     .catch(e=>{ nlscCache[key]={fail:e.message}; state.nlscErr=nlscMsg(e.message); onReady&&onReady(); });
-  return null;
+  return shifted();
 }
 async function nlscForExport(site){
   const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
@@ -1526,17 +1529,29 @@ async function autoRoads(site){
 
 /* ---------- GPS ---------- */
 const NO_GPS_MSG = IN_ARTIFACT ? "Claude 內的頁面不能讀取 GPS。請改用手機 GPS 版網址開啟這個工具。" : "這個瀏覽器不支援定位。";
-/* watches for up to 9 s and returns the most accurate fix */
+/* kani 2026-12-02 (定位會亂跳): watch for 4–10 s, keep the readings close to the best accuracy and average them
+   (weighted by 1/accuracy²), instead of taking a single reading */
+const GPS_WARN_M=20;
 function gpsFix(onFix, onErr){
   if(!navigator.geolocation) return onErr(NO_GPS_MSG);
-  let best=null, done=false, wid=null;
-  const finish=()=>{ if(done) return; done=true; if(wid!==null) navigator.geolocation.clearWatch(wid); clearTimeout(tmr); if(best) onFix(best); else onErr("暫時抓不到 GPS 訊號，請移到空曠處再試一次。"); };
-  const tmr=setTimeout(finish, 9000);
+  const got=[]; let done=false, wid=null; const t0=Date.now();
+  const result=()=>{
+    const best=Math.min(...got.map(g=>g.acc)), keep=got.filter(g=>g.acc<=Math.max(best*1.5,best+5));
+    let sw=0, la=0, lo=0; keep.forEach(g=>{ const w=1/Math.max(1,g.acc)**2; sw+=w; la+=g.lat*w; lo+=g.lng*w; });
+    const lat=la/sw, lng=lo/sw;
+    // spread of the kept readings tells how steady the fix was
+    const spread=Math.max(0,...keep.map(g=>Math.hypot((g.lat-lat)*111320,(g.lng-lng)*111320*Math.cos(lat*Math.PI/180))));
+    return {lat:+lat.toFixed(6), lng:+lng.toFixed(6), accuracy:Math.round(Math.max(best/Math.sqrt(keep.length),spread,1)), n:keep.length, raw:Math.round(best)};
+  };
+  const finish=()=>{ if(done) return; done=true; if(wid!==null) navigator.geolocation.clearWatch(wid); clearTimeout(tmr); if(got.length) onFix(result()); else onErr("暫時抓不到 GPS 訊號，請移到空曠處再試一次。"); };
+  const tmr=setTimeout(finish, 10000);
   wid=navigator.geolocation.watchPosition(p=>{
-    if(!best||p.coords.accuracy<best.accuracy) best={lat:+p.coords.latitude.toFixed(6),lng:+p.coords.longitude.toFixed(6),accuracy:Math.round(p.coords.accuracy)};
-    if(best.accuracy<=8) finish();
+    if(p.coords.accuracy>200) return;                               // cell-tower guesses
+    got.push({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy});
+    const good=got.filter(g=>g.acc<=10).length;
+    if(Date.now()-t0>=4000 && good>=3) finish();                     // steady and accurate: done early
   }, err=>{
-    if(best) return finish();
+    if(got.length) return finish();
     done=true; clearTimeout(tmr); if(wid!==null) navigator.geolocation.clearWatch(wid);
     onErr(err&&err.code===1 ? (IN_ARTIFACT?NO_GPS_MSG:"沒有定位權限。請在瀏覽器設定允許這個網頁使用「位置」，手機的定位服務也要打開。") : "暫時抓不到 GPS 訊號，請移到空曠處再試一次。");
   }, {enableHighAccuracy:true, maximumAge:0, timeout:15000});
@@ -1551,7 +1566,7 @@ function locateDevice(site, dev, quiet){
     dev._locating=false; dev.lat=fix.lat; dev.lng=fix.lng; dev.acc=fix.accuracy; delete dev.pos; delete dev.llFrom; delete dev.gps0;
     const c=cornerFromOffset(offsetM(site,dev)); if(c) dev.corner=c;
     if(state.draft===site){ scheduleSave(); renderEditor(); }
-    toast(`${devLabel(site,dev)} 已定位（誤差約 ${fix.accuracy} 公尺）`);
+    toast(`${devLabel(site,dev)} 已定位（誤差約 ${fix.accuracy} 公尺${fix.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次「📍 定位此設備」，或直接拖到正確位置":""}）`);
   }, msg=>{ dev._locating=false; if(state.draft===site) renderEditor(); if(!quiet||!IN_ARTIFACT) toast(msg); });
 }
 
@@ -1713,8 +1728,9 @@ document.addEventListener("click", async e=>{
     gpsFix(fix=>{
       site.lat=fix.lat; site.lng=fix.lng;
       site.devices.forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
-      state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>30?"，誤差偏大，可移到空曠處再按一次":""}`};
-      delete site.center;
+      state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>GPS_WARN_M?"，誤差偏大，可移到空曠處再按一次":""}`};
+      // keep the junction centre found before while the new lookup runs; drop it only if we are clearly somewhere else
+      if(hasCoord(site.center)){ const o=offsetM({lat:site.lat,lng:site.lng},site.center); if(o&&Math.hypot(o.e,o.n)>90) delete site.center; }
       if(state.draft===site){ scheduleSave(); renderEditor(); }
       autoRoads(site);
     }, msg=>{ state.coordMsg={kind:"err",text:msg+(IN_ARTIFACT?"":"")}; renderEditor(); });

@@ -574,7 +574,7 @@ function renderEditor(){
       <datalist id="scaleTicks">${[20,100,200,300,350].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
       <div style="position:relative;height:14px;margin:0 17px 0 19px;font-size:11px;color:var(--muted)">${[20,100,200,300,350].map(v=>`<span style="position:absolute;left:${(v-SCALE_MIN)/(SCALE_MAX-SCALE_MIN)*100}%;transform:translateX(-50%);white-space:nowrap">${v}</span>`).join("")}</div></div>
     <div id="adj">${adjHtml(d)}</div>
-    <p class="hint">用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
+    <p class="hint">放了機箱後，圖面會以「機箱1」為中心；拖動機箱時，道路、其他設備和底圖會一起跟著移動。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
       <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
     </div>
@@ -670,7 +670,13 @@ function fitText(t,wIn,hIn,maxPt,minPt){
   const two=Math.min(maxPt,W/Math.max(emW(L[0]),emW(L[1]))*72,H/2.3*72);
   return {text:L.join("\n"),size:Math.max(Math.floor(two*2)/2,6)};
 }
+/* kani 2026-12-02: once a 機箱 is placed, the drawing is centred on 機箱1 and everything (roads, other devices, base map) moves with it.
+   Hand-placed spots (d.pos) are kept relative to the junction (site.posV2), so they follow too. */
 function layoutSite(site, map){
+  const r=layoutCore(site,map,null);
+  return r.refP? layoutCore(site,map,r.refP) : r;
+}
+function layoutCore(site, map, refP){
   const W=PAGE.W,H=PAGE.H, items=[];
   const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
   const box=(x0,y0,x1,y1,o)=>items.push(Object.assign({kind:"rect",x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h:y1-y0,fill:"#FFFFFF",stroke:INK,lw:0.75},o||{}));
@@ -691,7 +697,9 @@ function layoutSite(site, map){
   const offs={}; let far=0;
   (site.devices||[]).forEach(d=>{ const o=offsetM(site,d); if(o && !d.pos) offs[d.id]=o; });   // hand-placed devices keep their drawing spot
   // the drawing is centred on the located 機箱 (主機); without one, on the junction centre
-  const bref=(site.devices||[]).find(d=>d.type==="box"&&offs[d.id]), o0=bref?offs[bref.id]:{e:0,n:0};
+  const brefOld=(site.devices||[]).find(d=>d.type==="box"&&offs[d.id]), oOld=brefOld?offs[brefOld.id]:{e:0,n:0};   // pre-posV2 rule (for old hand-placed spots)
+  const refBox=(site.devices||[]).find(d=>d.type==="box")||null, refGeo=refBox?offsetM(site,refBox):null;
+  const o0=refGeo||{e:0,n:0}; if(refGeo) offs[refBox.id]=refGeo;
   [{e:0,n:0}].concat(Object.values(offs)).forEach(o=>{ far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
   const located=Object.keys(offs).length>0;
   const mPerIn=Math.max(scaleOf(site)/5, far*1.08);                // metres per drawing inch (kani: 20 m road = 1.5 in; zooms out only when devices are far)
@@ -701,7 +709,18 @@ function layoutSite(site, map){
   const roadIn=m=>{ m=+m||ROAD_W_DEFAULT; const P=ROAD_IN_PTS; let k=m<=P[1][0]?0:1; const [a,b]=[P[k],P[k+1]]; return Math.min(1.8,Math.max(0.3,a[1]+(m-a[0])*(b[1]-a[1])/(b[0]-a[0]))); };
   const rk=Math.min(2.5,(SCALE_M/5)/mPerIn);   // kani 2026-12-02: table above is for 200 m; other scales zoom the roads with the drawing
   const hwOf=a=>Math.max(0.12,roadIn(a.widthM)*rk)/2, hw=Math.max(...arms.map(hwOf), ROAD_W_DEFAULT/2/mPerIn*0.5);
-  cx-=o0.e/mPerIn; cy-=o0.n/mPerIn;                         // junction position relative to the 機箱
+  const J={x:cx,y:cy}, sOld={x:-oOld.e/mPerIn,y:-oOld.n/mPerIn};
+  const epos=d=>{ const p=d.pos; if(!p||!isFinite(p.x)||!isFinite(p.y)) return null; return site.posV2?{x:+p.x,y:+p.y}:{x:+p.x-sOld.x,y:+p.y-sOld.y}; };   // junction frame
+  let S={x:0,y:0}, refPending=false;
+  if(refBox){
+    let P=null;
+    if(refGeo) P={x:J.x+refGeo.e/mPerIn,y:J.y+refGeo.n/mPerIn};
+    else if(epos(refBox)){ const q=epos(refBox); P={x:q.x+VTPL.masters["22"].w/2,y:q.y+STAR_DY}; }
+    else if(refP) P=refP; else refPending=true;
+    if(P){ S={x:J.x-P.x,y:J.y-P.y};
+      if(!refGeo){ S.x=Math.min(FR.x1-0.4-J.x,Math.max(FR.x0+0.4-J.x,S.x)); S.y=Math.min(FR.y1-0.4-J.y,Math.max(FR.y0+0.4-J.y,S.y)); } }
+  }
+  cx+=S.x; cy+=S.y;                                          // junction position relative to the 機箱
   if(map && map.geo){
     items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:FR.x1-FR.x0,h:FR.y1-FR.y0,url:map.url,name:"底圖-國土測繪"});
     T(FR.x1-1.6,FR.y1-0.12,3.0,0.14,"底圖：內政部國土測繪中心 "+(NLSC_LAYERS[map.layer]||""),{size:6,color:"#5E6864",align:"right",name:"底圖來源"});
@@ -733,10 +752,12 @@ function layoutSite(site, map){
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
   const manualB=[], blkInfo={};
-  const isManual=(b,list)=>{ const p=list[0].pos; if(!p||!isFinite(p.x)||!isFinite(p.y)) return false; manualB.push([b,+p.x,+p.y]); return true; };
+  const isManual=(b,list)=>{ const q=epos(list[0]); if(!q) return false; manualB.push([b,Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)),Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y))]); return true; };
   ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?POLE_D+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); });
   [...(site.devices||[])].filter(d=>d.type!=="cam").sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
-    .forEach(d=>{ const b={kind:"dev",key:d.id,dev:d,w:devW(d),h:0.42}; if(!isManual(b,[d])&&!atGps(b,[d])) (blocks[d.corner]||blocks.NE).push(b); });
+    .forEach(d=>{ const b={kind:"dev",key:d.id,dev:d,w:devW(d),h:0.42};
+      if(d===refBox && !refPending){ if(refGeo){ b.e=refGeo.e; b.n=refGeo.n; fixed.unshift(b); } else manualB.push([b,J.x-b.w/2,J.y-STAR_DY]); return; }   // 機箱1 = drawing centre
+      if(!isManual(b,[d])&&!atGps(b,[d])) (blocks[d.corner]||blocks.NE).push(b); });
   const gap=0.15;
   const zones={}, CA=cornerAngles(arms);
   Object.keys(CA.angles).forEach(k=>{
@@ -833,7 +854,8 @@ function layoutSite(site, map){
   T(9.3,6.5,4.0,0.2,located?"★ 為 GPS 定位點，設備依座標自動標記；未定位的設備依角落示意":"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
   T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）",{size:7,color:"#5E6864",name:"路型"});
   if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
-  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy};
+  if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY}}; }
+  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id};
 }
 function devProps(site,d,extra){
   const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);
@@ -1427,9 +1449,10 @@ function adjMove(dxIn, dyIn){
   const d=state.draft, L=state.lastL, b=L&&L.blocks[state.adjSel]; if(!b) return;
   const x=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,b.x0+dxIn)), y=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,b.y0+dyIn));
   const ll=pageToLL(d, L, x+b.w/2, y+STAR_DY);      // the ★ sits in the middle of the symbols
+  if(!d.posV2){ (d.devices||[]).forEach(v=>{ if(v.pos&&isFinite(v.pos.x)) v.pos={x:+(v.pos.x-(L.sOld?L.sOld.x:0)).toFixed(3),y:+(v.pos.y-(L.sOld?L.sOld.y:0)).toFixed(3)}; }); d.posV2=1; }
   adjDevs(d).forEach(v=>{
     if(v.llFrom!=="drag" && hasCoord(v) && !v.gps0) v.gps0={lat:v.lat,lng:v.lng,acc:v.acc};
-    v.pos={x:+x.toFixed(3),y:+y.toFixed(3)};
+    v.pos={x:+(x-(L.sx||0)).toFixed(3),y:+(y-(L.sy||0)).toFixed(3)};
     if(ll){ v.lat=ll[0]; v.lng=ll[1]; v.llFrom="drag"; delete v.acc; }
   });
   scheduleSave(); refreshEditorBits();

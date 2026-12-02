@@ -295,13 +295,13 @@ const DEV_FIELDS = {
   net:   [["ntype","網路類型"],["boxno","供線箱號"],["addr","供線地址"]]
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
-const SHOW_SITE = ["name","surveyor","address"];   // kani 2026-12-01: 現勘人員 back on the form and title block
+const SHOW_SITE = ["dept","surveyor","name","surveyDate","address","ifboxPlace"];   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
 const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[]};
 const SHOW_TYPES = ["box","cam","ifbox"];
 const SITE_FIELDS = [
   ["name","路口名稱",1],["drawNo","圖面編號"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],
-  ["unit","需求單位"],["boxNo","機箱編號"],["surveyDate","會勘完成日",0,"date"],["status","目前狀態"],
-  ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","機箱裝機地址",1],["note","備註",1,"textarea"],["surveyor","現勘人員",1]
+  ["unit","需求單位"],["boxNo","機箱編號"],["surveyDate","勘查時間",0,"date"],["status","目前狀態"],
+  ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","主機(機箱)位置",1],["note","備註",1,"textarea"],["surveyor","現勘人員"],["dept","所屬單位"],["ifboxPlace","介面箱",1]
 ];
 /* Header row of the user's 繪圖總表 (28 columns, A–AB, as kani trimmed it on 2026-12-01; AC = 路口識別碼) */
 const HEADERS = ["機箱編號", "分局", "所別", "行政區", "里別", "路口名稱", "機箱\n 裝機桿", "機箱裝機地址", "機箱尺寸", "機箱數量", "Y北緯", "x東經", "介面箱", "申請用電地址", "目前狀態", "全景", "車牌", "總數", "攝影機編號", "DVS連接埠", "拍攝模式", "攝影機名稱", "攝影機架設桿", "攝影機架設位置", "Y北緯", "x東經", "方位", "會勘完成日"];
@@ -365,7 +365,7 @@ function setSync(kind, text){ $("#syncDot").className="dot "+kind; $("#syncText"
 
 function normalize(s){
   return Object.assign({id:uid(), name:"", district:"", village:"", branch:"", station:"", stationCode:"", unit:"", boxNo:"",
-    drawNo:"", surveyor:"", poleNew:"", armNew:"", address:"", lat:"", lng:"", roadEW:"", roadNS:"", surveyDate:"", status:"", note:"", devices:[], createdAt:Date.now(), updatedAt:Date.now()}, s||{});
+    drawNo:"", surveyor:"", dept:"", ifboxPlace:"", poleNew:"", armNew:"", address:"", lat:"", lng:"", roadEW:"", roadNS:"", surveyDate:"", status:"", note:"", devices:[], createdAt:Date.now(), updatedAt:Date.now()}, s||{});
 }
 function sortSites(){ state.sites.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)); }
 
@@ -425,8 +425,8 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
-  render(); window.scrollTo({top:0});
+  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
+  render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
   if(state.dirty) flushSave();
@@ -448,7 +448,7 @@ function renderEditor(){
     return;
   }
   const c=counts(d);
-  const siteFields=SITE_FIELDS.filter(f=>SHOW_SITE.includes(f[0])).map(([k,label,wide,kind])=>{
+  const siteFields=SHOW_SITE.map(k=>SITE_FIELDS.find(f=>f[0]===k)).filter(Boolean).map(([k,label,wide,kind])=>{
     const v=esc(d[k]); const id="f-"+k;
     const input = kind==="textarea" ? `<textarea id="${id}" data-k="${k}">${v}</textarea>`
       : kind==="date" ? `<input id="${id}" data-k="${k}" type="date" value="${v}">`
@@ -624,7 +624,7 @@ const PAGE={W:11.69,H:8.27};
 const OUT={x0:0.2406,x1:11.535,y0:0.111,y1:7.851};   // outer frame of 現場勘查草稿圖 template
 const FR={x0:0.2406,x1:11.535,y0:0.111,y1:6.92};      // map area under the title block
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
-const SCALE_M=150;   // kani 2026-12-01: 比例尺 150 m, drawn 5 in long beside the 主機 box
+const SCALE_M=200;   // kani 2026-12-02: 比例尺 200 m, drawn 5 in long beside the 主機 box
 const M_PER_IN=SCALE_M/5;   // kani 2026-12-01: 比例尺 100 m
 function layoutSite(site, map){
   const W=PAGE.W,H=PAGE.H, items=[];
@@ -636,10 +636,10 @@ function layoutSite(site, map){
   T(W/2,8.02,6.5,0.4,"現場勘查草稿圖",{size:20,bold:true,name:"圖名"});
   const hc=[OUT.x0,2.324,6.08,7.834,OUT.x1], hr=[OUT.y1,7.386,6.92];
   box(hc[0],hr[1],hc[1],hr[0],{text:"所屬單位",size:18,bold:true,name:"表頭"});
-  box(hc[1],hr[1],hc[2],hr[0],{text:[site.branch,site.station].filter(Boolean).join(" "),size:16,name:"所屬單位"});
+  box(hc[1],hr[1],hc[2],hr[0],{text:site.dept||[site.branch,site.station].filter(Boolean).join(" "),size:(site.dept||"").length>14?12:16,name:"所屬單位"});
   box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,name:"表頭"});
   box(hc[3],hr[1],hc[4],hr[0],{text:site.surveyor||"",size:(site.surveyor||"").length>12?12:16,name:"現勘人員"});
-  ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",(site.surveyDate||"").replace(/-/g,"/")]
+  ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",(site.surveyDate||today()).replace(/-/g,"/")]
     .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],{text:t,size:i%2?16:18,bold:!(i%2),name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"}));
   items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.2,name:"圖框"});
   let cx=6.4, cy=3.75; const arms=armsOf(site);
@@ -733,7 +733,7 @@ function layoutSite(site, map){
     let nice=SCALE_M; const room=FR.x1-0.25-6.18+0.01; while(nice/mPerIn>room && nice>10) nice/=2;   // 100 m when it fits beside the 主機 box, else 50 m
     const len=nice/mPerIn, sx0=FR.x1-0.25-len, sy=1.15;
     items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
-    const nTick=nice%3===0?3:2;   // 0–50–100–150 or 0–25–50
+    const nTick=nice%200===0?4:nice%3===0?3:2;   // 0–50–100–150–200, 0–50–100–150 or 0–25–50
     for(let k=0;k<=nTick;k++){ const f=k/nTick; items.push({kind:"vline",x:sx0+len*f,y:sy,w:0.02,h:(k===0||k===nTick)?0.1:0.07,stroke:INK,lw:1,name:"比例尺"}); if(k>0&&k<nTick) T(sx0+len*f,sy+0.15,0.4,0.16,String(Math.round(nice*f)),{size:7,name:"比例尺"}); }
     T(sx0,sy+0.15,0.3,0.16,"0",{size:7,name:"比例尺"}); T(sx0+len,sy+0.15,0.6,0.16,nice+" m",{size:7,name:"比例尺"});
   }
@@ -750,19 +750,19 @@ function layoutSite(site, map){
   if(+site.armNew) leg.push([{kind:"hline",w:0.3,h:0.02,stroke:BLUE,lw:0.75,name:"圖例-橫桿"},"自立桿橫桿",+site.armNew]);
   // kani 2026-12-01: legend symbols keep the stencil's own orientation (no rotation, locked in Visio); tall ones get a taller row
   const rhOf=sym=>Math.max(RH, (sym.h||0)+0.06);
-  leg.forEach(([sym])=>{ if(sym.kind==="master") sym.lockRot=true; });
+  leg.forEach(([sym])=>{ sym.lock=true; });
   let ly=LB+leg.reduce((a,[sym])=>a+rhOf(sym),0)+HH;
-  [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,lw:1.5,name:"圖例表"}));
+  [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}));
   ly-=HH;
   leg.forEach(([sym,name,qty])=>{
     const RH=rhOf(sym);
-    box(LX[0],ly-RH,LX[1],ly,{lw:1.5,name:"圖例表"}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:1.5,name:"圖例表"}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:1.5,name:"圖例表"});
+    box(LX[0],ly-RH,LX[1],ly,{lw:1.5,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:1.5,name:"圖例表",lock:true});
     items.push(Object.assign(sym,{x:(LX[0]+LX[1])/2,y:ly-RH/2})); ly-=RH;
   });
   // 主機／介面箱 boxes
   const ifs=(site.devices||[]).filter(d=>d.type==="ifbox"), bxs=(site.devices||[]).filter(d=>d.type==="box");
   const mainTxt=[site.address, bxs.map(d=>d.pole).filter(Boolean).map(v=>"桿 "+v).join("、")].filter(Boolean).join("　");
-  const ifTxt=ifs.map(d=>d.place||d.label||"").filter(Boolean).join("、");
+  const ifTxt=site.ifboxPlace||ifs.map(d=>d.place||d.label||"").filter(Boolean).join("、");
   box(2.675,0.701,6.125,1.114,{text:"主機："+mainTxt,size:mainTxt.length>18?9:12,bold:true,align:"left",lw:0.75,name:"主機"});
   box(2.675,0.19,6.125,0.603,{text:"介面箱："+ifTxt,size:ifTxt.length>18?9:12,bold:true,align:"left",lw:0.75,name:"介面箱"});
   // footer info
@@ -851,9 +851,11 @@ const VNS='xmlns="http://schemas.microsoft.com/office/visio/2012/main" xmlns:r="
 const xesc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,"");
 const n4 = v => (Math.round(v*1e6)/1e6).toString();
 const cell = (n,v,extra) => `<Cell N="${n}" V="${typeof v==="number"?n4(v):xesc(v)}"${extra||""}/>`;
+/* kani 2026-12-02: the 圖例 stays put in Visio — no moving, resizing, rotating or deleting */
+const lockCells = it => it.lock ? ["LockMoveX","LockMoveY","LockWidth","LockHeight","LockRotate","LockDelete","LockAspect"].map(n=>cell(n,1)).join("") : "";
 function xform(it){
   const w=it.w,h=it.h;
-  return cell("PinX",it.x)+cell("PinY",it.y)+cell("Width",w)+cell("Height",h)+cell("LocPinX",w/2,' F="Width*0.5"')+cell("LocPinY",h/2,' F="Height*0.5"')+cell("Angle",it.angle||0,' U="RAD"')+cell("FlipX",0)+cell("FlipY",0)+cell("ResizeMode",0);
+  return cell("PinX",it.x)+cell("PinY",it.y)+cell("Width",w)+cell("Height",h)+cell("LocPinX",w/2,' F="Width*0.5"')+cell("LocPinY",h/2,' F="Height*0.5"')+cell("Angle",it.angle||0,' U="RAD"')+cell("FlipX",0)+cell("FlipY",0)+cell("ResizeMode",0)+lockCells(it);
 }
 function propSection(props){
   if(!props||!props.length) return "";
@@ -865,7 +867,7 @@ function vShape(it, ctx){
     const m=VTPL.masters[it.master];
     const kids=t=>t.kids?`<Shapes>${t.kids.map(k=>{ const kid=++ctx.id; return `<Shape ID="${kid}" Type="${k.type}" MasterShape="${k.id}">${kids(k)}</Shape>`; }).join("")}</Shapes>`:"";
     const sz=(Math.abs(it.w-m.w)>1e-6||Math.abs(it.h-m.h)>1e-6)?cell("Width",it.w)+cell("Height",it.h):"";
-    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="${m.tree.type}" Master="${it.master}">${cell("PinX",it.x)}${cell("PinY",it.y)}${sz}${it.angle?cell("Angle",it.angle):""}${it.lockRot?cell("LockRotate",1):""}${propSection(it.props)}${kids(m.tree)}</Shape>`;
+    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="${m.tree.type}" Master="${it.master}">${cell("PinX",it.x)}${cell("PinY",it.y)}${sz}${it.angle?cell("Angle",it.angle):""}${it.lock?lockCells(it):it.lockRot?cell("LockRotate",1):""}${propSection(it.props)}${kids(m.tree)}</Shape>`;
   }
   if(it.kind==="group"){
     return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="Group" LineStyle="0" FillStyle="0" TextStyle="0">${xform(it)}${propSection(it.props)}<Shapes>${it.children.map(k=>vShape(k,ctx)).join("")}</Shapes></Shape>`;
@@ -1001,7 +1003,7 @@ function siteRows(sites, mode){
     set("G",joinVals(box,"pole")); set("H",s.address); set("I",joinVals(box,"size")); set("J",box.length);
     const bl=box.find(hasCoord)||(hasCoord(s)?s:null);   // K Y北緯 / L x東經 = 機箱定位；機箱沒單獨定位時用路口的 GPS 定位點
     if(bl){ set("K",+(+bl.lat).toFixed(6)); set("L",+(+bl.lng).toFixed(6)); }
-    set("M",ifb.length); set("N",joinVals(pw,"addr")||joinVals(ifb,"place"));   // 申請用電地址 = 電力點地址，沒有就用 (介面箱)地點
+    set("M",ifb.length); set("N",joinVals(pw,"addr")||s.ifboxPlace||joinVals(ifb,"place"));   // 申請用電地址 = 電力點地址，沒有就用 (介面箱)地點
     set("O",s.status); set("AB",s.surveyDate);
     if(mode==="cam" && cam.length){
       cam.forEach((d,ci)=>{
@@ -1123,7 +1125,7 @@ async function offer(filename, data){
 const stamp=()=>today().replace(/-/g,"");
 
 /* ---------- automatic road shape from OpenStreetMap (works where the page may reach the internet) ---------- */
-const OVERPASS=["https://overpass-api.de/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter","https://overpass.kumi.systems/api/interpreter"];
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.osm.jp/api/interpreter","https://overpass.private.coffee/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
 /* real road width in metres: OSM width tag, else lanes × 3.5 m, else a typical width for the road class */
 const HW_WIDTH={motorway:24,trunk:24,primary:20,secondary:16,tertiary:12,unclassified:8,residential:8,living_street:6,road:8,service:5,motorway_link:7,trunk_link:7,primary_link:7,secondary_link:7,tertiary_link:7};
 const ROAD_W_DEFAULT=12;
@@ -1133,22 +1135,35 @@ function widthOfWay(w){
   const ln=parseInt(t.lanes,10); if(ln>0&&ln<20) return ln*3.5;
   return HW_WIDTH[t.highway]||ROAD_W_DEFAULT;
 }
-const HW_RANK={motorway:1,trunk:1,primary:2,secondary:3,tertiary:4,unclassified:5,residential:6,living_street:7,road:7,motorway_link:8,trunk_link:8,primary_link:8,secondary_link:8,tertiary_link:8};
+const HW_RANK={service:9,motorway:1,trunk:1,primary:2,secondary:3,tertiary:4,unclassified:5,residential:6,living_street:7,road:7,motorway_link:8,trunk_link:8,primary_link:8,secondary_link:8,tertiary_link:8};
+/* ask every Overpass mirror at once and take the first good answer (one slow or busy server no longer fails the whole lookup) */
+const ROAD_CACHE="intersection-roads-v1";
 async function fetchRoads(lat,lng){
-  const q=`[out:json][timeout:20];way(around:70,${(+lat).toFixed(6)},${(+lng).toFixed(6)})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];out geom;`;
-  let last;
-  for(const u of OVERPASS){
+  const key=(+lat).toFixed(4)+","+(+lng).toFixed(4);
+  try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); if(c[key]&&Date.now()-c[key].t<30*864e5) return c[key].j; }catch(e){}
+  if(navigator.onLine===false){ const e=new Error("offline"); e.kind="offline"; throw e; }
+  const q=`[out:json][timeout:25];way(around:120,${(+lat).toFixed(6)},${(+lng).toFixed(6)})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];out geom;`;
+  const one=async u=>{
+    const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),30000);
     try{
-      const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),10000);
-      const r=await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
-      clearTimeout(t); if(!r.ok) throw new Error("HTTP "+r.status);
-      return await r.json();
-    }catch(e){ last=e; }
+      const r=await fetch(u+"?data="+encodeURIComponent(q),{signal:ctl.signal});
+      if(!r.ok){ const e=new Error("HTTP "+r.status); e.kind=r.status===429||r.status>=500?"busy":"http"; throw e; }
+      const j=await r.json(); if(!j||!Array.isArray(j.elements)) throw new Error("bad");
+      return j;
+    }catch(e){ if(e.name==="AbortError"){ e.kind="timeout"; } throw e; }
+    finally{ clearTimeout(t); }
+  };
+  let j;
+  for(let round=0; round<2 && !j; round++){
+    try{ j=await Promise.any(OVERPASS.map(one)); }
+    catch(agg){ if(round===1){ const errs=(agg.errors||[]), e=new Error("network"); e.kind=errs.some(x=>x.kind==="timeout")?"timeout":errs.some(x=>x.kind==="busy")?"busy":"network"; throw e; } await new Promise(r=>setTimeout(r,2000)); }
   }
-  throw last||new Error("network");
+  try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); c[key]={t:Date.now(),j}; const ks=Object.keys(c); if(ks.length>40) delete c[ks[0]]; localStorage.setItem(ROAD_CACHE,JSON.stringify(c)); }catch(e){}
+  return j;
 }
 function analyzeRoads(json, lat, lng){
-  const ways=(json&&json.elements||[]).filter(e=>e.type==="way"&&Array.isArray(e.nodes)&&Array.isArray(e.geometry)&&e.nodes.length===e.geometry.length);
+  const ways=(json&&json.elements||[]).filter(e=>e.type==="way"&&Array.isArray(e.nodes)&&Array.isArray(e.geometry)&&e.nodes.length===e.geometry.length)
+    .filter(e=>!(e.tags&&e.tags.highway==="service"&&!e.tags.name));   // driveways / parking aisles are not roads of the junction
   ways.forEach(w=>{ w.nodes=w.nodes.map(String); });
   if(!ways.length) return null;
   const o=wgsToTwd97(+lat,+lng), xy={}, cnt={};
@@ -1156,9 +1171,14 @@ function analyzeRoads(json, lat, lng){
   const nameOf=w=>(w.tags&&(w.tags["name:zh-Hant"]||w.tags["name:zh-TW"]||w.tags["name:zh"]||w.tags.name))||"";
   const rankOf=w=>HW_RANK[w.tags&&w.tags.highway]||9;
   const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
-  const junc=Object.keys(cnt).filter(id=>cnt[id]>=2).sort((a,b)=>d(xy[a],o)-d(xy[b],o));
+  // a node shared by ways is only a real junction when different roads meet there (OSM also splits one road into several ways)
+  const waysAt={}; ways.forEach(w=>w.nodes.forEach(id=>{ (waysAt[id]=waysAt[id]||[]).push(w); }));
+  const isReal=id=>{ const ws=waysAt[id]||[]; const names=new Set(ws.map(nameOf).filter(Boolean)); const ends=ws.filter(w=>w.nodes[0]===id||w.nodes[w.nodes.length-1]===id).length, mids=ws.length-ends; return names.size>=2 || (ends+2*mids)>=3; };
+  const shared=Object.keys(cnt).filter(id=>cnt[id]>=2).sort((a,b)=>d(xy[a],o)-d(xy[b],o));
+  const real=shared.filter(isReal);
+  const junc=real.length&&d(xy[real[0]],o)<=90 ? real : shared;
   const raw=[]; let C;
-  if(junc.length && d(xy[junc[0]],o)<=60){
+  if(junc.length && d(xy[junc[0]],o)<=90){
     const j0=xy[junc[0]], cl=new Set(junc.filter(id=>d(xy[id],j0)<=28));
     const pts=[...cl].map(id=>xy[id]); C=[pts.reduce((a,p)=>a+p[0],0)/pts.length, pts.reduce((a,p)=>a+p[1],0)/pts.length];
     ways.forEach(w=>w.nodes.forEach((id,i)=>{
@@ -1173,7 +1193,7 @@ function analyzeRoads(json, lat, lng){
   } else {
     // not at a junction: use the nearest road as a straight section
     let best=null; ways.forEach(w=>w.nodes.forEach((id,i)=>{ const dd=d(xy[id],o); if(!best||dd<best.dd) best={w,i,dd}; }));
-    if(!best||best.dd>60) return null;
+    if(!best||best.dd>90) return null;
     const w=best.w; C=xy[w.nodes[best.i]];
     [-1,1].forEach(step=>{ const k=Math.max(0,Math.min(w.nodes.length-1,best.i+step*3)); if(k!==best.i){ const t=xy[w.nodes[k]]; raw.push({b:norm360(Math.atan2(t[0]-C[0],t[1]-C[1])*180/Math.PI),name:nameOf(w),rank:rankOf(w),wd:widthOfWay(w),ow:(w.tags||{}).oneway==="yes",wid:w.id}); } });
   }
@@ -1199,7 +1219,7 @@ async function autoRoads(site){
   state.roadBusy=true; state.roadMsg={kind:"",text:"正在依座標查詢周邊道路…"}; if(state.draft===site) renderEditor();
   try{
     const r=analyzeRoads(await fetchRoads(site.lat,site.lng), site.lat, site.lng);
-    if(!r){ state.roadMsg={kind:"err",text:"這個位置附近查不到道路資料，請在下方手動調整路型。"}; }
+    if(!r){ state.roadMsg={kind:"err",text:"定位點附近 90 公尺內找不到路口資料（可能 GPS 誤差太大，或地圖上沒有這條路）。請站到路口旁重新定位，或在下方手動調整路型。"}; }
     else{
       site.arms=r.arms; site.center=r.center; site.roadAuto={source:"OpenStreetMap",at:new Date().toISOString()};
       if(!site.name){ const names=[...new Set(r.arms.map(a=>a.name.replace(/[一二三四五六七八九十]+段$/,"")).filter(Boolean))]; if(names.length) site.name=names.join("／"); }
@@ -1209,7 +1229,8 @@ async function autoRoads(site){
       if(state.draft===site) scheduleSave();
     }
   }catch(e){
-    state.roadMsg={kind:"err",text:IN_ARTIFACT?"Claude 內的頁面連不到地圖資料，無法自動判斷路型。請用手機 GPS 版（會自動判斷），或在下方手動調整。":"連不到地圖資料（網路不穩？），請稍後按「重新自動判斷」，或在下方手動調整。"};
+    const why={offline:"手機目前沒有網路",timeout:"地圖伺服器回應太慢（逾時）",busy:"地圖伺服器忙線中",network:"連不到地圖伺服器"}[e&&e.kind]||"連不到地圖伺服器";
+    state.roadMsg={kind:"err",text:IN_ARTIFACT?"Claude 內的頁面連不到地圖資料，無法自動判斷路型。請用手機 GPS 版（會自動判斷），或在下方手動調整。":`自動判斷失敗：${why}。請按「🔄 重新自動判斷」再試一次；還是不行就在下方手動調整路型。`};
   }
   state.roadBusy=false; if(state.draft===site) renderEditor();
 }

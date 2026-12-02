@@ -469,7 +469,7 @@ function renderList(){
   if(!list.length){ ul.innerHTML=`<li class="empty">找不到符合「${esc(state.q)}」的路口</li>`; return; }
   ul.innerHTML=list.map(s=>{
     const c=counts(s), n=state.sites.indexOf(s)+1;
-    const pills=TYPE_ORDER.filter(k=>c[k]).map(k=>`<span class="pill">${TYPES[k].short} ${c[k]}</span>`).join("");
+    const pills=TYPE_ORDER.filter(k=>c[k]&&k!=="range").map(k=>`<span class="pill">${TYPES[k].short} ${c[k]}</span>`).join("");
     return `<li><button type="button" class="site ${s.id===state.sel?"on":""}" data-id="${esc(s.id)}"><span class="no">${String(n).padStart(2,"0")}</span><span style="min-width:0"><b>${esc(s.name||"未命名路口")}</b><span>${esc([s.district,s.village].filter(Boolean).join(" ")||"未填行政區")}${s.lat!==""&&s.lat!=null?" · 已定位":""}</span></span><span class="cnt">${pills||'<span class="pill">無設備</span>'}</span></button></li>`;
   }).join("");
 }
@@ -672,6 +672,12 @@ function cornerAngles(arms){
   secs.forEach(S=>{ S.ks.sort((x,y)=>x[1]-y[1]); const n=S.ks.length, span=S.e-S.s; S.ks.forEach(([k],i)=>{ const f=S.s+span*(i+1)/(n+1); angles[k]=f; delta[k]=Math.min(f-S.s,S.e-f); }); });
   return {angles, delta};
 }
+/* where a ray from (x,y) enters the frame (0 if it starts inside) */
+function rayIn(x,y,dx,dy,pad){
+  let t0=0, t1=Infinity; const ax=[[x,dx,FR.x0+pad,FR.x1-pad],[y,dy,FR.y0+pad,FR.y1-pad]];
+  for(const [p,d,lo,hi] of ax){ if(Math.abs(d)<1e-9){ if(p<lo||p>hi) return Infinity; continue; } let a=(lo-p)/d, b=(hi-p)/d; if(a>b) [a,b]=[b,a]; t0=Math.max(t0,a); t1=Math.min(t1,b); }
+  return t0<=t1?t0:Infinity;
+}
 function rayLen(x,y,dx,dy,pad){
   const t=[]; if(dx>1e-9) t.push((FR.x1-pad-x)/dx); if(dx<-1e-9) t.push((FR.x0+pad-x)/dx); if(dy>1e-9) t.push((FR.y1-pad-y)/dy); if(dy<-1e-9) t.push((FR.y0+pad-y)/dy);
   return Math.max(0,Math.min(...t));
@@ -734,7 +740,8 @@ function layoutCore(site, map, refP){
   const o0=refGeo||{e:0,n:0}; if(refGeo) offs[refBox.id]=refGeo;
   [{e:0,n:0}].concat(Object.values(offs)).forEach(o=>{ far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
   const located=Object.keys(offs).length>0;
-  const mPerIn=Math.max(scaleOf(site)/5, far*1.08);                // metres per drawing inch (kani: 20 m road = 1.5 in; zooms out only when devices are far)
+  const mPerIn=scaleOf(site)/5;                // metres per drawing inch = the slider, never changed automatically (kani 12/02: scale must not jump)
+  const offPage=[];                            // GPS devices that fall outside the frame at this scale (shown at the edge + a note)
   // kani 2026-12-01: road widths drawn to the real scale (same as the 100 m bar); hw = widest half-width, used around the junction
   // kani 2026-12-02: drawn road width follows kani's table — 8 m ≈ 0.5", 20 m ≈ 0.9", 30 m ≈ 1.2" (straight lines between, same slope beyond; 0.3"–1.8")
   const ROAD_IN_PTS=[[8,0.5],[20,0.9],[30,1.2]];
@@ -763,15 +770,21 @@ function layoutCore(site, map, refP){
     const RC="#D3D6D1", labels=[];
     arms.forEach(a=>{
       const th=a.bearing*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx, hw=hwOf(a);
-      const L=Math.min(rayLen(cx+px*hw,cy+py*hw,dx,dy,0.03), rayLen(cx-px*hw,cy-py*hw,dx,dy,0.03));
+      const inside=cx>FR.x0&&cx<FR.x1&&cy>FR.y0&&cy<FR.y1;
+      const t0=inside?0:Math.max(rayIn(cx+px*hw,cy+py*hw,dx,dy,0.03), rayIn(cx-px*hw,cy-py*hw,dx,dy,0.03));
+      if(!isFinite(t0)) return;                                   // this road never reaches the page
+      const L=inside?Math.min(rayLen(cx+px*hw,cy+py*hw,dx,dy,0.03), rayLen(cx-px*hw,cy-py*hw,dx,dy,0.03))
+        : Math.min(rayLen(cx+px*hw+dx*(t0+1e-6),cy+py*hw+dy*(t0+1e-6),dx,dy,0.03), rayLen(cx-px*hw+dx*(t0+1e-6),cy-py*hw+dy*(t0+1e-6),dx,dy,0.03))+t0;
+      if(L-t0<0.05) return;
       let ang=Math.atan2(dy,dx); if(ang>Math.PI/2+1e-6) ang-=Math.PI; if(ang<=-Math.PI/2+1e-6) ang+=Math.PI;
-      items.push({kind:"rect",x:cx+dx*(L-hw)/2,y:cy+dy*(L-hw)/2,w:L+hw,h:2*hw,angle:ang,fill:RC,stroke:null,name:"道路-"+(a.name||compass(a.bearing))});
-      if(a.name){ const t=Math.max(hw*2.2, Math.min(L*0.6, L-1.0)), sz=Math.max(7,Math.min(12,hw*2*72*0.8));
+      const back=inside?hw:0;
+      items.push({kind:"rect",x:cx+dx*(t0+L-back)/2,y:cy+dy*(t0+L-back)/2,w:L-t0+back,h:2*hw,angle:ang,fill:RC,stroke:null,name:"道路-"+(a.name||compass(a.bearing))});
+      if(a.name){ const t=inside?Math.max(hw*2.2, Math.min(L*0.6, L-1.0)):t0+(L-t0)*0.5, sz=Math.max(7,Math.min(12,hw*2*72*0.8));
         // kani 2026-12-02: name sits just above the road (outside its edge); vertical roads → right side
         let nx=px, ny=py; if(ny<-0.05||(Math.abs(ny)<=0.05&&nx<0)){ nx=-nx; ny=-ny; }
         const off=hw+sz/72*0.75; labels.push({kind:"text",x:cx+dx*t+nx*off,y:cy+dy*t+ny*off,w:2.2,h:0.3,angle:ang,text:a.name,size:sz,bold:true,color:"#3A403D",align:"center",name:"道路名稱"}); }
     });
-    items.push({kind:"ellipse",x:cx,y:cy,w:2*hw*1.02,h:2*hw*1.02,fill:RC,stroke:null,name:"路口"});
+    if(cx>FR.x0+hw&&cx<FR.x1-hw&&cy>FR.y0+hw&&cy<FR.y1-hw) items.push({kind:"ellipse",x:cx,y:cy,w:2*hw*1.02,h:2*hw*1.02,fill:RC,stroke:null,name:"路口"});
     labels.forEach(l=>items.push(l));
   }
   // north arrow
@@ -828,7 +841,9 @@ function layoutCore(site, map, refP){
   // GPS-located blocks: red star on the exact point, symbols beside it
   const taken=[];
   fixed.forEach(b=>{
-    const px=Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,cx+b.e/mPerIn)), py=Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,cy+b.n/mPerIn));
+    const rx=cx+b.e/mPerIn, ry=cy+b.n/mPerIn;
+    const px=Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,rx)), py=Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,ry));
+    if(Math.abs(px-rx)>0.05||Math.abs(py-ry)>0.05) offPage.push(b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、"));
     // kani 2026-12-02: the ★ sits in the middle of its symbols (block centred on the located point)
     let bx=Math.min(FR.x1-0.05-b.w,Math.max(FR.x0+0.05,px-b.w/2)), by=Math.min(FR.y1-0.05-b.h,Math.max(FR.y0+0.05,py-STAR_DY));
     for(let k=0;k<12&&taken.some(r=>bx<r.x1&&bx+b.w>r.x0&&by<r.y1&&by+b.h>r.y0);k++) by+= (py>cy?1:-1)*0.3;
@@ -843,7 +858,7 @@ function layoutCore(site, map, refP){
     if(q){ x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y)); }
     else { const cb=Object.values(blkInfo).find(v=>v.devIds.includes(d.cam)), mb=manualB.find(([bb])=>(bb.devs||[bb.dev]).some(v=>v.id===d.cam));
       const c0=cb?{x:cb.x0+cb.w/2,y:cb.y0+cb.h/2}:mb?{x:mb[1]+mb[0].w/2,y:mb[2]+mb[0].h/2}:{x:cx,y:cy};
-      x0=c0.x-b.w/2; y0=c0.y-b.h/2; }
+      x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,c0.x-b.w/2)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,c0.y-b.h/2)); }
     const st=items.length; place(b,x0,y0); blkInfo[d.id].range=true; const added=items.splice(st); items.splice(devStart,0,...added);
   });
   manualB.forEach(([b,x,y])=>{
@@ -871,7 +886,7 @@ function layoutCore(site, map, refP){
     [mScaled("29",1,{name:"圖例-車牌",angle:165*Math.PI/180,kidAngle:{8:-Math.PI/2}}),"新增車牌鏡頭",c.plate]];   // kidAngle keeps the number upright
   if(c.power) leg.push([sw("power"),"電力點",c.power]);
   if(c.net) leg.push([mScaled("24",1,{name:"圖例-網路點"}),"網路點",c.net]);
-  RANGE_NAMES.forEach(n=>{ const q=(site.devices||[]).filter(d=>d.type==="range"&&(d.rk||"全景範圍1")===n).length; if(q){ const m=VTPL.masters[RANGES[n].mid], k=Math.min(1,0.42/m.w,0.2/m.h); leg.push([mScaled(RANGES[n].mid,k,{name:"圖例-"+n,text:" "}),n,q]); } });
+  // kani 12/02: 拍攝範圍 (車牌範圍／全景範圍) are not counted — no legend rows
   EXTRA_TYPES.forEach(k=>{ if(c[k]){ const m=VTPL.masters[TYPES[k].mid], kk=Math.min(1,0.42/m.w,0.22/m.h); leg.push([mScaled(TYPES[k].mid,kk,Object.assign({name:"圖例-"+TYPES[k].name},k==="house"?{text:" "}:{})),TYPES[k].name,c[k]]); } });
   if(+site.poleNew) leg.push([{kind:"ellipse",w:0.13,h:0.13,fill:"#FFFFFF",stroke:BLUE,lw:0.75,name:"圖例-自立桿"},"自立桿",+site.poleNew]);
   if(+site.armNew) leg.push([{kind:"hline",w:0.3,h:0.02,stroke:BLUE,lw:0.75,name:"圖例-橫桿"},"自立桿橫桿",+site.armNew]);
@@ -896,11 +911,12 @@ function layoutCore(site, map, refP){
   // footer info
   const ll=(site.lat!==""&&site.lng!==""&&!isNaN(site.lat)&&!isNaN(site.lng))?[+site.lat,+site.lng]:null, twd=ll?wgsToTwd97(ll[0],ll[1]):null;
   T(9.3,0.45,4.0,0.2,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),{size:7,color:"#5E6864",name:"座標"});
+  if(offPage.length) T(9.3,6.3,4.0,0.2,"⚠ "+offPage.join("、")+" 在圖框外，暫放在邊緣；可把比例尺調大",{size:7,bold:true,color:RED,name:"超出圖框"});
   T(9.3,6.5,4.0,0.2,located?"★ 為 GPS 定位點，設備依座標自動標記；未定位的設備依角落示意":"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
   T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）",{size:7,color:"#5E6864",name:"路型"});
   if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY}}; }
-  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id};
+  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage};
 }
 function devProps(site,d,extra){
   const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);

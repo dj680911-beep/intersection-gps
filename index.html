@@ -652,7 +652,8 @@ function layoutSite(site, map){
   const located=Object.keys(offs).length>0;
   const mPerIn=Math.max(M_PER_IN, far*1.08);                // metres per drawing inch (kani: 20 m road = 1.5 in; zooms out only when devices are far)
   // kani 2026-12-01: road widths drawn to the real scale (same as the 100 m bar); hw = widest half-width, used around the junction
-  const hwOf=a=>(+a.widthM||ROAD_W_DEFAULT)/2/mPerIn, hw=Math.max(...arms.map(hwOf), ROAD_W_DEFAULT/2/mPerIn*0.5);
+  const ROAD_EXTRA_IN=1;   // kani 2026-12-02: every road drawn 1 inch wider than its true-scale width
+  const hwOf=a=>((+a.widthM||ROAD_W_DEFAULT)/mPerIn+ROAD_EXTRA_IN)/2, hw=Math.max(...arms.map(hwOf), ROAD_W_DEFAULT/2/mPerIn*0.5);
   cx-=o0.e/mPerIn; cy-=o0.n/mPerIn;                         // junction position relative to the 機箱
   if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);

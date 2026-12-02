@@ -150,6 +150,15 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .seg button{border:0;background:transparent;padding:6px 10px;font-size:13px}
 .seg button.on{background:var(--accent);color:var(--accent-ink)}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+.fab{position:fixed;right:calc(14px + env(safe-area-inset-right,0px));bottom:calc(72px + env(safe-area-inset-bottom,0px));z-index:15;display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.fab[hidden],.fab-menu[hidden]{display:none}
+.fab-btn{width:48px;height:48px;border-radius:50%;border:0;background:var(--accent);color:#fff;font-size:22px;box-shadow:0 3px 10px rgba(0,0,0,.28);cursor:pointer;opacity:.9}
+.fab-btn[aria-expanded="true"]{background:var(--ink)}
+.fab-menu{background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.22);padding:6px;display:flex;flex-direction:column;min-width:170px}
+.fab-menu button{display:flex;align-items:center;gap:10px;text-align:left;background:none;border:0;border-radius:8px;padding:11px 12px;font-size:15px;color:var(--ink);cursor:pointer}
+.fab-menu button:hover,.fab-menu button:focus-visible{background:var(--bg)}
+.fab-menu b{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--accent);color:#fff;font-size:12px}
+#editor section.card{scroll-margin-top:84px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:no-preference){.site,.btn,.add{transition:border-color .15s,background .15s}}
 .dev-dlg{border:none;border-radius:16px;padding:18px;width:min(440px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3);background:var(--panel);color:var(--ink)}
@@ -215,6 +224,18 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
   <div class="editor" id="editor"></div>
 </main>
 <div class="toast" id="toast" hidden></div>
+<div class="fab" id="fab" hidden>
+  <nav class="fab-menu" id="fabMenu" hidden aria-label="快速跳到">
+    <button type="button" data-jump="top">⬆ 回到頂端</button>
+    <button type="button" data-jump="sec1"><b>1</b>定位資料</button>
+    <button type="button" data-jump="sec2"><b>2</b>路型</button>
+    <button type="button" data-jump="sec3"><b>3</b>路口與地址</button>
+    <button type="button" data-jump="sec4"><b>4</b>設備資料</button>
+    <button type="button" data-jump="sec5"><b>5</b>配置圖預覽</button>
+    <button type="button" data-jump="list">← 路口清單</button>
+  </nav>
+  <button type="button" class="fab-btn" id="fabBtn" aria-label="快速跳到" aria-expanded="false">☰</button>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -499,9 +520,21 @@ function devLabel(site, dev){
   const idx=site.devices.filter(d=>d.type===dev.type).indexOf(dev)+1;
   return TYPES[dev.type].short+idx;
 }
+function fabOpen(on){ const m=$("#fabMenu"), b=$("#fabBtn"); if(!m) return; m.hidden=!on; b.setAttribute("aria-expanded",on?"true":"false"); b.textContent=on?"✕":"☰"; }
+document.addEventListener("click", async e=>{
+  const t=e.target.closest&&e.target.closest("#fabBtn,[data-jump]");
+  if(!t){ if(!e.target.closest||!e.target.closest("#fab")) fabOpen(false); return; }
+  if(t.id==="fabBtn") return fabOpen($("#fabMenu").hidden);
+  const j=t.dataset.jump; fabOpen(false);
+  if(j==="top") return window.scrollTo({top:0,behavior:"smooth"});
+  if(j==="list"){ const b=$("#btnBack"); if(b) b.click(); return window.scrollTo({top:0}); }
+  const el=document.getElementById(j); if(el) el.scrollIntoView({behavior:"smooth",block:"start"});
+});
+document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 function renderEditor(){
   const ed=$("#editor"), d=state.draft;
   $("#wrap").classList.toggle("editing", !!d);
+  const fab=$("#fab"); if(fab){ fab.hidden=!d; if(!d) fabOpen(false); }
   if(!d){
     ed.innerHTML=`<div class="card empty"><b>選一個路口開始</b>左邊清單點選既有路口，或按「＋ 新增路口」。每個路口可匯出 Visio 配置圖；全部路口可一次匯出總表 Excel。</div>`;
     return;
@@ -538,7 +571,7 @@ function renderEditor(){
     <h2>${esc(d.name||"未命名路口")}</h2>
   </div>
 
-  <section class="card"><h3><span class="step">1</span>定位資料</h3>
+  <section class="card" id="sec1"><h3><span class="step">1</span>定位資料</h3>
     <div class="grid">
       <div class="field"><label for="f-lat">Y 北緯（WGS84）</label><input id="f-lat" class="mono" data-k="lat" inputmode="decimal" value="${esc(d.lat)}" placeholder="25.047760"></div>
       <div class="field"><label for="f-lng">X 東經（WGS84）</label><input id="f-lng" class="mono" data-k="lng" inputmode="decimal" value="${esc(d.lng)}" placeholder="121.517060"></div>
@@ -555,7 +588,7 @@ function renderEditor(){
     </div>
   </section>
 
-  <section class="card"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
+  <section class="card" id="sec2"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
     <p class="hint" style="margin:0 0 8px">定位完成後會自動查詢周邊道路（OpenStreetMap 圖資），判斷路型、每條路的方向和路名，路口中心也會對齊實際交叉點。</p>
     <div class="row">
       <span>目前路型：<b id="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
@@ -572,16 +605,16 @@ function renderEditor(){
     </div></details>
   </section>
 
-  <section class="card"><h3><span class="step">3</span>路口與地址</h3>
+  <section class="card" id="sec3"><h3><span class="step">3</span>路口與地址</h3>
     <div class="grid site-grid">${siteFields}</div>
     <datalist id="statusList"><option>會勘中</option><option>會勘完成</option><option>施工中</option><option>完工</option></datalist>
   </section>
 
-  <section class="card"><h3><span class="step">4</span>設備資料</h3>
+  <section class="card" id="sec4"><h3><span class="step">4</span>設備資料</h3>
     <div class="devs">${devHtml}</div>
   </section>
 
-  <section class="card"><h3><span class="step">5</span>配置圖預覽</h3>
+  <section class="card" id="sec5"><h3><span class="step">5</span>配置圖預覽</h3>
     ${IN_ARTIFACT?"":`<div class="field" style="margin:0 0 8px"><label for="f-automap">國土測繪底圖（依定位與比例尺自動貼上）</label>
       <div class="seg" role="group" aria-label="國土測繪底圖" style="align-self:flex-start">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>
       ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
@@ -612,6 +645,7 @@ function renderEditor(){
     <p class="hint">放了機箱後，圖面會以「機箱1」為中心；拖動機箱時，道路、其他設備和底圖會一起跟著移動。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
       <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
+      <button class="btn" type="button" id="btnPng">🖼️ 另存成圖片</button>
     </div>
   </section>
 
@@ -1142,6 +1176,19 @@ async function buildVsdx(entries){
   return zip.generateAsync({type:"uint8array", compression:"DEFLATE"});
 }
 function b64(bytes){ let s=""; for(let i=0;i<bytes.length;i+=0x8000) s+=String.fromCharCode.apply(null, bytes.subarray(i,i+0x8000)); return btoa(s); }
+/* drawing as a PNG picture (same as the Visio page, base map included) */
+async function pngOf(site, dpi, map){
+  if(map===undefined) map=await loadMap(site);
+  const svg=svgFile(site,map), wIn=+(/width="([\d.]+)in"/.exec(svg)||[0,11.69])[1], hIn=+(/height="([\d.]+)in"/.exec(svg)||[0,8.27])[1];
+  const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
+  try{
+    const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("圖面轉圖片失敗")); i.src=url; });
+    const cv=document.createElement("canvas"); cv.width=Math.round(wIn*dpi); cv.height=Math.round(hIn*dpi);
+    const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,cv.width,cv.height); g.drawImage(img,0,0,cv.width,cv.height);
+    return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("圖面轉圖片失敗")),"image/png"));
+  }finally{ URL.revokeObjectURL(url); }
+}
+const pngName=site=>`${site.drawNo?site.drawNo+"_":""}${site.name||"路口"}_現場勘查草稿圖.png`;
 function svgFile(site,map){
   const m=map?{w:map.w,h:map.h,geo:map.geo,layer:map.layer,url:"data:image/jpeg;base64,"+b64(map.bytes)}:null;
   return `<?xml version="1.0" encoding="UTF-8"?>\n`+renderSVG(layoutSite(site,m),true);
@@ -1766,6 +1813,18 @@ document.addEventListener("click", async e=>{
     try{ const f=await visioFile([state.draft], `${state.draft.drawNo?state.draft.drawNo+"_":""}${state.draft.name||"路口"}_現場勘查草稿圖`); await offer(f.filename, f.data); }catch(err){ toast("配置圖產生失敗："+(err.message||err)); }
     t.disabled=false; return;
   }
+  if(t.id==="btnPng"){
+    await flushSave(); t.disabled=true; const name=safeName(pngName(state.draft).replace(/\.png$/,""))+".png";
+    try{
+      const blob=await pngOf(state.draft, 200);
+      // phones: the share sheet offers 「儲存影像」 (photo album); otherwise a normal download
+      const file=typeof File!=="undefined"?new File([blob],name,{type:"image/png"}):null;
+      if(!IN_ARTIFACT && file && navigator.canShare && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && navigator.canShare({files:[file]})){
+        try{ await navigator.share({files:[file],title:name}); }catch(e){ if(!e||e.name!=="AbortError") await offer(name, blob); }
+      } else await offer(name, blob);
+    }catch(err){ toast("圖片產生失敗："+(err.message||err)); }
+    t.disabled=false; return;
+  }
   if(t.id==="btnVsdAll"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以匯出");
     t.disabled=true;
@@ -2016,6 +2075,7 @@ async function uploadPack(){
     {name:`現場勘查草稿圖_全部_${ts}.vsdx`, mime:"application/vnd.ms-visio.drawing", data:await buildVsdx(entries)},
     {name:`繪圖總表_${ts}.xlsx`, mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data:await buildXlsx(state.sites,state.mode)},
     {name:`路口資料備份_${ts}.json`, mime:"application/json", data:backupJson()}];
+  for(const e of entries){ try{ files.push({name:safeName(pngName(e.site).replace(/\.png$/,""))+"_"+ts+".png", mime:"image/png", data:await pngOf(e.site,150,e.map)}); }catch(err){} }   // one picture per 路口
   for(const f of files){ f.b64=b64OfBytes(await bytesOf(f.data)); delete f.data; }
   return files;
 }

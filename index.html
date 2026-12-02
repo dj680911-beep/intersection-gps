@@ -571,8 +571,8 @@ function renderEditor(){
     <div class="paper" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} m</b><span class="hint">（圖面 5 吋代表的距離；數字越大，圖上看到的範圍越大）</span></label>
       <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺">
-      <datalist id="scaleTicks">${[100,200,300,400,500].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
-      <div class="row" style="justify-content:space-between;font-size:11px;color:var(--muted)"><span>100 m</span><span>200</span><span>300</span><span>400</span><span>500 m</span></div></div>
+      <datalist id="scaleTicks">${[50,100,200,300,400].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
+      <div style="position:relative;height:14px;margin:0 17px 0 19px;font-size:11px;color:var(--muted)">${[50,100,200,300,400].map(v=>`<span style="position:absolute;left:${(v-SCALE_MIN)/(SCALE_MAX-SCALE_MIN)*100}%;transform:translateX(-50%);white-space:nowrap">${v}</span>`).join("")}</div></div>
     <div id="adj">${adjHtml(d)}</div>
     <p class="hint">用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
@@ -654,9 +654,22 @@ const OUT={x0:0.2406,x1:11.535,y0:0.111,y1:7.851};   // outer frame of 現場勘
 const FR={x0:0.2406,x1:11.535,y0:0.111,y1:6.92};      // map area under the title block
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
 const SCALE_M=200;   // kani 2026-12-02: default 比例尺 200 m = 5 in of drawing
-/* kani 2026-12-02: each 路口 can set its own 比例尺 (100–500 m = 5 in), slider in the 路型 card */
-const SCALE_MIN=100, SCALE_MAX=500, SCALE_STEP=50;
-const scaleOf=site=>{ const v=+site.scaleM; return v>=SCALE_MIN&&v<=SCALE_MAX?v:SCALE_M; };
+/* kani 2026-12-02: each 路口 can set its own 比例尺 (50–400 m = 5 in; was 100–500), slider in the 路型 card */
+const SCALE_MIN=50, SCALE_MAX=400, SCALE_STEP=50;
+const scaleOf=site=>{ const v=+site.scaleM; return v>0?Math.min(SCALE_MAX,Math.max(SCALE_MIN,v)):SCALE_M; };
+/* kani 2026-12-02: long 路口名稱 ran out of its title box: shrink the font, then break into 2 lines */
+const emW=t=>[...String(t)].reduce((a,ch)=>a+(/[\u0000-\u00ff]/.test(ch)?0.55:1),0);
+function fitText(t,wIn,hIn,maxPt,minPt){
+  t=String(t||""); const W=wIn-0.12, H=hIn-0.04; minPt=minPt||10;
+  const one=Math.min(maxPt,W/emW(t)*72, H/1.15*72);
+  if(one>=minPt||t.length<4) return {text:t,size:Math.max(Math.floor(one*2)/2,6)};
+  const ch=[...t], mid=ch.length/2; let cut=Math.round(mid), best=1e9;
+  ch.forEach((c,i)=>{ if(/[\/／、,，\s]/.test(c)){ const d=Math.abs(i+1-mid); if(d<best){best=d;cut=i+1;} } });
+  if(best>ch.length/4) cut=Math.round(mid);
+  const L=[ch.slice(0,cut).join("").trim(),ch.slice(cut).join("").trim()];
+  const two=Math.min(maxPt,W/Math.max(emW(L[0]),emW(L[1]))*72,H/2.3*72);
+  return {text:L.join("\n"),size:Math.max(Math.floor(two*2)/2,6)};
+}
 function layoutSite(site, map){
   const W=PAGE.W,H=PAGE.H, items=[];
   const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
@@ -667,11 +680,11 @@ function layoutSite(site, map){
   T(W/2,8.02,6.5,0.4,"現場勘查草稿圖",{size:20,bold:true,name:"圖名"});
   const hc=[OUT.x0,2.324,6.08,7.834,OUT.x1], hr=[OUT.y1,7.386,6.92];
   box(hc[0],hr[1],hc[1],hr[0],{text:"所屬單位",size:18,bold:true,name:"表頭"});
-  box(hc[1],hr[1],hc[2],hr[0],{text:site.dept||[site.branch,site.station].filter(Boolean).join(" "),size:(site.dept||"").length>14?12:16,name:"所屬單位"});
+  box(hc[1],hr[1],hc[2],hr[0],Object.assign(fitText(site.dept||[site.branch,site.station].filter(Boolean).join(" "),hc[2]-hc[1],hr[0]-hr[1],16),{name:"所屬單位"}));
   box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,name:"表頭"});
-  box(hc[3],hr[1],hc[4],hr[0],{text:site.surveyor||"",size:(site.surveyor||"").length>12?12:16,name:"現勘人員"});
+  box(hc[3],hr[1],hc[4],hr[0],Object.assign(fitText(site.surveyor||"",hc[4]-hc[3],hr[0]-hr[1],16),{name:"現勘人員"}));
   ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",(site.surveyDate||today()).replace(/-/g,"/")]
-    .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],{text:t,size:i%2?16:18,bold:!(i%2),name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"}));
+    .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],Object.assign(i%2?fitText(t,hc[i+1]-hc[i],hr[1]-hr[2],16):{text:t,size:18},{bold:!(i%2),name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"})));
   items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.2,name:"圖框"});
   let cx=6.4, cy=3.75; const arms=armsOf(site);
   // devices with their own GPS fix are drawn at true offsets from the site point (north up)
@@ -883,7 +896,7 @@ function svgItems(items,ox,oy,H,S,out){
     else if(it.kind==="vline") out.push(`<line x1="${ax*S}" y1="${y}" x2="${ax*S}" y2="${y+h}" ${st}/>`);
     if(it.text){
       const fs=(it.size||9)*S/72, left=it.align==="left", tx=left?x+0.03*S:ax*S;
-      out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="${left?"start":"middle"}" dominant-baseline="central" ${it.bold?'font-weight="700"':""}>${esc(it.text)}</text>`);
+      out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="${left?"start":"middle"}" dominant-baseline="central" ${it.bold?'font-weight="700"':""}>${String(it.text).includes("\n")?String(it.text).split("\n").map((ln,k,A)=>`<tspan x="${tx}" dy="${k?1.15*fs:-(A.length-1)*0.575*fs}">${esc(ln)}</tspan>`).join(""):esc(it.text)}</text>`);
     }
   });
 }

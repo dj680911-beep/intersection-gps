@@ -571,8 +571,8 @@ function renderEditor(){
     <div class="paper" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} m</b><span class="hint">（圖面 5 吋代表的距離；數字越大，圖上看到的範圍越大）</span></label>
       <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺">
-      <datalist id="scaleTicks">${[50,100,200,300,400].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
-      <div style="position:relative;height:14px;margin:0 17px 0 19px;font-size:11px;color:var(--muted)">${[50,100,200,300,400].map(v=>`<span style="position:absolute;left:${(v-SCALE_MIN)/(SCALE_MAX-SCALE_MIN)*100}%;transform:translateX(-50%);white-space:nowrap">${v}</span>`).join("")}</div></div>
+      <datalist id="scaleTicks">${[20,100,200,300,350].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
+      <div style="position:relative;height:14px;margin:0 17px 0 19px;font-size:11px;color:var(--muted)">${[20,100,200,300,350].map(v=>`<span style="position:absolute;left:${(v-SCALE_MIN)/(SCALE_MAX-SCALE_MIN)*100}%;transform:translateX(-50%);white-space:nowrap">${v}</span>`).join("")}</div></div>
     <div id="adj">${adjHtml(d)}</div>
     <p class="hint">用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
@@ -654,8 +654,8 @@ const OUT={x0:0.2406,x1:11.535,y0:0.111,y1:7.851};   // outer frame of 現場勘
 const FR={x0:0.2406,x1:11.535,y0:0.111,y1:6.92};      // map area under the title block
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
 const SCALE_M=200;   // kani 2026-12-02: default 比例尺 200 m = 5 in of drawing
-/* kani 2026-12-02: each 路口 can set its own 比例尺 (50–400 m = 5 in; was 100–500), slider in the 路型 card */
-const SCALE_MIN=50, SCALE_MAX=400, SCALE_STEP=50;
+/* kani 2026-12-02: each 路口 can set its own 比例尺 (20–350 m = 5 in, step 10; was 100–500, then 50–400), slider in the 路型 card */
+const SCALE_MIN=20, SCALE_MAX=350, SCALE_STEP=10;
 const scaleOf=site=>{ const v=+site.scaleM; return v>0?Math.min(SCALE_MAX,Math.max(SCALE_MIN,v)):SCALE_M; };
 /* kani 2026-12-02: long 路口名稱 ran out of its title box: shrink the font, then break into 2 lines */
 const emW=t=>[...String(t)].reduce((a,ch)=>a+(/[\u0000-\u00ff]/.test(ch)?0.55:1),0);
@@ -790,7 +790,7 @@ function layoutSite(site, map){
   if(!(map && map.w && map.h) || map.geo){
     // kani 2026-12-02: scale bar shown at about 1/3 of its old length (drawing scale itself unchanged)
     // bar about 1/3 of 5 in (≤1.7 in), labelled with a round distance
-    const NICE=[10,20,25,30,40,50,60,75,100,120,150,200,250,300]; let nice=NICE.filter(v=>v/mPerIn<=1.7).pop()||10;
+    const NICE=[2,4,5,10,15,20,25,30,40,50,60,75,100,120,150,200,250,300]; let nice=NICE.filter(v=>v/mPerIn<=1.7).pop()||10;
     const len=nice/mPerIn, sx0=FR.x1-0.25-len, sy=1.15;
     items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
     const nTick=nice%3===0?3:nice%4===0?4:nice%5===0?5:2, fs=6;   // 0–50–100–150–200, 0–50–100–150 or 0–25–50

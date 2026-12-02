@@ -499,8 +499,8 @@ function renderEditor(){
     const off=offsetM(d,dev);
     const gpsRow=`<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} m）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} m`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
     const noteF=gpsRow;
-    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary><i class="sw-${dev.type}"></i><b>${esc(devLabel(d,dev))}</b><span class="where">${CORNERS[dev.corner]||""}${dev.type==="cam"?" · "+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${fields}${noteF}</div></details>`;
-  }).join("") : `<p class="hint">還沒有設備。先在左邊路口圖點選角落，再按設備按鈕，每按一次加一個。</p>`;
+    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary><i class="sw-${dev.type}"></i><b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${fields}${noteF}</div></details>`;
+  }).join("") : `<p class="hint">還沒有設備。在下方「配置圖預覽」按 ＋機箱／＋攝影機／＋介面箱，設備會直接放到圖上，再用手指拖到正確位置。</p>`;
 
   ed.innerHTML=`
   <div class="ed-head">
@@ -527,10 +527,6 @@ function renderEditor(){
 
   <section class="card"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
     <p class="hint" style="margin:0 0 8px">定位完成後會自動查詢周邊道路（OpenStreetMap 圖資），判斷路型、每條路的方向和路名，路口中心也會對齊實際交叉點。</p>
-    <div class="field" style="margin:0 0 10px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} m</b><span class="hint">（圖面 5 吋代表的距離；數字越大，圖上看到的範圍越大）</span></label>
-      <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺">
-      <datalist id="scaleTicks">${[100,200,300,400,500].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
-      <div class="row" style="justify-content:space-between;font-size:11px;color:var(--muted)"><span>100 m</span><span>200</span><span>300</span><span>400</span><span>500 m</span></div></div>
     <div class="row">
       <span>目前路型：<b id="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
       <button class="btn small" type="button" id="btnRoadAuto" ${!hasLL||state.roadBusy?"disabled":""}>${state.roadBusy?"查詢中…":"🔄 重新自動判斷"}</button>
@@ -551,32 +547,32 @@ function renderEditor(){
     <datalist id="statusList"><option>會勘中</option><option>會勘完成</option><option>施工中</option><option>完工</option></datalist>
   </section>
 
-  <section class="card"><h3><span class="step">4</span>設備種類與數量</h3>
-    <div class="picker">
-      <div>
-        <div class="xmap" role="group" aria-label="選擇設備所在角落">
-          <div class="xroads" id="xroads">${xmapRoads(d)}</div>
-          ${Object.entries(CORNERS).map(([k,v])=>`<button type="button" class="c-${k} ${state.corner===k?"on":""}" data-corner="${k}" aria-pressed="${state.corner===k}">${k==="C"?"中央":v.replace("角","")}</button>`).join("")}
-        </div>
-        <p class="hint">目前位置：<b>${CORNERS[state.corner]}</b></p>
-        ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增設備時自動 GPS 定位（站在設備旁按）</label>`}
-      </div>
-      <div class="adds">
-        ${TYPE_ORDER.filter(k=>SHOW_TYPES.includes(k)||c[k]).map(k=>`<button type="button" class="add" data-add="${k}"><i class="sw-${k}"></i><span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
-      </div>
-    </div>
+  <section class="card"><h3><span class="step">4</span>設備資料</h3>
     <div class="devs">${devHtml}</div>
   </section>
 
   <section class="card"><h3><span class="step">5</span>配置圖預覽</h3>
+    ${IN_ARTIFACT?"":`<div class="field" style="margin:0 0 8px"><label for="f-automap">國土測繪底圖（依定位與比例尺自動貼上）</label>
+      <div class="seg" role="group" aria-label="國土測繪底圖" style="align-self:flex-start">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>
+      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
     <div class="row" style="margin-bottom:10px">
-      <label class="btn small" for="f-map">${mapForPreview(d)?"更換底圖":"＋ 加入地圖底圖"}</label>
+      <label class="btn small" for="f-map">${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖底圖":"＋ 放截圖當底圖"}</label>
       <input id="f-map" type="file" accept="image/*" hidden>
-      ${mapForPreview(d)?`<button class="btn small ghost" type="button" id="btnMapDel">移除底圖</button>`:""}
-      <span class="hint" style="margin:0">把 Google 地圖或國土測繪的截圖放進來當底圖（選填）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
+      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel">移除截圖</button>`:""}
+      <span class="hint" style="margin:0">也可以放 Google 地圖等截圖（選填，會蓋過國土測繪底圖）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
     </div>
+    <!-- kani 2026-12-02: add devices right here — they drop straight onto the drawing, no corner to pick -->
+    <div class="adds">
+      ${TYPE_ORDER.filter(k=>SHOW_TYPES.includes(k)||c[k]).map(k=>`<button type="button" class="add" data-add="${k}"><i class="sw-${k}"></i><span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
+    </div>
+    ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center;margin:8px 0 0"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增時用 GPS 定位（站在設備旁按，設備會放在實際位置）</label>`}
+    <div style="height:10px"></div>
     <div class="row" style="margin-bottom:6px;font-size:12px;color:var(--muted)"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></div>
     <div class="paper" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
+    <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} m</b><span class="hint">（圖面 5 吋代表的距離；數字越大，圖上看到的範圍越大）</span></label>
+      <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺">
+      <datalist id="scaleTicks">${[100,200,300,400,500].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
+      <div class="row" style="justify-content:space-between;font-size:11px;color:var(--muted)"><span>100 m</span><span>200</span><span>300</span><span>400</span><span>500 m</span></div></div>
     <div id="adj">${adjHtml(d)}</div>
     <p class="hint">用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
@@ -690,9 +686,13 @@ function layoutSite(site, map){
   // kani 2026-12-02: drawn road width follows kani's table — 8 m ≈ 0.5", 20 m ≈ 0.9", 30 m ≈ 1.2" (straight lines between, same slope beyond; 0.3"–1.8")
   const ROAD_IN_PTS=[[8,0.5],[20,0.9],[30,1.2]];
   const roadIn=m=>{ m=+m||ROAD_W_DEFAULT; const P=ROAD_IN_PTS; let k=m<=P[1][0]?0:1; const [a,b]=[P[k],P[k+1]]; return Math.min(1.8,Math.max(0.3,a[1]+(m-a[0])*(b[1]-a[1])/(b[0]-a[0]))); };
-  const hwOf=a=>roadIn(a.widthM)/2, hw=Math.max(...arms.map(hwOf), ROAD_W_DEFAULT/2/mPerIn*0.5);
+  const rk=Math.min(2.5,(SCALE_M/5)/mPerIn);   // kani 2026-12-02: table above is for 200 m; other scales zoom the roads with the drawing
+  const hwOf=a=>Math.max(0.12,roadIn(a.widthM)*rk)/2, hw=Math.max(...arms.map(hwOf), ROAD_W_DEFAULT/2/mPerIn*0.5);
   cx-=o0.e/mPerIn; cy-=o0.n/mPerIn;                         // junction position relative to the 機箱
-  if(map && map.w && map.h){
+  if(map && map.geo){
+    items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:FR.x1-FR.x0,h:FR.y1-FR.y0,url:map.url,name:"底圖-國土測繪"});
+    T(FR.x1-1.6,FR.y1-0.12,3.0,0.14,"底圖：內政部國土測繪中心 "+(NLSC_LAYERS[map.layer]||""),{size:6,color:"#5E6864",align:"right",name:"底圖來源"});
+  } else if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
     items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:map.w*s,h:map.h*s,url:map.url,name:"底圖"});
   } else {
@@ -774,7 +774,7 @@ function layoutSite(site, map){
     const px=x+b.w/2, py=y+STAR_DY, list=b.devs||[b.dev];   // ★ in the middle of the symbols
     items.push({kind:"star",x:px,y:py,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["來源","現場指定（拖曳）"]].concat(hasCoord(list[0])?[["Y北緯",fmt6(list[0].lat)],["x東經",fmt6(list[0].lng)]]:[])});
   });
-  if(!(map && map.w && map.h)){
+  if(!(map && map.w && map.h) || map.geo){
     // kani 2026-12-02: scale bar shown at about 1/3 of its old length (drawing scale itself unchanged)
     // bar about 1/3 of 5 in (≤1.7 in), labelled with a round distance
     const NICE=[10,20,25,30,40,50,60,75,100,120,150,200,250,300]; let nice=NICE.filter(v=>v/mPerIn<=1.7).pop()||10;
@@ -1019,18 +1019,76 @@ function svgFile(site,map){
   return `<?xml version="1.0" encoding="UTF-8"?>\n`+renderSVG(layoutSite(site,m),true);
 }
 /* base maps: uploaded asset (kept with the site) or a this-session-only copy */
+/* ---------- kani 2026-12-02: 國土測繪中心（NLSC）圖資自動當底圖 — tiles fetched for the drawing's exact area and scale ---------- */
+const NLSC_LAYERS={EMAP:"通用版電子地圖",PHOTO2:"正射影像"};
+const autoMapOf=site=>site.autoMap===undefined?"EMAP":site.autoMap;      // default on for every 路口; "" = off
+const nlscCache={};   // key → {url,w,h,blob,geo} | {fail}
+const lon2px=(lon,z)=>(lon+180)/360*256*Math.pow(2,z);
+const lat2px=(lat,z)=>{ const s=Math.sin(lat*Math.PI/180); return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256*Math.pow(2,z); };
+function nlscKey(site,L,layer){ const b=hasCoord(site.center)?site.center:site; return [layer,(+b.lat).toFixed(6),(+b.lng).toFixed(6),L.mPerIn.toFixed(3),L.cx.toFixed(3),L.cy.toFixed(3)].join("|"); }
+function loadTile(url){ return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin="anonymous"; const tm=setTimeout(()=>{ im.src=""; rej(new Error("timeout")); },15000);
+  im.onload=()=>{ clearTimeout(tm); res(im); }; im.onerror=()=>{ clearTimeout(tm); rej(new Error("tile")); }; im.src=url; }); }
+async function buildNlscMap(site, L, layer){
+  const b=hasCoord(site.center)?site.center:site, t=wgsToTwd97(+b.lat,+b.lng);
+  const ll=(px,py)=>twd97ToWgs(t[0]+(px-L.cx)*L.mPerIn, t[1]+(py-L.cy)*L.mPerIn);
+  const [latN,lonW]=ll(FR.x0,FR.y1), [latS,lonE]=ll(FR.x1,FR.y0);
+  const wantMpp=L.mPerIn/160, cosφ=Math.cos(+b.lat*Math.PI/180);
+  let z=Math.max(14,Math.min(19,Math.round(Math.log2(156543.03*cosφ/wantMpp))));
+  for(;z>=15;z--){
+    const x0=lon2px(lonW,z), x1=lon2px(lonE,z), y0=lat2px(latN,z), y1=lat2px(latS,z);
+    const W=Math.round(x1-x0), H=Math.round(y1-y0); if(W<50||H<50) continue;
+    const scale=Math.min(1,2000/W), cw=Math.round(W*scale), ch=Math.round(H*scale);
+    const cv=document.createElement("canvas"); cv.width=cw; cv.height=ch; const g=cv.getContext("2d");
+    g.fillStyle="#FFFFFF"; g.fillRect(0,0,cw,ch);
+    const jobs=[]; let bad=0;
+    for(let ty=Math.floor(y0/256); ty<=Math.floor(y1/256); ty++) for(let tx=Math.floor(x0/256); tx<=Math.floor(x1/256); tx++){
+      const url=`https://wmts.nlsc.gov.tw/wmts/${layer}/default/GoogleMapsCompatible/${z}/${ty}/${tx}`;
+      jobs.push(loadTile(url).then(im=>{ g.drawImage(im,(tx*256-x0)*scale,(ty*256-y0)*scale,256*scale+0.5,256*scale+0.5); }).catch(()=>{ bad++; }));
+    }
+    await Promise.all(jobs);
+    if(bad>jobs.length/3) continue;                               // this zoom not served here → try one level out
+    if(layer==="EMAP"){ g.fillStyle="rgba(255,255,255,0.25)"; g.fillRect(0,0,cw,ch); }   // lighter, so the symbols stand out
+    let blob; try{ blob=await new Promise((res,rej)=>cv.toBlob(x=>x?res(x):rej(new Error("blob")),"image/jpeg",0.85)); }
+    catch(e){ throw new Error("cors"); }                          // tiles not readable by web pages
+    return {w:cw,h:ch,blob,url:URL.createObjectURL(blob),geo:true,layer};
+  }
+  if(navigator.onLine===false) throw new Error("offline");
+  // every tile failed: if a plain (non-CORS) load works, the server just doesn't let pages read its tiles
+  const plain=await new Promise(res=>{ const im=new Image(); const tm=setTimeout(()=>res(false),10000); im.onload=()=>{ clearTimeout(tm); res(true); }; im.onerror=()=>{ clearTimeout(tm); res(false); };
+    im.src=`https://wmts.nlsc.gov.tw/wmts/${layer}/default/GoogleMapsCompatible/16/28067/54899?t=${Date.now()}`; });
+  throw new Error(plain?"cors":"tiles");
+}
+function nlscMsg(code){ return code==="cors"?"國土測繪圖資不允許網頁直接擷取，請改用「＋ 放截圖當底圖」":code==="offline"?"沒有網路，暫時抓不到國土測繪底圖":"暫時抓不到國土測繪底圖（伺服器沒回應），稍後再試"; }
+/* returns the ready map, or null while it loads (the preview refreshes itself when it arrives) */
+function nlscFor(site, onReady){
+  const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
+  const L=layoutSite(site,null), key=nlscKey(site,L,layer), c=nlscCache[key];
+  if(c) return c.fail?null:(c.pending?null:c);
+  nlscCache[key]={pending:true};
+  buildNlscMap(site,L,layer).then(m=>{ nlscCache[key]=m; state.nlscErr=null; onReady&&onReady(); })
+    .catch(e=>{ nlscCache[key]={fail:e.message}; state.nlscErr=nlscMsg(e.message); onReady&&onReady(); });
+  return null;
+}
+async function nlscForExport(site){
+  const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
+  const L=layoutSite(site,null), key=nlscKey(site,L,layer); let c=nlscCache[key];
+  if(!c||c.pending){ try{ c=nlscCache[key]=await buildNlscMap(site,L,layer); }catch(e){ nlscCache[key]={fail:e.message}; return null; } }
+  if(c.fail) return null;
+  return {w:c.w,h:c.h,geo:true,layer:c.layer,bytes:new Uint8Array(await c.blob.arrayBuffer())};
+}
+
 async function loadMap(site){
   const mem=state.mapMem[site.id];
   try{
     if(mem) return {w:mem.w,h:mem.h,bytes:new Uint8Array(await mem.blob.arrayBuffer())};
     if(site.map && site.map.url){ const r=await fetch(site.map.url); if(!r.ok) return null; return {w:site.map.w,h:site.map.h,bytes:new Uint8Array(await r.arrayBuffer())}; }
   }catch(e){}
-  return null;
+  return nlscForExport(site);
 }
 function mapForPreview(site){
   const mem=state.mapMem[site.id]; if(mem) return {w:mem.w,h:mem.h,url:mem.url};
   if(site.map && site.map.url) return {w:site.map.w,h:site.map.h,url:site.map.url};
-  return null;
+  return nlscFor(site, ()=>{ if(state.draft&&state.draft.id===site.id) refreshEditorBits(); });
 }
 /* Visio files go out inside a .zip (the viewer only allows common file types). */
 /* Visio only (kani 2026-12-01): one .vsdx (several 路口 = one file, one page each).
@@ -1444,10 +1502,12 @@ document.addEventListener("click", async e=>{
   if(t.id==="btnNew") return newSite();
   if(t.id==="btnBack"){ await flushSave(); state.sel=null; state.draft=null; return render(); }
   if(t.id==="modeSite"||t.id==="modeCam"){ state.mode=t.id==="modeCam"?"cam":"site"; $("#modeSite").classList.toggle("on",state.mode==="site"); $("#modeCam").classList.toggle("on",state.mode==="cam"); return; }
-  if(t.dataset.corner){ state.corner=t.dataset.corner; return renderEditor(); }
+  if(t.dataset.automap!==undefined){ state.draft.autoMap=t.dataset.automap; state.nlscErr=null; scheduleSave(); return renderEditor(); }
   if(t.dataset.add){
-    const dev={id:uid(), type:t.dataset.add, corner:state.corner}; if(dev.type==="cam") dev.kind="全景";
-    state.draft.devices.push(dev); state.openDev=dev.id; scheduleSave(); renderEditor(); openDevDialog(dev);
+    const busy=k=>state.draft.devices.filter(x=>x.corner===k&&!x.pos&&!hasCoord(x)).length;
+    const corner=["NE","NW","SE","SW"].reduce((a,k)=>busy(k)<busy(a)?k:a,"NE");   // drops onto the drawing where there is room
+    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam") dev.kind="全景";
+    state.draft.devices.push(dev); state.openDev=dev.id; state.adjSel=dev.id; scheduleSave(); renderEditor(); openDevDialog(dev);
     if(state.autoGps && !IN_ARTIFACT) locateDevice(state.draft, dev, true);
     return;
   }

@@ -334,7 +334,7 @@ const TYPES = {
 const TYPE_ORDER = ["box","cam","ifbox","power","net","cht","lamp","tpc","house","range"];
 const EXTRA_TYPES = ["cht","lamp","tpc","house"];
 /* kani 2026-12-02: 拍攝方式 = one of the stencil's three range shapes; the camera lens follows it */
-const RANGES = {"車牌範圍":{mid:"31",kind:"車牌"},"全景範圍1":{mid:"26",kind:"全景"},"全景範圍2":{mid:"27",kind:"全景"}};
+const RANGES = {"車牌範圍":{mid:"31",kind:"車牌",k:0.5},"全景範圍1":{mid:"26",kind:"全景"},"全景範圍2":{mid:"27",kind:"全景"}};
 const RANGE_NAMES = Object.keys(RANGES);
 /* kani 2026-12-02: only 機箱、攝影機、介面箱 are located / keep coordinates; the rest are just symbols to place */
 const GPS_TYPES = ["box","cam","ifbox"];
@@ -597,8 +597,6 @@ function renderEditor(){
     </div>
     <!-- kani 2026-12-02: 拍攝方式 for new cameras + extra landmarks (中華桿、路燈桿、台電桿、民宅) -->
     <div class="add-opts">
-      <div class="row"><label for="f-addkind" style="font-size:13px;font-weight:700">新增攝影機的拍攝方式</label>
-        <select id="f-addkind" aria-label="新增攝影機的拍攝方式">${["全景","車牌"].map(v=>`<option value="${v}" ${(state.addKind||"全景")===v?"selected":""}>${v}</option>`).join("")}</select></div>
       <div class="row"><span style="font-size:13px;font-weight:700">其他元件</span>
         <div class="extras">${EXTRA_TYPES.map(k=>`<button type="button" data-add="${k}"><img src="${VTPL.png[TYPES[k].mid].u}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}${RANGE_NAMES.map(n=>`<button type="button" data-add="range" data-rk="${n}"><img src="${VTPL.png[RANGES[n].mid].u}" alt="">＋${n}<small>目前 ${(d.devices||[]).filter(x=>x.type==="range"&&x.rk===n).length}</small></button>`).join("")}</div></div>
       ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增機箱、攝影機、介面箱時用 GPS 定位（站在設備旁按）；其他元件只是圖示，直接拖到位置</label>`}
@@ -820,7 +818,7 @@ function layoutCore(site, map, refP){
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
   const SYM_GAP=-0.02, BLK_GAP=-0.02, POLE_D=0.26;   // kani: a slight overlap is fine
-  const camW=d=>VTPL.masters[(d.kind||"全景")==="車牌"?"29":"28"].w, devW=d=>{ const mid={box:"22",ifbox:"23",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range") return VTPL.masters[(RANGES[d.rk]||RANGES["全景範圍1"]).mid].w; return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5):0.5; };
+  const camW=d=>VTPL.masters[(d.kind||"全景")==="車牌"?"29":"28"].w, devW=d=>{ const mid={box:"22",ifbox:"23",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"]; return VTPL.masters[r.mid].w*(r.k||1); } return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5):0.5; };
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
   const manualB=[], blkInfo={};
@@ -880,7 +878,7 @@ function layoutCore(site, map, refP){
   });
   // 拍攝範圍: centred on its camera unless dragged; inserted under everything else
   ranges.forEach(d=>{
-    const m=VTPL.masters[(RANGES[d.rk]||RANGES["全景範圍1"]).mid], b={kind:"dev",key:d.id,dev:d,w:m.w,h:m.h,range:true};
+    const rr=RANGES[d.rk]||RANGES["全景範圍1"], m=VTPL.masters[rr.mid], b={kind:"dev",key:d.id,dev:d,w:m.w*(rr.k||1),h:m.h*(rr.k||1),range:true};   /* kani 2026-12-02: 車牌範圍 at half size */
     let x0, y0; const q=epos(d);
     if(q){ x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y)); }
     else { const cb=Object.values(blkInfo).find(v=>v.devIds.includes(d.cam)), mb=manualB.find(([bb])=>(bb.devs||[bb.dev]).some(v=>v.id===d.cam));
@@ -960,7 +958,7 @@ function ifboxSym(sz,label){
 }
 function devShape(site,d,x,y,w,h,label){
   const t=TYPES[d.type];
-  if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; return mShape(r.mid,x,y,{text:inf?inf.code:" ",size:9,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
+  if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?inf.code:" ",size:9,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
   if(t.shape==="master"){ const lab=d.type==="house"?(d.place||""):(d.pole||label); return mLabeled(t.mid,lab,{x,y,name:label,props:devProps(site,d,[["標示",label]])},d.type==="house"?{text:" "}:null); }
   if(d.type==="ifbox"||d.type==="net"){ return mLabeled(d.type==="ifbox"?"23":"24",label,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
   if(d.type==="box"){ label=String(label).replace(/^機箱/,"主機"); return mLabeled("22",label,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
@@ -1699,7 +1697,7 @@ document.addEventListener("click", async e=>{
   if(t.dataset.add){
     const busy=k=>state.draft.devices.filter(x=>x.corner===k&&!x.pos&&!hasCoord(x)).length;
     const corner=["NE","NW","SE","SW"].reduce((a,k)=>busy(k)<busy(a)?k:a,"NE");   // drops onto the drawing where there is room
-    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam") dev.kind=state.addKind||"全景"; if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
+    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam") dev.kind="全景";   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
     state.draft.devices.push(dev);
     state.openDev=dev.id; state.adjSel=dev.id; scheduleSave(); renderEditor();
     if(isGpsDev(dev)){ openDevDialog(dev); if(state.autoGps && !IN_ARTIFACT) locateDevice(state.draft, dev, true); }
@@ -1854,7 +1852,6 @@ async function handleMapFile(file){
 document.addEventListener("change", e=>{
   if(e.target.id==="f-map") return handleMapFile(e.target.files&&e.target.files[0]);
   if(e.target.id==="f-autogps"){ state.autoGps=e.target.checked; return; }
-  if(e.target.id==="f-addkind"){ state.addKind=e.target.value; return; }
   if(e.target.id==="f-import") return importBackup(e.target.files&&e.target.files[0]);
   if(e.target.dataset&&e.target.dataset.dev&&["pole","code"].includes(e.target.dataset.k)) renderEditor();
 });

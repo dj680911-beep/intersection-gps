@@ -1232,7 +1232,10 @@ function devShape(site,d,x,y,w,h,label){
   if(t.plain){ const q=qtyOf(d), pr=[["設備種類",t.name]].concat(COUNT_TYPES.includes(d.type)?[["數量",q]]:[],d.place?[["位置說明",d.place]]:[]);
     return q>1?mLabeled(t.mid,"×"+q,{x,y,name:label,props:pr}):mShape(t.mid,x,y,{name:label,props:pr}); }
   if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?inf.code:" ",size:9,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
-  if(t.shape==="master"){ const lab=d.type==="house"?(d.place||""):poleLab(d,label); return mLabeled(t.mid,lab,{x,y,name:label,props:devProps(site,d,[["標示",label]])},d.type==="house"?{text:" "}:null); }
+  if(d.type==="house"){   // kani 2026-12-03: 民宅's words sit inside its dashed box (shrunk to fit)
+    const lab=String(d.place||"").trim(), m=VTPL.masters[t.mid], sz=lab?Math.max(4.5,Math.min(8,8*(m.w-0.18)/txtW(lab,8))):8;
+    return mShape(t.mid,x,y,{text:lab||" ",size:+sz.toFixed(1),fontPt:+sz.toFixed(1),name:label,props:devProps(site,d,[["標示",label]])}); }
+  if(t.shape==="master"){ const lab=poleLab(d,label); return mLabeled(t.mid,lab,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
   if(d.type==="ifbox"||d.type==="net"){ return mLabeled(d.type==="ifbox"?"72":"24",label,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
   if(d.type==="box"){ label=String(label).replace(/^機箱/,"主機"); return mLabeled("22",label,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
   return {kind:t.shape==="round"?"rect":t.shape, round:t.shape==="round"?0.05:0, x,y,w,h,fill:t.fill,stroke:INK,lw:0.5,text:label,size:6.5,bold:true,color:t.text,name:label,props:devProps(site,d,[["標示",label]])};
@@ -1962,11 +1965,23 @@ function adjRotate(val, abs){
 }
 (function(){
   let drag=null;
+  // kani 2026-12-03: overlapping symbols — grab the one drawn on top under the finger (機箱1 last, since moving it moves the whole drawing)
+  const pickBlk=(hitKey,p)=>{
+    const L=state.lastL; if(!L||!L.blocks) return hitKey;
+    const px=p.x/100, py=L.H-p.y/100, z={};
+    L.items.forEach((it,i)=>{ if(it.blk) z[it.blk]=i; });
+    const inB=(b,pd)=>px>=b.x0-pd&&px<=b.x0+b.w+pd&&py>=b.y0-pd&&py<=b.y0+b.h+pd;
+    let under=Object.entries(L.blocks).filter(([k,b])=>inB(b,0.03));
+    if(!under.some(([k])=>k!==L.refId)){ const near=Object.entries(L.blocks).filter(([k,b])=>k!==L.refId&&inB(b,0.1)); if(near.length) under=near; }   // a symbol next to 機箱1 wins over 機箱1's margin
+    if(!under.length) return hitKey;
+    under.sort((a,b)=>((a[0]===L.refId)-(b[0]===L.refId))||((b[1].range?0:1)-(a[1].range?0:1))||((z[b[0]]||0)-(z[a[0]]||0))||(a[1].w*a[1].h-b[1].w*b[1].h));
+    return under[0][0];
+  };
   const svgPt=(svg,e)=>{ const m=svg.getScreenCTM(); if(!m) return null; const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; return p.matrixTransform(m.inverse()); };
   document.addEventListener("pointerdown", e=>{
     const el=e.target.closest&&e.target.closest("#paper [data-blk]"); if(!el) return;
     const svg=el.ownerSVGElement||el.closest("svg"), p=svgPt(svg,e); if(!p) return;
-    drag={key:el.getAttribute("data-blk"), svg, x:p.x, y:p.y, dx:0, dy:0, id:e.pointerId, moved:false};
+    drag={key:pickBlk(el.getAttribute("data-blk"),p), svg, x:p.x, y:p.y, dx:0, dy:0, id:e.pointerId, moved:false};
     try{ svg.setPointerCapture(e.pointerId); }catch(_){}
     e.preventDefault();
   });

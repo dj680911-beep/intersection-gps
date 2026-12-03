@@ -822,6 +822,9 @@ function renderEditor(){
       <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺">
       <datalist id="scaleTicks">${[20,100,200,300,350].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
       <div style="position:relative;height:14px;margin:0 17px 0 19px;font-size:11px;color:var(--muted)">${[20,100,200,300,350].map(v=>`<span style="position:absolute;left:${(v-SCALE_MIN)/(SCALE_MAX-SCALE_MIN)*100}%;transform:translateX(-50%);white-space:nowrap">${v}</span>`).join("")}</div></div>
+    <div class="field rot-box" style="margin:10px 0 4px"><label for="f-rot">圖面方向：<b id="rotLab">${rotLabel(d)}</b><span class="hint">（整張圖跟著轉：道路、設備、底圖、指北針；文字保持正立）</span></label>
+      <input type="range" id="f-rot" min="0" max="359" step="1" value="${rotOf(d)}" aria-label="圖面方向（順時針度數）">
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn small" type="button" data-maprot="-90">↺ 90°</button><button class="btn small" type="button" data-maprot="90">↻ 90°</button><button class="btn small ghost" type="button" data-maprot="reset">回正北</button></div></div>
     <div id="adj">${adjHtml(d)}</div>
     <p class="hint">放了機箱後，圖面會以「機箱1」為中心；拖動機箱時，道路、其他設備和底圖會一起跟著移動。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
@@ -834,6 +837,13 @@ function renderEditor(){
     ${state.confirmDel?`<div class="confirm"><span>確定刪除「${esc(d.name||"未命名路口")}」與所有設備？刪除後無法復原。</span><button class="btn danger small" type="button" id="btnDelYes">確定刪除</button><button class="btn small" type="button" id="btnDelNo">取消</button></div>`
       :`<button class="btn danger small" type="button" id="btnDel">刪除這個路口</button>`}
   </section>`;
+}
+function rotLabel(d){ const r=rotOf(d); return r?`指北針順時針轉 ${r}°`:"正北朝上"; }
+function setMapRot(v){
+  const d=state.draft; if(!d) return; const r=norm360(v); if(r) d.rotDeg=r; else delete d.rotDeg;
+  const lab=document.getElementById("rotLab"); if(lab) lab.textContent=rotLabel(d);
+  const sl=document.getElementById("f-rot"); if(sl && +sl.value!==r) sl.value=r;
+  scheduleSave(); refreshEditorBits();
 }
 function refreshEditorBits(){
   const d=state.draft; if(!d) return;
@@ -912,6 +922,10 @@ const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
 const SCALE_M=200;   // kani 2026-12-02: default 比例尺 200 m = 5 in of drawing
 /* kani 2026-12-02: each 路口 can set its own 比例尺 (20–350 m = 5 in, step 10; was 100–500, then 50–400), slider in the 路型 card */
 const SCALE_MIN=20, SCALE_MAX=350, SCALE_STEP=10;
+/* kani 2026-12-03: the drawing can be turned. site.rotDeg = clockwise degrees (0 = north up; 90 = north points right) */
+const rotOf=site=>norm360(site&&site.rotDeg);
+const rotEN=(o,r)=>{ if(!o||!r) return o; const a=r*Math.PI/180, c=Math.cos(a), s=Math.sin(a); return {e:o.e*c+o.n*s, n:-o.e*s+o.n*c}; };   // world metres → paper metres
+const unrotEN=(o,r)=>rotEN(o,-r);
 const scaleOf=site=>{ const v=+site.scaleM; return v>0?Math.min(SCALE_MAX,Math.max(SCALE_MIN,v)):SCALE_M; };
 /* kani 2026-12-02: long 路口名稱 ran out of its title box: shrink the font, then break into 2 lines */
 const emW=t=>[...String(t)].reduce((a,ch)=>a+(/[\u0000-\u00ff]/.test(ch)?0.55:1),0);
@@ -952,10 +966,11 @@ function layoutCore(site, map, refP){
   let cx=6.4, cy=3.75; const arms=armsOf(site);
   // devices with their own GPS fix are drawn at true offsets from the site point (north up)
   const offs={}; let far=0;
-  (site.devices||[]).forEach(d=>{ if(!isGpsDev(d)) return; const o=offsetM(site,d); if(o && !d.pos) offs[d.id]=o; });   // hand-placed devices keep their drawing spot
+  const ROT=rotOf(site);
+  (site.devices||[]).forEach(d=>{ if(!isGpsDev(d)) return; const o=rotEN(offsetM(site,d),ROT); if(o && !d.pos) offs[d.id]=o; });   // hand-placed devices keep their drawing spot
   // the drawing is centred on the located 機箱 (主機); without one, on the junction centre
   const brefOld=(site.devices||[]).find(d=>d.type==="box"&&offs[d.id]), oOld=brefOld?offs[brefOld.id]:{e:0,n:0};   // pre-posV2 rule (for old hand-placed spots)
-  const refBox=(site.devices||[]).find(d=>d.type==="box")||null, refGeo=refBox?offsetM(site,refBox):null;
+  const refBox=(site.devices||[]).find(d=>d.type==="box")||null, refGeo=refBox?rotEN(offsetM(site,refBox),ROT):null;
   const o0=refGeo||{e:0,n:0}; if(refGeo) offs[refBox.id]=refGeo;
   [{e:0,n:0}].concat(Object.values(offs)).forEach(o=>{ far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
   const located=Object.keys(offs).length>0;
@@ -991,7 +1006,7 @@ function layoutCore(site, map, refP){
   } else if(geomWays && geomWays.length){
     const RC="#D3D6D1", labels=[], seen={}, base=geomBase(site);
     const bt=wgsToTwd97(+base.lat,+base.lng);
-    const toPg=([la,lo])=>{ const t=wgsToTwd97(la,lo); return [cx+(t[0]-bt[0])/mPerIn, cy+(t[1]-bt[1])/mPerIn]; };
+    const toPg=([la,lo])=>{ const t=wgsToTwd97(la,lo), o=rotEN({e:t[0]-bt[0],n:t[1]-bt[1]},ROT); return [cx+o.e/mPerIn, cy+o.n/mPerIn]; };
     const pieces=[];
     geomWays.slice().sort((a,b)=>b.w-a.w).forEach(w=>{
       const lw=Math.max(0.04,w.w/mPerIn)+ROAD_EXTRA_IN;
@@ -1024,7 +1039,7 @@ function layoutCore(site, map, refP){
   } else {
     const labels=[], faces=[];
     arms.forEach(a=>{
-      const th=a.bearing*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx, hw=hwOf(a);
+      const th=(a.bearing+ROT)*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx, hw=hwOf(a);
       const inside=cx>FR.x0&&cx<FR.x1&&cy>FR.y0&&cy<FR.y1;
       const t0=inside?0:Math.max(rayIn(cx+px*hw,cy+py*hw,dx,dy,0.03), rayIn(cx-px*hw,cy-py*hw,dx,dy,0.03));
       if(!isFinite(t0)) return;                                   // this road never reaches the page
@@ -1048,8 +1063,9 @@ function layoutCore(site, map, refP){
     labels.forEach(l=>items.push(l));
   }
   // north arrow
-  items.push({kind:"tri",x:0.6,y:6.28,w:0.26,h:0.38,fill:INK,stroke:null,name:"指北"});
-  T(0.6,6.66,0.3,0.24,"N",{size:12,bold:true,name:"指北"});
+  { const ra=ROT*Math.PI/180, nx0=0.66, ny0=6.3;   // turns with the drawing; the letter N stays upright
+    items.push({kind:"tri",x:nx0,y:ny0,w:0.26,h:0.38,angle:-ra,fill:INK,stroke:null,name:"指北"});
+    T(nx0+0.36*Math.sin(ra),ny0+0.36*Math.cos(ra),0.3,0.24,"N",{size:12,bold:true,name:"指北"}); }
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
   const SYM_GAP=-0.02, BLK_GAP=-0.02, POLE_D=0.26;   // kani: a slight overlap is fine
@@ -1067,7 +1083,7 @@ function layoutCore(site, map, refP){
   const gap=0.15;
   const zones={}, CA=cornerAngles(arms);
   Object.keys(CA.angles).forEach(k=>{
-    const f=CA.angles[k]*Math.PI/180, sx=Math.sin(f), sy=Math.cos(f);
+    const f=(CA.angles[k]+ROT)*Math.PI/180, sx=Math.sin(f), sy=Math.cos(f);
     const dl=Math.max(15,Math.min(90,CA.delta[k]))*Math.PI/180, r=(hw+0.22)/Math.sin(dl);
     const ax=cx+sx*r, ay=cy+sy*r, dx=sx>=-1e-9?1:-1, dy=sy>=-1e-9?1:-1;
     zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15))};
@@ -1077,7 +1093,9 @@ function layoutCore(site, map, refP){
   const place0=(b,x0,y0)=>{ // x0,y0 = bottom-left of block
     if(b.kind==="dev"){
       const d=b.dev, t=TYPES[d.type], label=devLabel(site,d);
-      items.push(rot(devShape(site,d,x0+b.w/2,y0+b.h/2,0.5,0.32,label),d));
+      const sh=rot(devShape(site,d,x0+b.w/2,y0+b.h/2,0.5,0.32,label),d);
+      if(d.type==="range"&&ROT) sh.angle=(sh.angle||0)-ROT*Math.PI/180;   // 拍攝範圍 turns with the drawing
+      items.push(sh);
       return;
     }
     let x=x0;
@@ -1086,7 +1104,9 @@ function layoutCore(site, map, refP){
       T(x+POLE_D/2,y0+0.02,0.7,0.14,b.pole,{size:6.5,color:RED,name:"桿號"});
       x+=POLE_D+SYM_GAP;
     }
-    b.devs.forEach(d=>{ const w=camW(d); items.push(rot(camShape(site,d,ci.info[d.id],x+w/2,y0+0.33),d)); x+=w+SYM_GAP; });
+    b.devs.forEach(d=>{ const w=camW(d), sh=camShape(site,d,ci.info[d.id],x+w/2,y0+0.33);
+      if(ROT) sh.children[0].angle=(sh.children[0].angle||0)-ROT*Math.PI/180;   // lens turns with the drawing, its code stays upright
+      items.push(rot(sh,d)); x+=w+SYM_GAP; });
   };
   const avoid=manualB.map(([bb,x,y])=>({x0:x-0.03,y0:y-0.03,x1:x+bb.w+0.03,y1:y+bb.h+0.03}));   // kani 2026-12-02: new symbols no longer land on top of 機箱1 / hand-placed ones
   Object.entries(zones).forEach(([k,z])=>{
@@ -1115,7 +1135,7 @@ function layoutCore(site, map, refP){
     for(let k=0;k<12&&taken.some(r=>bx<r.x1&&bx+b.w>r.x0&&by<r.y1&&by+b.h>r.y0);k++) by+= (py>cy?1:-1)*0.3;
     taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
     place(b,bx,by);
-    items.push({kind:"star",x:px,y:py,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["東西偏移(m)",Math.round(b.e*10)/10],["南北偏移(m)",Math.round(b.n*10)/10]]});
+    items.push({kind:"star",x:px,y:py,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["東西偏移(m)",Math.round(unrotEN(b,ROT).e*10)/10],["南北偏移(m)",Math.round(unrotEN(b,ROT).n*10)/10]]});
   });
   // 拍攝範圍: centred on its camera unless dragged; inserted under everything else
   ranges.forEach(d=>{
@@ -1172,10 +1192,10 @@ function layoutCore(site, map, refP){
   T(9.3,0.45,4.0,0.2,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),{size:7,color:"#5E6864",name:"座標"});
   if(offPage.length) T(9.3,6.3,4.0,0.2,"⚠ "+offPage.join("、")+" 在圖框外，暫放在邊緣；可把比例尺調大",{size:7,bold:true,color:RED,name:"超出圖框"});
   T(9.3,6.5,4.0,0.2,located?"★ 為 GPS 定位點，設備依座標自動標記；未定位的設備依角落示意":"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
-  T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）",{size:7,color:"#5E6864",name:"路型"});
+  T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),{size:7,color:"#5E6864",name:"路型"});
   if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY}}; }
-  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage};
+  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT};
 }
 function devProps(site,d,extra){
   const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);
@@ -1425,13 +1445,17 @@ const autoMapOf=site=>site.autoMap===undefined?"EMAP":site.autoMap;      // defa
 const nlscCache={};   // key → {url,w,h,blob,geo} | {fail}
 const lon2px=(lon,z)=>(lon+180)/360*256*Math.pow(2,z);
 const lat2px=(lat,z)=>{ const s=Math.sin(lat*Math.PI/180); return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256*Math.pow(2,z); };
-function nlscKey(site,L,layer){ const b=hasCoord(site.center)?site.center:site; return [layer,(+b.lat).toFixed(6),(+b.lng).toFixed(6),L.mPerIn.toFixed(3),L.cx.toFixed(3),L.cy.toFixed(3)].join("|"); }
+function nlscKey(site,L,layer){ const b=hasCoord(site.center)?site.center:site; return [layer,(+b.lat).toFixed(6),(+b.lng).toFixed(6),L.mPerIn.toFixed(3),L.cx.toFixed(3),L.cy.toFixed(3),L.rot||0].join("|"); }
 function loadTile(url){ return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin="anonymous"; const tm=setTimeout(()=>{ im.src=""; rej(new Error("timeout")); },15000);
   im.onload=()=>{ clearTimeout(tm); res(im); }; im.onerror=()=>{ clearTimeout(tm); rej(new Error("tile")); }; im.src=url; }); }
 async function buildNlscMap(site, L, layer){
   const b=hasCoord(site.center)?site.center:site, t=wgsToTwd97(+b.lat,+b.lng);
-  const ll=(px,py)=>twd97ToWgs(t[0]+(px-L.cx)*L.mPerIn, t[1]+(py-L.cy)*L.mPerIn);
-  const [latN,lonW]=ll(FR.x0,FR.y1), [latS,lonE]=ll(FR.x1,FR.y0);
+  const R=L.rot||0;
+  // world-inch box (relative to the junction) that holds the whole frame once turned
+  const cw0=[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>unrotEN({e:x-L.cx,n:y-L.cy},R));
+  const ux0=Math.min(...cw0.map(o=>o.e)), ux1=Math.max(...cw0.map(o=>o.e)), uy0=Math.min(...cw0.map(o=>o.n)), uy1=Math.max(...cw0.map(o=>o.n));
+  const ll=(ux,uy)=>twd97ToWgs(t[0]+ux*L.mPerIn, t[1]+uy*L.mPerIn);
+  const [latN,lonW]=ll(ux0,uy1), [latS,lonE]=ll(ux1,uy0);
   const wantMpp=L.mPerIn/160, cosφ=Math.cos(+b.lat*Math.PI/180);
   let z=Math.max(14,Math.min(19,Math.round(Math.log2(156543.03*cosφ/wantMpp))));
   for(;z>=15;z--){
@@ -1447,10 +1471,19 @@ async function buildNlscMap(site, L, layer){
     }
     await Promise.all(jobs);
     if(bad>jobs.length/3) continue;                               // this zoom not served here → try one level out
-    if(layer==="EMAP"){ g.fillStyle="rgba(255,255,255,0.25)"; g.fillRect(0,0,cw,ch); }   // lighter, so the symbols stand out
-    let blob; try{ blob=await new Promise((res,rej)=>cv.toBlob(x=>x?res(x):rej(new Error("blob")),"image/jpeg",0.85)); }
+    let oc=cv, ow=cw, oh=ch;
+    if(R){   // turn the north-up tiles and cut out exactly the frame
+      const k=cw/(ux1-ux0); ow=Math.round((FR.x1-FR.x0)*k); oh=Math.round((FR.y1-FR.y0)*k);
+      oc=document.createElement("canvas"); oc.width=ow; oc.height=oh; const og=oc.getContext("2d");
+      og.fillStyle="#FFFFFF"; og.fillRect(0,0,ow,oh);
+      og.translate((L.cx-FR.x0)*k,(FR.y1-L.cy)*k); og.rotate(R*Math.PI/180);
+      og.drawImage(cv,ux0*k,-uy1*k,(ux1-ux0)*k,(uy1-uy0)*k);
+    }
+    const g2=oc.getContext("2d"); g2.setTransform(1,0,0,1,0,0);
+    if(layer==="EMAP"){ g2.fillStyle="rgba(255,255,255,0.25)"; g2.fillRect(0,0,ow,oh); }   // lighter, so the symbols stand out
+    let blob; try{ blob=await new Promise((res,rej)=>oc.toBlob(x=>x?res(x):rej(new Error("blob")),"image/jpeg",0.85)); }
     catch(e){ throw new Error("cors"); }                          // tiles not readable by web pages
-    return {w:cw,h:ch,blob,url:URL.createObjectURL(blob),geo:true,layer};
+    return {w:ow,h:oh,blob,url:URL.createObjectURL(blob),geo:true,layer};
   }
   if(navigator.onLine===false) throw new Error("offline");
   // every tile failed: if a plain (non-CORS) load works, the server just doesn't let pages read its tiles
@@ -1465,8 +1498,8 @@ function nlscFor(site, onReady){
   const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
   const L=layoutSite(site,null), key=nlscKey(site,L,layer), c=nlscCache[key];
   const lk=site.id+"|"+layer, last=nlscLast[lk];
-  const shifted=()=>last&&Math.abs(last.mPerIn-L.mPerIn)<1e-9&&last.base===geomKey(site)?Object.assign({},last.m,{shift:{dx:L.cx-last.cx,dy:L.cy-last.cy}}):null;
-  if(c){ if(c.fail) return null; if(c.pending) return shifted(); nlscLast[lk]={m:c,cx:L.cx,cy:L.cy,mPerIn:L.mPerIn,base:geomKey(site)}; return c; }
+  const shifted=()=>last&&Math.abs(last.mPerIn-L.mPerIn)<1e-9&&(last.rot||0)===(L.rot||0)&&last.base===geomKey(site)?Object.assign({},last.m,{shift:{dx:L.cx-last.cx,dy:L.cy-last.cy}}):null;
+  if(c){ if(c.fail) return null; if(c.pending) return shifted(); nlscLast[lk]={m:c,cx:L.cx,cy:L.cy,mPerIn:L.mPerIn,rot:L.rot||0,base:geomKey(site)}; return c; }
   nlscCache[key]={pending:true};
   buildNlscMap(site,L,layer).then(m=>{ nlscCache[key]=m; state.nlscErr=null; onReady&&onReady(); })
     .catch(e=>{ nlscCache[key]={fail:e.message}; state.nlscErr=nlscMsg(e.message); onReady&&onReady(); });
@@ -1893,9 +1926,9 @@ function adjHtml(d){
   const ci=camInfo(d), names=devs.map(x=>x.type==="cam"?(ci.info[x.id]||{}).code||"攝影機":devLabel(d,x)).join("、");
   const rot=Math.round(+devs[0].rot||0), step=state.adjStep||1, moved=devs.some(x=>x.pos||+x.rot);
   return `<div class="adj"><div style="flex:1 1 100%;font-size:13px">已選取：<b>${esc(names)}</b>${devs.length>1?"（同一支桿一起移動）":""}</div>
-    <div class="pad" aria-label="微調位置"><span></span><button class="btn" type="button" data-nudge="0,1" aria-label="往北">↑</button><span></span>
-      <button class="btn" type="button" data-nudge="-1,0" aria-label="往西">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${step} m</span><button class="btn" type="button" data-nudge="1,0" aria-label="往東">→</button>
-      <span></span><button class="btn" type="button" data-nudge="0,-1" aria-label="往南">↓</button><span></span></div>
+    <div class="pad" aria-label="微調位置"><span></span><button class="btn" type="button" data-nudge="0,1" aria-label="往上">↑</button><span></span>
+      <button class="btn" type="button" data-nudge="-1,0" aria-label="往左">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${step} m</span><button class="btn" type="button" data-nudge="1,0" aria-label="往右">→</button>
+      <span></span><button class="btn" type="button" data-nudge="0,-1" aria-label="往下">↓</button><span></span></div>
     <div style="display:flex;flex-direction:column;gap:6px">
       <div class="seg" role="group" aria-label="每次移動">${[0.5,1,5].map(v=>`<button type="button" data-step="${v}" class="${step===v?"on":""}">${v} m</button>`).join("")}</div>
       <div class="row" style="gap:4px"><button class="btn small" type="button" data-rot="-15">⟲15°</button><button class="btn small" type="button" data-rot="-5">⟲5°</button><b id="adjDeg" style="min-width:44px;text-align:center">${rot}°</b><button class="btn small" type="button" data-rot="5">⟳5°</button><button class="btn small" type="button" data-rot="15">⟳15°</button></div>
@@ -1905,7 +1938,8 @@ function adjHtml(d){
 }
 function pageToLL(site, L, px, py){
   const base=hasCoord(site.center)?site.center:site; if(!hasCoord(base)||!L) return null;
-  const t=wgsToTwd97(+base.lat,+base.lng), [la,lo]=twd97ToWgs(t[0]+(px-L.cx)*L.mPerIn, t[1]+(py-L.cy)*L.mPerIn);
+  const o=unrotEN({e:(px-L.cx)*L.mPerIn,n:(py-L.cy)*L.mPerIn},L.rot||0);
+  const t=wgsToTwd97(+base.lat,+base.lng), [la,lo]=twd97ToWgs(t[0]+o.e, t[1]+o.n);
   return [+la.toFixed(6), +lo.toFixed(6)];
 }
 function adjMove(dxIn, dyIn){
@@ -1960,6 +1994,7 @@ document.addEventListener("click", e=>{
   if(t.dataset.nudge){ const [ux,uy]=t.dataset.nudge.split(",").map(Number), L=state.lastL, m=(state.adjStep||1)/(L?L.mPerIn:20); return adjMove(ux*m, uy*m); }
   if(t.dataset.step){ state.adjStep=+t.dataset.step; const a=$("#adj"); if(a&&state.draft) a.innerHTML=adjHtml(state.draft); return; }
   if(t.dataset.rot) return adjRotate(+t.dataset.rot);
+  if(t.dataset.maprot) return setMapRot(t.dataset.maprot==="reset"?0:rotOf(state.draft)+(+t.dataset.maprot));
   if(t.id==="adjReset"){ adjDevs(state.draft).forEach(v=>{ delete v.pos; delete v.rot; if(v.llFrom==="drag"){ if(v.gps0){ v.lat=v.gps0.lat; v.lng=v.gps0.lng; v.acc=v.gps0.acc; } else { v.lat=""; v.lng=""; } delete v.llFrom; delete v.gps0; } }); scheduleSave(); refreshEditorBits(); return; }
   if(t.id==="adjDone"){ state.adjSel=null; refreshEditorBits(); }
 });
@@ -2114,6 +2149,7 @@ document.addEventListener("click", async e=>{
 document.addEventListener("input", e=>{
   const el=e.target; if(!state.draft) { if(el.id==="q"){ state.q=el.value; renderList(); } return; }
   if(el.id==="q"){ state.q=el.value; return renderList(); }
+  if(el.id==="f-rot") return setMapRot(+el.value);
   if(el.id==="f-scale"){
     const v=Math.min(SCALE_MAX,Math.max(SCALE_MIN,Math.round(+el.value/SCALE_STEP)*SCALE_STEP)); state.draft.scaleM=v;
     const lab=document.getElementById("scaleLab"); if(lab) lab.textContent=v+" m";

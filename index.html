@@ -997,8 +997,20 @@ function layoutCore(site, map, refP){
       const lw=Math.max(0.04,w.w/mPerIn)+ROAD_EXTRA_IN;
       clipPoly(w.p.map(toPg),FR.x0+0.02,FR.y0+0.02,FR.x1-0.02,FR.y1-0.02).forEach(pc=>{ if(pc.length>1) pieces.push({pc,lw,w}); });
     });
-    pieces.forEach(({pc,lw,w})=>items.push({kind:"poly",pts:pc,lw,stroke:ROAD_EDGE,x:0,y:0,w:0,h:0,cap:"butt",name:"道路-"+(w.n||"無名道路"),props:[["路名",w.n||""],["路寬(m)",w.w]]}));
-    pieces.forEach(({pc,lw,w})=>items.push({kind:"poly",pts:pc,lw:Math.max(0.01,lw-2*ROAD_EDGE_IN),stroke:ROAD_FACE,x:0,y:0,w:0,h:0,cap:"butt",name:"道路面-"+(w.n||"無名道路")}));   // all faces after all edges → junctions stay open
+    // kani 2026-12-03: roads used to be thick strokes, whose sides/ends poked past the frame when zooming.
+    // Now every road is a set of filled polygons (one per straight stretch + a disc at each bend) clipped to the frame.
+    const CL=[FR.x0+0.02,FR.y0+0.02,FR.x1-0.02,FR.y1-0.02], edges=[], faces=[];
+    geomWays.slice().sort((a,b)=>b.w-a.w).forEach(w=>{
+      const lw=Math.max(0.04,w.w/mPerIn)+ROAD_EXTRA_IN, pts=simplifyLine(w.p.map(toPg),0.004);
+      const pad=lw/2+0.05; if(pts.every(([x,y])=>x<CL[0]-pad)||pts.every(([x,y])=>x>CL[2]+pad)||pts.every(([x,y])=>y<CL[1]-pad)||pts.every(([x,y])=>y>CL[3]+pad)) return;
+      const nm=w.n||"無名道路";
+      [[lw/2,edges,ROAD_EDGE,"道路-"],[Math.max(0.005,lw/2-ROAD_EDGE_IN),faces,ROAD_FACE,"道路面-"]].forEach(([h,list,fill,pre])=>{
+        let first=list===edges;
+        roadPolys(pts,h).forEach(pg=>{ const c=clipPolygon(pg,...CL); if(c.length<3) return;
+          list.push(Object.assign({kind:"pgon",pts:c,fill,x:0,y:0,w:0,h:0,name:pre+nm},first?{props:[["路名",w.n||""],["路寬(m)",w.w]]}:{})); first=false; });
+      });
+    });
+    edges.forEach(x=>items.push(x)); faces.forEach(x=>items.push(x));   // all faces after all edges → junctions stay open
     // one name per street, on its longest visible straight stretch, just above the road
     pieces.forEach(({pc,lw,w})=>{ if(!w.n) return; for(let i=1;i<pc.length;i++){ const [ax,ay]=pc[i-1],[bx,by]=pc[i], L=Math.hypot(bx-ax,by-ay); if(!seen[w.n]||L>seen[w.n].L) seen[w.n]={L,ax,ay,bx,by,lw}; } });
     Object.entries(seen).forEach(([n,g])=>{
@@ -1221,6 +1233,7 @@ function svgItems(items,ox,oy,H,S,out){
   items.forEach(it=>{
     const ax=it.x+ox, x=(ax-it.w/2)*S, y=Y(it.y+it.h/2), w=it.w*S, h=it.h*S;
     const fill=it.fill||"none", st=it.stroke?`stroke="${it.stroke}" stroke-width="${(it.lw||0.75)*S/72}"${it.dash===2?` stroke-dasharray="${S*0.05} ${S*0.035}"`:""}`:"";
+    if(it.kind==="pgon"){ out.push(`<polygon points="${it.pts.map(([px,py])=>`${((px+ox)*S).toFixed(1)},${Y(py).toFixed(1)}`).join(" ")}" fill="${it.fill}" stroke="${it.fill}" stroke-width="0.4" stroke-linejoin="round"/>`); return; }
     if(it.kind==="poly"){ out.push(`<polyline points="${it.pts.map(([px,py])=>`${((px+ox)*S).toFixed(1)},${Y(py).toFixed(1)}`).join(" ")}" fill="none" stroke="${it.stroke}" stroke-width="${(it.lw*S).toFixed(2)}" stroke-linecap="${it.cap||"round"}" stroke-linejoin="round"/>`); return; }
     if(it.blk){ out.push(`<g data-blk="${esc(it.blk)}">`); svgItems([Object.assign({},it,{blk:null})],ox,oy,H,S,out); out.push("</g>"); return; }
     if(it.angle){ out.push(`<g transform="rotate(${(-it.angle*180/Math.PI).toFixed(3)} ${ax*S} ${Y(it.y)})">`); svgItems([Object.assign({},it,{angle:0,x:ax,y:it.y+oy})],0,0,H,S,out); out.push("</g>"); return; }
@@ -1273,6 +1286,12 @@ function propSection(props){
 const MASTER_BLANK={"28":[8],"29":[8]};
 function vShape(it, ctx){
   const id=++ctx.id, w=it.w, h=it.h, nm=xesc((it.name||"Shape")+"."+id);
+  if(it.kind==="pgon"){
+    const xs=it.pts.map(p=>p[0]), ys=it.pts.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys), W=Math.max(0.01,Math.max(...xs)-x0), H=Math.max(0.01,Math.max(...ys)-y0);
+    const ring=it.pts.concat([it.pts[0]]);
+    const g=`<Section N="Geometry" IX="0">${cell("NoFill",0)}${cell("NoLine",1)}${cell("NoShow",0)}${cell("NoSnap",0)}${cell("NoQuickDrag",0)}`+ring.map((p,i)=>`<Row T="${i?"LineTo":"MoveTo"}" IX="${i+1}">${cell("X",p[0]-x0)}${cell("Y",p[1]-y0)}</Row>`).join("")+`</Section>`;
+    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="Shape" LineStyle="0" FillStyle="0" TextStyle="0">${xform({x:x0+W/2,y:y0+H/2,w:W,h:H})}${cell("LinePattern",0)}${cell("FillForegnd",it.fill||"#000000")}${cell("FillBkgnd",it.fill||"#000000")}${cell("FillPattern",1)}${propSection(it.props)}${g}</Shape>`;
+  }
   if(it.kind==="poly"){
     const xs=it.pts.map(p=>p[0]), ys=it.pts.map(p=>p[1]), x0=Math.min(...xs), y0=Math.min(...ys), W=Math.max(0.01,Math.max(...xs)-x0), H=Math.max(0.01,Math.max(...ys)-y0);
     const g=`<Section N="Geometry" IX="0">${cell("NoFill",1)}${cell("NoLine",0)}${cell("NoShow",0)}${cell("NoSnap",0)}${cell("NoQuickDrag",0)}`+it.pts.map((p,i)=>`<Row T="${i?"LineTo":"MoveTo"}" IX="${i+1}">${cell("X",p[0]-x0)}${cell("Y",p[1]-y0)}</Row>`).join("")+`</Section>`;
@@ -1692,6 +1711,39 @@ async function roadGeomForExport(site){
   try{ const w=await fetchGeom(site); geomMem[k]={ways:w}; return w; }catch(e){ geomMem[k]={fail:true}; return null; }
 }
 /* clip a polyline (page inches) to the frame; returns the visible pieces */
+/* Douglas–Peucker: fewer vertices → fewer road pieces */
+function simplifyLine(pts,tol){
+  if(pts.length<3) return pts.slice();
+  const keep=new Array(pts.length).fill(false); keep[0]=keep[pts.length-1]=true;
+  const st=[[0,pts.length-1]];
+  while(st.length){ const [a,b]=st.pop(); const [ax,ay]=pts[a],[bx,by]=pts[b], L=Math.hypot(bx-ax,by-ay)||1e-9; let md=-1, mi=-1;
+    for(let i=a+1;i<b;i++){ const d=Math.abs((bx-ax)*(ay-pts[i][1])-(ax-pts[i][0])*(by-ay))/L; if(d>md){ md=d; mi=i; } }
+    if(md>tol){ keep[mi]=true; st.push([a,mi],[mi,b]); } }
+  return pts.filter((_,i)=>keep[i]);
+}
+/* a road of half-width h along pts → one rectangle per segment + a 16-sided disc at every vertex (round joins/ends) */
+function roadPolys(pts,h){
+  const out=[];
+  for(let i=1;i<pts.length;i++){ const [ax,ay]=pts[i-1],[bx,by]=pts[i], L=Math.hypot(bx-ax,by-ay); if(L<1e-6) continue;
+    const nx=-(by-ay)/L*h, ny=(bx-ax)/L*h; out.push([[ax+nx,ay+ny],[bx+nx,by+ny],[bx-nx,by-ny],[ax-nx,ay-ny]]); }
+  pts.forEach(([x,y])=>{ const c=[]; for(let k=0;k<16;k++){ const t=k/16*2*Math.PI; c.push([x+h*Math.cos(t),y+h*Math.sin(t)]); } out.push(c); });
+  return out;
+}
+/* Sutherland–Hodgman: clip a polygon to an axis-aligned box */
+function clipPolygon(pg,x0,y0,x1,y1){
+  let P=pg;
+  const edges=[[p=>p[0]>=x0,(a,b)=>{ const t=(x0-a[0])/(b[0]-a[0]); return [x0,a[1]+t*(b[1]-a[1])]; }],
+               [p=>p[0]<=x1,(a,b)=>{ const t=(x1-a[0])/(b[0]-a[0]); return [x1,a[1]+t*(b[1]-a[1])]; }],
+               [p=>p[1]>=y0,(a,b)=>{ const t=(y0-a[1])/(b[1]-a[1]); return [a[0]+t*(b[0]-a[0]),y0]; }],
+               [p=>p[1]<=y1,(a,b)=>{ const t=(y1-a[1])/(b[1]-a[1]); return [a[0]+t*(b[0]-a[0]),y1]; }]];
+  for(const [inside,cut] of edges){
+    if(!P.length) break; const Q=[];
+    for(let i=0;i<P.length;i++){ const cur=P[i], prev=P[(i+P.length-1)%P.length], ci=inside(cur), pi=inside(prev);
+      if(ci){ if(!pi) Q.push(cut(prev,cur)); Q.push(cur); } else if(pi) Q.push(cut(prev,cur)); }
+    P=Q;
+  }
+  return P;
+}
 function clipPoly(pts,x0,y0,x1,y1){
   const out=[]; let cur=null;
   for(let i=1;i<pts.length;i++){

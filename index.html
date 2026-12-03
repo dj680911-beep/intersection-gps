@@ -1094,6 +1094,14 @@ function layoutCore(site, map, refP){
     const ax=rcx+sx*r, ay=rcy+sy*r, dx=sx>=-1e-9?1:-1, dy=sy>=-1e-9?1:-1;
     zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15))};
   });
+  // kani 2026-12-03: symbols without a spot of their own gather around 機箱1 (one group per corner), so they are easy to find
+  let boxR=null;
+  if(refBox && !refPending){
+    const bw=devW(refBox), G=0.08; boxR={x0:J.x-bw/2,y0:J.y-STAR_DY,x1:J.x+bw/2,y1:J.y-STAR_DY+0.42};
+    [["NE",boxR.x1+G,boxR.y1+G,1,1],["NW",boxR.x0-G,boxR.y1+G,-1,1],["SE",boxR.x1+G,boxR.y0-G,1,-1],["SW",boxR.x0-G,boxR.y0-G,-1,-1]].forEach(([k,ax,ay,dx,dy])=>{
+      zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0,Math.min(2.4, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15)))}; });
+    blocks.SE=blocks.C.concat(blocks.SE); blocks.C=[];
+  }
   const rot=(sh,d)=>{ if(+d.rot) sh.angle=-(+d.rot)*Math.PI/180; return sh; };   // d.rot = clockwise degrees
   const place=(b,x0,y0)=>{ const st=items.length; place0(b,x0,y0); for(let i=st;i<items.length;i++) items[i].blk=b.key; blkInfo[b.key]={x0,y0,w:b.w,h:b.h,devIds:(b.devs||[b.dev]).map(d=>d.id)}; };
   const place0=(b,x0,y0)=>{ // x0,y0 = bottom-left of block
@@ -1110,7 +1118,7 @@ function layoutCore(site, map, refP){
     }
     b.devs.forEach(d=>{ const w=camW(d); items.push(rot(camShape(site,d,ci.info[d.id],x+w/2,y0+0.33),d)); x+=w+SYM_GAP; });
   };
-  const avoid=manualB.map(([bb,x,y])=>({x0:x-0.03,y0:y-0.03,x1:x+bb.w+0.03,y1:y+bb.h+0.03}));   // kani 2026-12-02: new symbols no longer land on top of 機箱1 / hand-placed ones
+  const avoid=manualB.map(([bb,x,y])=>({x0:x-0.03,y0:y-0.03,x1:x+bb.w+0.03,y1:y+bb.h+0.03})).concat(boxR?[{x0:boxR.x0-0.03,y0:boxR.y0-0.03,x1:boxR.x1+0.03,y1:boxR.y1+0.03}]:[]);   // kani 2026-12-02: new symbols no longer land on top of 機箱1 / hand-placed ones
   Object.entries(zones).forEach(([k,z])=>{
     let rowX=0, rowY=0, rowH=0;
     blocks[k].forEach(b=>{

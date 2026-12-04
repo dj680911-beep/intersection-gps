@@ -1124,10 +1124,11 @@ function layoutCore(site, map, refP){
   }
   const rot=(sh,d)=>{ if(+d.rot) sh.angle=-(+d.rot)*Math.PI/180; return sh; };   // d.rot = clockwise degrees
   const place=(b,x0,y0)=>{ const st=items.length, k=b.k||1;
+    const place0=(bb,x,y)=>{ const s0=items.length; place00(bb,x,y); styleTexts(items.slice(s0), b.dev||(b.devs&&b.devs[0])); };
     if(k!==1){ place0(Object.assign({},b,{w:b.w/k,h:b.h/k}),x0,y0); for(let i=st;i<items.length;i++){ const it=items[i]; it.x=x0+(it.x-x0)*k; it.y=y0+(it.y-y0)*k; scaleOne(it,k); } }   // drawn at normal size, then scaled from the block's corner
     else place0(b,x0,y0);
     for(let i=st;i<items.length;i++) items[i].blk=b.key; blkInfo[b.key]={x0,y0,w:b.w,h:b.h,devIds:(b.devs||[b.dev]).map(d=>d.id)}; };
-  const place0=(b,x0,y0)=>{ // x0,y0 = bottom-left of block
+  const place00=(b,x0,y0)=>{ // x0,y0 = bottom-left of block
     if(b.kind==="dev"){
       const d=b.dev, t=TYPES[d.type], label=devLabel(site,d);
       items.push(rot(devShape(site,d,x0+b.w/2,y0+b.h/2,0.5,0.32,label),d));
@@ -1264,6 +1265,16 @@ function ifboxSym(sz,label){
 }
 const labelSize=d=>+d.fsize||12;
 const LABEL_COLORS={"黑色":"#1C2321","藍色":"#1F5FD1","紅色":"#E5322D","綠色":"#1E8E3E"};
+/* kani 2026-12-04: every symbol's words can be restyled in 微調 (文字 element keeps its own fsize/fcolor) */
+const txtKeys=d=>d.type==="label"?{text:"text",size:"fsize",color:"fcolor"}:{text:POLE_TXT.includes(d.type)?"text":d.type==="house"?"place":null,size:"tsize",color:"tcolor"};
+function styleTexts(list,d){
+  if(!d||d.type==="label") return; const c=LABEL_COLORS[d.tcolor], pt=+d.tsize; if(!c&&!pt) return;
+  const walk=it=>{ if(it.kind==="text"||(it.kind==="master"&&it.text!=null&&String(it.text).trim())){
+      if(c) it.color=c;
+      if(pt){ const old=it.fontPt||it.size||9; if(it.kind==="text") it.w=Math.max(it.w,it.w*pt/old); it.h=it.kind==="text"?Math.max(it.h,it.h*pt/old):it.h; it.size=pt; if(it.kind==="master") it.fontPt=pt; } }
+    (it.children||[]).forEach(walk); };
+  list.forEach(walk);
+}
 const labelWH=d=>{ const pt=labelSize(d), t=String(d.text||"文字"); let n=0; for(const ch of t) n+=/[\x00-\xff]/.test(ch)?0.55:1; return [Math.max(0.3,n*pt/72+0.12), pt/72*1.5]; };
 function devShape(site,d,x,y,w,h,label){
   const t=TYPES[d.type];
@@ -1303,7 +1314,7 @@ function svgItems(items,ox,oy,H,S,out){
     if(it.angle){ out.push(`<g transform="rotate(${(-it.angle*180/Math.PI).toFixed(3)} ${ax*S} ${Y(it.y)})">`); svgItems([Object.assign({},it,{angle:0,x:ax,y:it.y+oy})],0,0,H,S,out); out.push("</g>"); return; }
     if(it.kind==="group"){ svgItems(it.children, ax-it.w/2, it.y+oy-it.h/2, H, S, out); return; }
     if(it.kind==="master"){ const P=VTPL.png[it.master], m=VTPL.masters[it.master]; const ss=P?P.s*S*Math.max(w/(m.w*S)||1,h/(m.h*S)||1):0; out.push(P?`<image href="${P.u}" x="${x+w/2-ss/2}" y="${y+h/2-ss/2}" width="${ss}" height="${ss}"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#DDE" stroke="${INK}" stroke-width="1"/>`);
-      if(it.text&&String(it.text).trim()) out.push(`<text x="${ax*S}" y="${Y(it.y)}" font-size="${(it.size||9)*S/72}" fill="${INK}" text-anchor="middle" dominant-baseline="central">${esc(it.text)}</text>`); return; }
+      if(it.text&&String(it.text).trim()) out.push(`<text x="${ax*S}" y="${Y(it.y)}" font-size="${(it.size||9)*S/72}" fill="${it.color||INK}" text-anchor="middle" dominant-baseline="central">${esc(it.text)}</text>`); return; }
     if(it.kind==="image"&&it.clipFR){ if(it.url){ const tr=it.turn?` transform="rotate(${(+it.turn).toFixed(2)} ${((it.px+ox)*S-FR.x0*S).toFixed(1)} ${(Y(it.py)-Y(FR.y1)).toFixed(1)})"`:"";
       out.push(`<svg x="${FR.x0*S}" y="${Y(FR.y1)}" width="${(FR.x1-FR.x0)*S}" height="${(FR.y1-FR.y0)*S}" overflow="hidden"><image href="${esc(it.url)}" x="${x-FR.x0*S}" y="${y-Y(FR.y1)}" width="${w}" height="${h}" preserveAspectRatio="none"${tr}/></svg>`); } return; }
     if(it.kind==="image"){ if(it.url) out.push(`<image href="${esc(it.url)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`); return; }
@@ -1370,7 +1381,7 @@ function vShape(it, ctx){
     // an instance's Angle replaces the master top shape's own angle, so add that back (車牌 is drawn at −75°)
     const ang=(MASTER_ANGLE[it.master]||0)+(it.angle||0);
     const sz=(Math.abs(it.w-m.w)>1e-6||Math.abs(it.h-m.h)>1e-6)?cell("Width",it.w)+cell("Height",it.h):"";
-    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="${m.tree.type}" Master="${it.master}">${cell("PinX",it.x)}${cell("PinY",it.y)}${sz}${it.angle?cell("Angle",ang):""}${it.lock?lockCells(it):it.lockRot?cell("LockRotate",1):""}${propSection(it.props)}${it.fontPt?`<Section N="Character"><Row IX="0"><Cell N="Size" V="${(it.fontPt/72).toFixed(4)}" U="PT"/></Row></Section>`:""}${it.text!=null?`<Text>${xesc(it.text)}</Text>`:""}${kids(m.tree)}</Shape>`;
+    return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="${m.tree.type}" Master="${it.master}">${cell("PinX",it.x)}${cell("PinY",it.y)}${sz}${it.angle?cell("Angle",ang):""}${it.lock?lockCells(it):it.lockRot?cell("LockRotate",1):""}${propSection(it.props)}${(it.fontPt||it.color)?`<Section N="Character"><Row IX="0">${it.color?`<Cell N="Color" V="${it.color}"/>`:""}${it.fontPt?`<Cell N="Size" V="${(it.fontPt/72).toFixed(4)}" U="PT"/>`:""}</Row></Section>`:""}${it.text!=null?`<Text>${xesc(it.text)}</Text>`:""}${kids(m.tree)}</Shape>`;
   }
   if(it.kind==="group"){
     return `<Shape ID="${id}" NameU="${nm}" Name="${nm}" Type="Group" LineStyle="0" FillStyle="0" TextStyle="0">${xform(it)}${propSection(it.props)}<Shapes>${it.children.map(k=>vShape(k,ctx)).join("")}</Shapes></Shape>`;
@@ -2020,6 +2031,7 @@ function adjHtml(d){
       <div class="row" style="gap:4px;align-items:center"><span style="font-size:13px">大小</span><button class="btn small" type="button" data-size="-0.1" aria-label="縮小">－</button><b id="adjSize" style="min-width:48px;text-align:center">${Math.round(sizeK(devs[0])*100)}%</b><button class="btn small" type="button" data-size="0.1" aria-label="放大">＋</button>${sizeK(devs[0])!==1?`<button class="btn small ghost" type="button" data-size="reset">原尺寸</button>`:""}</div>
       <input type="range" min="${SIZE_MIN*100}" max="${SIZE_MAX*100}" step="5" value="${Math.round(sizeK(devs[0])*100)}" id="adjSizeR" aria-label="圖示大小（%）">
       <div class="row" style="gap:4px"><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>
+      ${txtPanel(devs[0])}
       <div class="row" style="gap:4px">${moved?`<button class="btn small ghost" type="button" id="adjReset">恢復自動位置</button>`:""}<button class="btn small ghost" type="button" id="adjDone">完成</button></div>
     </div></div>`;
 }
@@ -2040,6 +2052,22 @@ function adjMove(dxIn, dyIn){
     if(ll && isGpsDev(v)){ v.lat=ll[0]; v.lng=ll[1]; v.llFrom="drag"; delete v.acc; }
   });
   scheduleSave(); refreshEditorBits();
+}
+function txtPanel(d){
+  const K=txtKeys(d), sz=d[K.size]||"", col=d[K.color]||"", isLab=d.type==="label";
+  const sizes=["6","8","10","12","14","18","24","30","36"];
+  return `<div style="border-top:1px solid var(--line,#DDE2DF);padding-top:6px;display:flex;flex-direction:column;gap:6px">
+    <span style="font-size:13px;font-weight:700">文字</span>
+    ${K.text?`<input type="text" id="adjText" value="${esc(d[K.text]||"")}" placeholder="${isLab?"文字內容":d.type==="house"?"民宅框內文字":"圖上文字（空白＝用桿號）"}" maxlength="60" style="width:100%">`:`<span class="hint" style="margin:0">這個元件的字是自動編號，可改大小和顏色</span>`}
+    <div class="row" style="gap:4px;align-items:center;flex-wrap:wrap"><span style="font-size:13px">大小</span>
+      <select id="adjTsize" aria-label="字級">${isLab?"":`<option value="" ${sz?"":"selected"}>預設</option>`}${sizes.map(v=>`<option value="${v}" ${String(isLab?(sz||"12"):sz)===v?"selected":""}>${v} pt</option>`).join("")}</select></div>
+    <div class="row" style="gap:4px;align-items:center;flex-wrap:wrap"><span style="font-size:13px">顏色</span>
+      ${isLab?"":`<button type="button" class="btn small${col?"":" primary"}" data-tcolor="">預設</button>`}${Object.entries(LABEL_COLORS).map(([n,c])=>`<button type="button" class="btn small${(col||(isLab?"黑色":""))===n?" primary":""}" data-tcolor="${n}"><span style="display:inline-block;width:10px;height:10px;border-radius:5px;background:${c};margin-right:3px;vertical-align:-1px"></span>${n.slice(0,1)}</button>`).join("")}</div>
+  </div>`;
+}
+function adjText(field, val, panel){
+  adjDevs(state.draft).forEach(x=>{ const k=txtKeys(x)[field]; if(!k) return; if(val===""||val==null) delete x[k]; else x[k]=val; });
+  scheduleSave(); if(panel) refreshEditorBits(); else { const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); }
 }
 function adjSize(v, redrawPanel){   // kani 2026-12-04
   const k=Math.round(Math.max(SIZE_MIN,Math.min(SIZE_MAX,v))*100)/100, devs=adjDevs(state.draft), k0=sizeK(devs[0]), L=state.lastL, bi=L&&L.blocks[state.adjSel];
@@ -2106,6 +2134,7 @@ document.addEventListener("click", e=>{
   if(t.dataset.nudge){ const [ux,uy]=t.dataset.nudge.split(",").map(Number), L=state.lastL, m=(state.adjStep||1)/(L?L.mPerIn:20); return adjMove(ux*m, uy*m); }
   if(t.dataset.step){ state.adjStep=+t.dataset.step; const a=$("#adj"); if(a&&state.draft) a.innerHTML=adjHtml(state.draft); return; }
   if(t.dataset.rot) return adjRotate(+t.dataset.rot);
+  if(t.dataset.tcolor!==undefined) return adjText("color", t.dataset.tcolor, true);
   if(t.dataset.size) return adjSize(t.dataset.size==="reset"?1:sizeK(adjDevs(state.draft)[0])+(+t.dataset.size), true);
   if(t.id==="btnPan"){ state.panMap=!state.panMap; const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); const pp=$("#paper"); if(pp) pp.classList.toggle("panning",state.panMap); return; }
   if(t.id==="panReset") return setMapOff(0,0);
@@ -2116,7 +2145,9 @@ document.addEventListener("click", e=>{
   if(t.id==="adjReset"){ adjDevs(state.draft).forEach(v=>{ delete v.pos; delete v.rot; if(v.llFrom==="drag"){ if(v.gps0){ v.lat=v.gps0.lat; v.lng=v.gps0.lng; v.acc=v.gps0.acc; } else { v.lat=""; v.lng=""; } delete v.llFrom; delete v.gps0; } }); scheduleSave(); refreshEditorBits(); return; }
   if(t.id==="adjDone"){ state.adjSel=null; refreshEditorBits(); }
 });
-document.addEventListener("input", e=>{ if(e.target.id==="adjSizeR") return adjSize(+e.target.value/100, false); });
+document.addEventListener("input", e=>{ if(e.target.id==="adjSizeR") return adjSize(+e.target.value/100, false);
+  if(e.target.id==="adjText") return adjText("text", e.target.value, false); });
+document.addEventListener("change", e=>{ if(e.target.id==="adjTsize") adjText("size", e.target.value, true); });
 document.addEventListener("input", e=>{ if(e.target.id==="adjRot"){ const v=+e.target.value; adjDevs(state.draft).forEach(x=>{ x.rot=v; }); const g=$("#adjDeg"); if(g) g.textContent=v+"°"; const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); scheduleSave(); } });
 
 /* ---------- pop-up form right after a device is added ---------- */
@@ -2699,7 +2730,7 @@ document.addEventListener("click", async e=>{
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="61", SW_CACHE="intersection-v1";
+const APP_VER="62", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;

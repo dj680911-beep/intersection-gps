@@ -1,0 +1,27 @@
+/* 路口設備紀錄（手機版）離線快取 — 和 index.html 放在同一個資料夾 */
+const CACHE = 'intersection-v1';
+const PAGE = new URL('./', self.registration.scope).href;
+self.addEventListener('install', e => self.skipWaiting());
+self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
+self.addEventListener('fetch', e => {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET') return;
+  // 程式本身：先用手機裡的版本（秒開、沒網路也能用），背景再抓新版存起來
+  if (req.mode === 'navigate' && url.origin === location.origin) {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const cached = await cache.match(PAGE);
+      const net = fetch(req, { cache: 'no-store' }).then(r => { if (r.ok) cache.put(PAGE, r.clone()); return r; });
+      if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
+      try { return await net; } catch (err) { return new Response('<meta charset="utf-8"><p style="font:16px sans-serif;padding:20px">目前沒有網路，第一次開啟需要連上網路。</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); }
+    })());
+    return;
+  }
+  // 匯出用的元件、字型：下載過一次就存在手機裡（網址有固定版本號，不會變）
+  if (url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+    e.respondWith(caches.open(CACHE).then(async cache => {
+      const hit = await cache.match(req); if (hit) return hit;
+      const r = await fetch(req); if (r.ok || r.type === 'opaque') cache.put(req, r.clone()); return r;
+    }));
+  }
+});

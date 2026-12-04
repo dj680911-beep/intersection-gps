@@ -150,6 +150,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .sw-power{background:#F79646;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.sw-net{background:#B4A7D6;border-radius:50%}
 .paper{background:#FFFFFF;border:1px solid var(--line);border-radius:6px;overflow-x:auto}
 .paper svg{display:block;width:100%;height:auto}
+.paper.panning svg{cursor:grab;touch-action:none;outline:3px dashed #1E4F8F;outline-offset:-3px}
 .paper[data-zoom="2"] svg{width:200%;min-width:1120px}.paper[data-zoom="3"] svg{width:300%;min-width:1680px}
 .paper [data-blk]{cursor:grab}.paper .hit{fill:transparent}.paper .selbox{fill:none;stroke:#E8A317;stroke-width:3;stroke-dasharray:8 5;pointer-events:none}
 .adj{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:8px}
@@ -824,7 +825,7 @@ function renderEditor(){
     </div>
     <div style="height:10px"></div>
     <div class="row" style="margin-bottom:6px;font-size:12px;color:var(--muted)"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></div>
-    <div class="paper" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
+    <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} m</b><span class="hint">（圖面 5 吋代表的距離；數字越大，圖上看到的範圍越大）</span></label>
       <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺">
       <datalist id="scaleTicks">${[20,100,200,300,350].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
@@ -832,6 +833,7 @@ function renderEditor(){
     <div class="field rot-box" style="margin:10px 0 4px"><label for="f-rot">圖面方向：<b id="rotLab">${rotLabel(d)}</b><span class="hint">（只轉底圖：道路、國土測繪圖和指北針；設備、文字位置不動）</span></label>
       <input type="range" id="f-rot" min="0" max="359" step="1" value="${rotOf(d)}" aria-label="圖面方向（順時針度數）">
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn small" type="button" data-maprot="-90">↺ 90°</button><button class="btn small" type="button" data-maprot="90">↻ 90°</button><button class="btn small ghost" type="button" data-maprot="reset">回正北</button></div></div>
+    <div id="panBox">${panHtml(d)}</div>
     <div id="adj">${adjHtml(d)}</div>
     <p class="hint">放了機箱後，圖面會以「機箱1」為中心；拖動機箱時，道路、其他設備和底圖會一起跟著移動。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
@@ -852,13 +854,14 @@ function setMapRot(v){
   const sl=document.getElementById("f-rot"); if(sl && +sl.value!==r) sl.value=r;
   scheduleSave(); refreshSoon();
 }
-let refreshRaf=0;
+let refreshRaf=0, panDrag=null;
 function refreshSoon(){ if(refreshRaf) return; refreshRaf=requestAnimationFrame(()=>{ refreshRaf=0; refreshEditorBits(); }); }   // kani 2026-12-04 ②
 function refreshEditorBits(){
   const d=state.draft; if(!d) return;
   const h=$(".ed-head h2"); if(h) h.textContent=d.name||"未命名路口";
   const p=$("#paper"); if(p) p.innerHTML=paperHtml(d);
   const aj=$("#adj"); if(aj) aj.innerHTML=adjHtml(d);
+  const pb=$("#panBox"); if(pb && !panDrag) pb.innerHTML=panHtml(d);
   const x=$("#xroads"); if(x) x.innerHTML=xmapRoads(d);
   const rt=$("#roadType"); if(rt) rt.textContent=roadTypeName(d);
   document.querySelectorAll("[data-tpl]").forEach(b=>b.classList.toggle("primary", matchTpl(d)&&matchTpl(d)[0]===b.dataset.tpl));
@@ -1012,8 +1015,9 @@ function layoutCore(site, map, refP){
   cx+=S.x; cy+=S.y;                                          // junction position relative to the 機箱
   // kani 2026-12-03: turning the drawing turns only the base map (roads + NLSC map + north arrow), pivoting on 機箱1
   let rcx=cx, rcy=cy; if(refGeo&&ROT){ const rg=rotEN(refGeo,ROT); rcx=J.x-rg.e/mPerIn; rcy=J.y-rg.n/mPerIn; }
+  const rcx0=rcx, rcy0=rcy, MO=mapOffIn(site,mPerIn); rcx+=MO.x; rcy+=MO.y;   // kani 2026-12-04: 拖底圖 — roads + NLSC map slide, devices stay
   const ocx=cx, ocy=cy; cx=rcx; cy=rcy;                      // road drawing below works around the turned junction
-  const piv=refGeo?{we:refGeo.e/mPerIn,wn:refGeo.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx,py:rcy};   // map turns around this point (機箱1, else the junction)
+  const piv=refGeo?{we:refGeo.e/mPerIn,wn:refGeo.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx0,py:rcy0};   // map turns around this point (機箱1, else the junction)
   if(map && map.geo){
     const pl=map.place;
     if(pl) items.push({kind:"image",x:pl.x,y:pl.y,w:pl.w,h:pl.h,url:map.url,clipFR:true,turn:pl.rot||0,px:rcx,py:rcy,name:"底圖-國土測繪"});
@@ -1219,7 +1223,7 @@ function layoutCore(site, map, refP){
   T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),{size:7,color:"#5E6864",name:"路型"});
   if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY}}; }
-  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv};
+  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y)};
 }
 function devProps(site,d,extra){
   const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);
@@ -1227,7 +1231,9 @@ function devProps(site,d,extra){
   if(d.note) props.push(["備註",d.note]);
   return props;
 }
-const STAR_DY=0.27;   // height of the symbols' middle above a block's bottom edge (code labels sit higher)
+const STAR_DY=0.27;
+const MAPOFF_MAX_IN=1.5;   // 拖底圖 limit (drawing inches each way) — fine-tuning, and the fetched map has room for it
+function mapOffIn(site,mPerIn){ const o=site.mapOff; if(!o) return {x:0,y:0}; const c=v=>Math.max(-MAPOFF_MAX_IN,Math.min(MAPOFF_MAX_IN,(+v||0)/mPerIn)); return {x:c(o.e),y:c(o.n)}; }   // height of the symbols' middle above a block's bottom edge (code labels sit higher)
 const MASTER_ANGLE={"29":-1.30899693899575,"68":3.141592653589801};   // top-shape Angle inside the stencil masters (master26.xml 車牌)
 function mShape(mid,x,y,o){ const m=VTPL.masters[mid]; return Object.assign({kind:"master",master:mid,x,y,w:m.w,h:m.h,name:m.name},o||{}); }
 function mScaled(mid,k,o){ const m=VTPL.masters[mid]; return mShape(mid,0,0,Object.assign({w:m.w*k,h:m.h*k},o||{})); }
@@ -1479,7 +1485,7 @@ function loadTile(url){ return new Promise((res,rej)=>{ const im=new Image(); im
   im.onload=()=>{ clearTimeout(tm); res(im); }; im.onerror=()=>{ clearTimeout(tm); rej(new Error("tile")); }; im.src=url; }); }
 /* kani 2026-12-04 ①: tiles for a north-up area are fetched once; turning the drawing only re-cuts that picture on the phone (no new downloads) */
 const nlscBase={};   // key → Promise<{cv,cw,ux0,ux1,uy0,uy1}|null>
-function nlscBaseKey(site,L,layer){ const b=hasCoord(site.center)?site.center:site, P=L.piv||{we:0,wn:0,px:L.rcx,py:L.rcy}; return [layer,(+b.lat).toFixed(6),(+b.lng).toFixed(6),L.mPerIn.toFixed(3),P.we.toFixed(3),P.wn.toFixed(3),P.px.toFixed(3),P.py.toFixed(3)].join("|"); }
+function nlscBaseKey(site,L,layer){ const b=hasCoord(site.center)?site.center:site, P=L.piv||{we:0,wn:0,px:L.rcx,py:L.rcy}; return [layer,L.moff?"m":"",(+b.lat).toFixed(6),(+b.lng).toFixed(6),L.mPerIn.toFixed(3),P.we.toFixed(3),P.wn.toFixed(3),P.px.toFixed(3),P.py.toFixed(3)].join("|"); }
 async function fetchArea(site, layer, mPerIn, ux0, ux1, uy0, uy1){   // world inches from the site point → north-up canvas, or null
   const b=hasCoord(site.center)?site.center:site, t=wgsToTwd97(+b.lat,+b.lng);
   const ll=(ux,uy)=>twd97ToWgs(t[0]+ux*mPerIn, t[1]+uy*mPerIn);
@@ -1513,11 +1519,11 @@ async function nlscFail(layer){
 async function buildNlscMap(site, L, layer){
   const R=L.rot||0, bk=nlscBaseKey(site,L,layer);
   let src;
-  if(!R && !nlscBase[bk]){   // north up and never turned: just the frame (fewest tiles)
+  if(!R && !L.moff && !nlscBase[bk]){   // north up, never turned or slid: just the frame (fewest tiles)
     src=await fetchArea(site,layer,L.mPerIn,FR.x0-L.rcx,FR.x1-L.rcx,FR.y0-L.rcy,FR.y1-L.rcy);
   } else {                   // a square around the pivot that holds the frame at every angle
     if(!nlscBase[bk]) nlscBase[bk]=(async()=>{ const P=L.piv||{we:0,wn:0,px:L.rcx,py:L.rcy};
-      const r=Math.max(...[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>Math.hypot(x-P.px,y-P.py)))+0.05;
+      const r=Math.max(...[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>Math.hypot(x-P.px,y-P.py)))+0.05+(L.moff?MAPOFF_MAX_IN*1.5:0);
       return fetchArea(site,layer,L.mPerIn,P.we-r,P.we+r,P.wn-r,P.wn+r); })();
     src=await nlscBase[bk]; if(!src) delete nlscBase[bk];
   }
@@ -1970,6 +1976,23 @@ function paperHtml(d){
   return svg.replace(/<\/svg>$/, extra+"</svg>");
 }
 function adjDevs(d){ const L=state.lastL, b=L&&L.blocks&&L.blocks[state.adjSel]; return b?b.devIds.map(id=>d.devices.find(x=>x.id===id)).filter(Boolean):[]; }
+/* kani 2026-12-04: 拖底圖 — slide the roads + NLSC map under the devices to line them up */
+function panHtml(d){
+  const o=d.mapOff||{}, on=!!state.panMap, st=state.panStep||1, moved=!!(+o.e||+o.n);
+  return `<div class="field" style="margin:10px 0 4px"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
+    <button class="btn small${on?" primary":""}" type="button" id="btnPan" aria-pressed="${on}">🗺️ 拖底圖${on?"：開":""}</button>
+    ${moved?`<span class="hint" style="margin:0">已移 ${Math.abs(Math.round(+o.e||0))} m ${(+o.e||0)>=0?"東":"西"}、${Math.abs(Math.round(+o.n||0))} m ${(+o.n||0)>=0?"北":"南"}</span><button class="btn small ghost" type="button" id="panReset">底圖回原位</button>`:""}</div>
+    ${on?`<p class="hint" style="margin:6px 0">打開時，用手指在圖上拖曳就會移動<b>底圖和道路</b>（設備不動）；最多可移約 ${Math.round(MAPOFF_MAX_IN*scaleOf(d)/5)} m。也可以用下方按鈕微調，好了再按一次「🗺️ 拖底圖」關掉。</p>
+    <div class="adj" style="margin-top:0"><div class="pad" aria-label="微調底圖"><span></span><button class="btn" type="button" data-pan="0,1" aria-label="底圖往上">↑</button><span></span>
+      <button class="btn" type="button" data-pan="-1,0" aria-label="底圖往左">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${st} m</span><button class="btn" type="button" data-pan="1,0" aria-label="底圖往右">→</button>
+      <span></span><button class="btn" type="button" data-pan="0,-1" aria-label="底圖往下">↓</button><span></span></div>
+      <div class="seg" role="group" aria-label="每次移動">${[0.5,1,5].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${v} m</button>`).join("")}</div></div>`:""}</div>`;
+}
+function setMapOff(e,n){
+  const d=state.draft; if(!d) return; const lim=MAPOFF_MAX_IN*scaleOf(d)/5, c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
+  const o={e:c(e),n:c(n)}; if(o.e||o.n) d.mapOff=o; else delete d.mapOff;
+  scheduleSave(); refreshSoon();
+}
 function adjHtml(d){
   const devs=adjDevs(d);
   if(!devs.length) return "";
@@ -2024,6 +2047,8 @@ function adjRotate(val, abs){
   };
   const svgPt=(svg,e)=>{ const m=svg.getScreenCTM(); if(!m) return null; const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; return p.matrixTransform(m.inverse()); };
   document.addEventListener("pointerdown", e=>{
+    if(state.panMap && state.draft){ const sv=e.target.closest&&e.target.closest("#paper svg"); if(sv){ const p=svgPt(sv,e); if(!p) return;
+      const o=state.draft.mapOff||{}; panDrag={svg:sv,x:p.x,y:p.y,e0:+o.e||0,n0:+o.n||0,id:e.pointerId}; try{ sv.setPointerCapture(e.pointerId); }catch(_){} e.preventDefault(); return; } }
     const el=e.target.closest&&e.target.closest("#paper [data-blk]"); if(!el) return;
     const svg=el.ownerSVGElement||el.closest("svg"), p=svgPt(svg,e); if(!p) return;
     drag={key:pickBlk(el.getAttribute("data-blk"),p), svg, x:p.x, y:p.y, dx:0, dy:0, id:e.pointerId, moved:false};
@@ -2031,6 +2056,8 @@ function adjRotate(val, abs){
     e.preventDefault();
   });
   document.addEventListener("pointermove", e=>{
+    if(panDrag&&e.pointerId===panDrag.id){ const L=state.lastL; if(!L) return; const sv=document.querySelector("#paper svg")||panDrag.svg, p=svgPt(sv,e); if(!p) return;
+      setMapOff(panDrag.e0+(p.x-panDrag.x)/100*L.mPerIn, panDrag.n0-(p.y-panDrag.y)/100*L.mPerIn); e.preventDefault(); return; }
     if(!drag||e.pointerId!==drag.id) return;
     const p=svgPt(drag.svg,e); if(!p) return;
     drag.dx=p.x-drag.x; drag.dy=p.y-drag.y;
@@ -2039,6 +2066,7 @@ function adjRotate(val, abs){
     e.preventDefault();
   });
   const end=e=>{
+    if(panDrag&&e.pointerId===panDrag.id){ panDrag=null; refreshEditorBits(); return; }
     if(!drag||e.pointerId!==drag.id) return;
     const dg=drag; drag=null;
     state.adjSel=dg.key;
@@ -2047,7 +2075,7 @@ function adjRotate(val, abs){
   };
   document.addEventListener("pointerup", end); document.addEventListener("pointercancel", end);
   // stop the page from scrolling while a finger is on a device
-  document.addEventListener("touchmove", e=>{ if(drag) e.preventDefault(); }, {passive:false});
+  document.addEventListener("touchmove", e=>{ if(drag||panDrag) e.preventDefault(); }, {passive:false});
   document.addEventListener("touchstart", e=>{ if(e.target.closest&&e.target.closest("#paper [data-blk]")) e.preventDefault(); }, {passive:false});
 })();
 document.addEventListener("click", e=>{
@@ -2056,6 +2084,10 @@ document.addEventListener("click", e=>{
   if(t.dataset.nudge){ const [ux,uy]=t.dataset.nudge.split(",").map(Number), L=state.lastL, m=(state.adjStep||1)/(L?L.mPerIn:20); return adjMove(ux*m, uy*m); }
   if(t.dataset.step){ state.adjStep=+t.dataset.step; const a=$("#adj"); if(a&&state.draft) a.innerHTML=adjHtml(state.draft); return; }
   if(t.dataset.rot) return adjRotate(+t.dataset.rot);
+  if(t.id==="btnPan"){ state.panMap=!state.panMap; const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); const pp=$("#paper"); if(pp) pp.classList.toggle("panning",state.panMap); return; }
+  if(t.id==="panReset") return setMapOff(0,0);
+  if(t.dataset.panstep){ state.panStep=+t.dataset.panstep; const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); return; }
+  if(t.dataset.pan){ const [ux,uy]=t.dataset.pan.split(",").map(Number), st=state.panStep||1, o=state.draft.mapOff||{}; return setMapOff((+o.e||0)+ux*st,(+o.n||0)+uy*st); }
   if(t.dataset.maprot) return setMapRot(t.dataset.maprot==="reset"?0:rotOf(state.draft)+(+t.dataset.maprot));
   if(t.id==="adjReset"){ adjDevs(state.draft).forEach(v=>{ delete v.pos; delete v.rot; if(v.llFrom==="drag"){ if(v.gps0){ v.lat=v.gps0.lat; v.lng=v.gps0.lng; v.acc=v.gps0.acc; } else { v.lat=""; v.lng=""; } delete v.llFrom; delete v.gps0; } }); scheduleSave(); refreshEditorBits(); return; }
   if(t.id==="adjDone"){ state.adjSel=null; refreshEditorBits(); }

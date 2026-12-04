@@ -292,8 +292,6 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
   <button type="button" class="fab-btn" id="fabBtn" aria-label="快速跳到" aria-expanded="false">☰</button>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script type="text/plain" id="gasSrc">
 /**
  * 路口設備紀錄 → 繪圖總表 自動上傳（Google Apps Script 接收端）
@@ -458,6 +456,13 @@ function out_(o) {
 "use strict";
 /* ---------- constants ---------- */
 const IN_ARTIFACT = !!(window.claude && window.claude.use);
+/* kani 2026-12-04 ④: Excel / Visio libraries are fetched only when needed, so the tool opens faster */
+const LIBS={jszip:["JSZip","https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"],exceljs:["ExcelJS","https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"]}, libP={};
+function needLib(n){ const [g,src]=LIBS[n]; if(window[g]) return Promise.resolve(); if(libP[n]) return libP[n];
+  return libP[n]=new Promise((res,rej)=>{ const el=document.createElement("script"); el.src=src; el.async=true;
+    el.onload=()=>window[g]?res():rej(new Error("元件載入失敗")); el.onerror=()=>{ delete libP[n]; el.remove(); rej(new Error(navigator.onLine===false?"沒有網路，匯出元件還沒下載過；請連上網路後再試一次":"匯出元件下載失敗，請檢查網路後再試一次")); };
+    document.head.appendChild(el); }); }
+const needZip=()=>needLib("jszip"), needXlsx=()=>needLib("exceljs");
 const TYPES = {
   box:   {name:"機箱",   short:"機箱", fill:"#4F81BD", text:"#FFFFFF", shape:"rect"},
   cam:   {name:"攝影機", short:"攝影機", fill:"#8DB4E2", text:"#1C2321", shape:"rect"},
@@ -845,8 +850,10 @@ function setMapRot(v){
   const d=state.draft; if(!d) return; const r=norm360(v); if(r) d.rotDeg=r; else delete d.rotDeg;
   const lab=document.getElementById("rotLab"); if(lab) lab.textContent=rotLabel(d);
   const sl=document.getElementById("f-rot"); if(sl && +sl.value!==r) sl.value=r;
-  scheduleSave(); refreshEditorBits();
+  scheduleSave(); refreshSoon();
 }
+let refreshRaf=0;
+function refreshSoon(){ if(refreshRaf) return; refreshRaf=requestAnimationFrame(()=>{ refreshRaf=0; refreshEditorBits(); }); }   // kani 2026-12-04 ②
 function refreshEditorBits(){
   const d=state.draft; if(!d) return;
   const h=$(".ed-head h2"); if(h) h.textContent=d.name||"未命名路口";
@@ -969,7 +976,12 @@ function layoutCore(site, map, refP){
   // devices with their own GPS fix are drawn at true offsets from the site point (north up)
   const offs={}; let far=0;
   const ROT=rotOf(site);
-  (site.devices||[]).forEach(d=>{ if(!isGpsDev(d)) return; const o=offsetM(site,d); if(o && !d.pos) offs[d.id]=o; });   // hand-placed devices keep their drawing spot
+  // kani 2026-12-04: once 機箱1 has been dragged to its true spot, devices located after that (phone GPS, same error) follow the same correction, so they land around the box
+  const bx0=(site.devices||[]).find(d=>d.type==="box"), bxMoved=!!(bx0&&bx0.llFrom==="drag");
+  let bxCorr=null; if(bxMoved&&bx0.gps0&&hasCoord(bx0.gps0)){ const a=offsetM(site,bx0), b=offsetM(site,bx0.gps0); if(a&&b) bxCorr={e:a.e-b.e,n:a.n-b.n}; }
+  (site.devices||[]).forEach(d=>{ if(!isGpsDev(d)) return; let o=offsetM(site,d);
+    if(o && d.boxFix && d!==bx0 && bxMoved){ if(!bxCorr) return; o={e:o.e+bxCorr.e,n:o.n+bxCorr.n}; }   // box had no GPS of its own → just group around it
+    if(o && !d.pos) offs[d.id]=o; });   // hand-placed devices keep their drawing spot
   // the drawing is centred on the located 機箱 (主機); without one, on the junction centre
   const brefOld=(site.devices||[]).find(d=>d.type==="box"&&offs[d.id]), oOld=brefOld?offs[brefOld.id]:{e:0,n:0};   // pre-posV2 rule (for old hand-placed spots)
   const refBox=(site.devices||[]).find(d=>d.type==="box")||null, refGeo=refBox?offsetM(site,refBox):null;
@@ -1001,9 +1013,11 @@ function layoutCore(site, map, refP){
   // kani 2026-12-03: turning the drawing turns only the base map (roads + NLSC map + north arrow), pivoting on 機箱1
   let rcx=cx, rcy=cy; if(refGeo&&ROT){ const rg=rotEN(refGeo,ROT); rcx=J.x-rg.e/mPerIn; rcy=J.y-rg.n/mPerIn; }
   const ocx=cx, ocy=cy; cx=rcx; cy=rcy;                      // road drawing below works around the turned junction
+  const piv=refGeo?{we:refGeo.e/mPerIn,wn:refGeo.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx,py:rcy};   // map turns around this point (機箱1, else the junction)
   if(map && map.geo){
-    const sh=map.shift||{dx:0,dy:0};
-    items.push({kind:"image",x:(FR.x0+FR.x1)/2+sh.dx,y:(FR.y0+FR.y1)/2+sh.dy,w:FR.x1-FR.x0,h:FR.y1-FR.y0,url:map.url,clipFR:!!map.shift,name:"底圖-國土測繪"});
+    const pl=map.place;
+    if(pl) items.push({kind:"image",x:pl.x,y:pl.y,w:pl.w,h:pl.h,url:map.url,clipFR:true,turn:pl.rot||0,px:rcx,py:rcy,name:"底圖-國土測繪"});
+    else items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:FR.x1-FR.x0,h:FR.y1-FR.y0,url:map.url,name:"底圖-國土測繪"});
     T(FR.x1-1.6,FR.y1-0.12,3.0,0.14,"底圖：內政部國土測繪中心 "+(NLSC_LAYERS[map.layer]||""),{size:6,color:"#5E6864",align:"right",name:"底圖來源"});
   } else if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
@@ -1205,7 +1219,7 @@ function layoutCore(site, map, refP){
   T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),{size:7,color:"#5E6864",name:"路型"});
   if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY}}; }
-  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy};
+  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv};
 }
 function devProps(site,d,extra){
   const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);
@@ -1273,7 +1287,8 @@ function svgItems(items,ox,oy,H,S,out){
     if(it.kind==="group"){ svgItems(it.children, ax-it.w/2, it.y+oy-it.h/2, H, S, out); return; }
     if(it.kind==="master"){ const P=VTPL.png[it.master], m=VTPL.masters[it.master]; const ss=P?P.s*S*Math.max(w/(m.w*S)||1,h/(m.h*S)||1):0; out.push(P?`<image href="${P.u}" x="${x+w/2-ss/2}" y="${y+h/2-ss/2}" width="${ss}" height="${ss}"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#DDE" stroke="${INK}" stroke-width="1"/>`);
       if(it.text&&String(it.text).trim()) out.push(`<text x="${ax*S}" y="${Y(it.y)}" font-size="${(it.size||9)*S/72}" fill="${INK}" text-anchor="middle" dominant-baseline="central">${esc(it.text)}</text>`); return; }
-    if(it.kind==="image"&&it.clipFR){ if(it.url) out.push(`<svg x="${FR.x0*S}" y="${Y(FR.y1)}" width="${(FR.x1-FR.x0)*S}" height="${(FR.y1-FR.y0)*S}" overflow="hidden"><image href="${esc(it.url)}" x="${x-FR.x0*S}" y="${y-Y(FR.y1)}" width="${w}" height="${h}" preserveAspectRatio="none"/></svg>`); return; }
+    if(it.kind==="image"&&it.clipFR){ if(it.url){ const tr=it.turn?` transform="rotate(${(+it.turn).toFixed(2)} ${((it.px+ox)*S-FR.x0*S).toFixed(1)} ${(Y(it.py)-Y(FR.y1)).toFixed(1)})"`:"";
+      out.push(`<svg x="${FR.x0*S}" y="${Y(FR.y1)}" width="${(FR.x1-FR.x0)*S}" height="${(FR.y1-FR.y0)*S}" overflow="hidden"><image href="${esc(it.url)}" x="${x-FR.x0*S}" y="${y-Y(FR.y1)}" width="${w}" height="${h}" preserveAspectRatio="none"${tr}/></svg>`); } return; }
     if(it.kind==="image"){ if(it.url) out.push(`<image href="${esc(it.url)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`); return; }
     if(it.kind==="rect") out.push(`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${(it.round||0)*S}" fill="${fill}" ${st}/>`);
     else if(it.kind==="ellipse") out.push(`<ellipse cx="${ax*S}" cy="${Y(it.y)}" rx="${w/2}" ry="${h/2}" fill="${fill}" ${st}/>`);
@@ -1401,6 +1416,7 @@ function flattenMasters(items){
   return out;
 }
 async function buildVsdx(entries){
+  await needZip();
   const zip=new JSZip(), X='<?xml version="1.0" encoding="utf-8" standalone="yes"?>\n';
   const tpl=await JSZip.loadAsync(VTPL.b64,{base64:true});
   for(const f of ["visio/document.xml","visio/theme/theme1.xml","visio/masters/masters.xml","visio/masters/_rels/masters.xml.rels"].concat(VTPL.files.map(f=>"visio/masters/"+f)))
@@ -1461,20 +1477,19 @@ const lat2px=(lat,z)=>{ const s=Math.sin(lat*Math.PI/180); return (0.5-Math.log(
 function nlscKey(site,L,layer){ const b=hasCoord(site.center)?site.center:site; return [layer,(+b.lat).toFixed(6),(+b.lng).toFixed(6),L.mPerIn.toFixed(3),L.rcx.toFixed(3),L.rcy.toFixed(3),L.rot||0].join("|"); }
 function loadTile(url){ return new Promise((res,rej)=>{ const im=new Image(); im.crossOrigin="anonymous"; const tm=setTimeout(()=>{ im.src=""; rej(new Error("timeout")); },15000);
   im.onload=()=>{ clearTimeout(tm); res(im); }; im.onerror=()=>{ clearTimeout(tm); rej(new Error("tile")); }; im.src=url; }); }
-async function buildNlscMap(site, L, layer){
+/* kani 2026-12-04 ①: tiles for a north-up area are fetched once; turning the drawing only re-cuts that picture on the phone (no new downloads) */
+const nlscBase={};   // key → Promise<{cv,cw,ux0,ux1,uy0,uy1}|null>
+function nlscBaseKey(site,L,layer){ const b=hasCoord(site.center)?site.center:site, P=L.piv||{we:0,wn:0,px:L.rcx,py:L.rcy}; return [layer,(+b.lat).toFixed(6),(+b.lng).toFixed(6),L.mPerIn.toFixed(3),P.we.toFixed(3),P.wn.toFixed(3),P.px.toFixed(3),P.py.toFixed(3)].join("|"); }
+async function fetchArea(site, layer, mPerIn, ux0, ux1, uy0, uy1){   // world inches from the site point → north-up canvas, or null
   const b=hasCoord(site.center)?site.center:site, t=wgsToTwd97(+b.lat,+b.lng);
-  const R=L.rot||0;
-  // world-inch box (relative to the junction) that holds the whole frame once turned
-  const cw0=[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>unrotEN({e:x-L.rcx,n:y-L.rcy},R));
-  const ux0=Math.min(...cw0.map(o=>o.e)), ux1=Math.max(...cw0.map(o=>o.e)), uy0=Math.min(...cw0.map(o=>o.n)), uy1=Math.max(...cw0.map(o=>o.n));
-  const ll=(ux,uy)=>twd97ToWgs(t[0]+ux*L.mPerIn, t[1]+uy*L.mPerIn);
+  const ll=(ux,uy)=>twd97ToWgs(t[0]+ux*mPerIn, t[1]+uy*mPerIn);
   const [latN,lonW]=ll(ux0,uy1), [latS,lonE]=ll(ux1,uy0);
-  const wantMpp=L.mPerIn/160, cosφ=Math.cos(+b.lat*Math.PI/180);
+  const wantMpp=mPerIn/160, cosφ=Math.cos(+b.lat*Math.PI/180);
   let z=Math.max(14,Math.min(19,Math.round(Math.log2(156543.03*cosφ/wantMpp))));
   for(;z>=15;z--){
     const x0=lon2px(lonW,z), x1=lon2px(lonE,z), y0=lat2px(latN,z), y1=lat2px(latS,z);
     const W=Math.round(x1-x0), H=Math.round(y1-y0); if(W<50||H<50) continue;
-    const scale=Math.min(1,2000/W), cw=Math.round(W*scale), ch=Math.round(H*scale);
+    const scale=Math.min(1,2400/Math.max(W,H)), cw=Math.round(W*scale), ch=Math.round(H*scale);
     const cv=document.createElement("canvas"); cv.width=cw; cv.height=ch; const g=cv.getContext("2d");
     g.fillStyle="#FFFFFF"; g.fillRect(0,0,cw,ch);
     const jobs=[]; let bad=0;
@@ -1484,38 +1499,58 @@ async function buildNlscMap(site, L, layer){
     }
     await Promise.all(jobs);
     if(bad>jobs.length/3) continue;                               // this zoom not served here → try one level out
-    let oc=cv, ow=cw, oh=ch;
-    if(R){   // turn the north-up tiles and cut out exactly the frame
-      const k=cw/(ux1-ux0); ow=Math.round((FR.x1-FR.x0)*k); oh=Math.round((FR.y1-FR.y0)*k);
-      oc=document.createElement("canvas"); oc.width=ow; oc.height=oh; const og=oc.getContext("2d");
-      og.fillStyle="#FFFFFF"; og.fillRect(0,0,ow,oh);
-      og.translate((L.rcx-FR.x0)*k,(FR.y1-L.rcy)*k); og.rotate(R*Math.PI/180);
-      og.drawImage(cv,ux0*k,-uy1*k,(ux1-ux0)*k,(uy1-uy0)*k);
-    }
-    const g2=oc.getContext("2d"); g2.setTransform(1,0,0,1,0,0);
-    if(layer==="EMAP"){ g2.fillStyle="rgba(255,255,255,0.25)"; g2.fillRect(0,0,ow,oh); }   // lighter, so the symbols stand out
-    let blob; try{ blob=await new Promise((res,rej)=>oc.toBlob(x=>x?res(x):rej(new Error("blob")),"image/jpeg",0.85)); }
-    catch(e){ throw new Error("cors"); }                          // tiles not readable by web pages
-    return {w:ow,h:oh,blob,url:URL.createObjectURL(blob),geo:true,layer};
+    return {cv,cw,ch,ux0,ux1,uy0,uy1};
   }
+  return null;
+}
+async function nlscFail(layer){
   if(navigator.onLine===false) throw new Error("offline");
   // every tile failed: if a plain (non-CORS) load works, the server just doesn't let pages read its tiles
   const plain=await new Promise(res=>{ const im=new Image(); const tm=setTimeout(()=>res(false),10000); im.onload=()=>{ clearTimeout(tm); res(true); }; im.onerror=()=>{ clearTimeout(tm); res(false); };
     im.src=`https://wmts.nlsc.gov.tw/wmts/${layer}/default/GoogleMapsCompatible/16/28067/54899?t=${Date.now()}`; });
   throw new Error(plain?"cors":"tiles");
 }
+async function buildNlscMap(site, L, layer){
+  const R=L.rot||0, bk=nlscBaseKey(site,L,layer);
+  let src;
+  if(!R && !nlscBase[bk]){   // north up and never turned: just the frame (fewest tiles)
+    src=await fetchArea(site,layer,L.mPerIn,FR.x0-L.rcx,FR.x1-L.rcx,FR.y0-L.rcy,FR.y1-L.rcy);
+  } else {                   // a square around the pivot that holds the frame at every angle
+    if(!nlscBase[bk]) nlscBase[bk]=(async()=>{ const P=L.piv||{we:0,wn:0,px:L.rcx,py:L.rcy};
+      const r=Math.max(...[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>Math.hypot(x-P.px,y-P.py)))+0.05;
+      return fetchArea(site,layer,L.mPerIn,P.we-r,P.we+r,P.wn-r,P.wn+r); })();
+    src=await nlscBase[bk]; if(!src) delete nlscBase[bk];
+  }
+  if(!src) await nlscFail(layer);
+  // cut out exactly the frame, turned
+  const k=src.cw/(src.ux1-src.ux0), ow=Math.round((FR.x1-FR.x0)*k), oh=Math.round((FR.y1-FR.y0)*k);
+  const oc=document.createElement("canvas"); oc.width=ow; oc.height=oh; const og=oc.getContext("2d");
+  og.fillStyle="#FFFFFF"; og.fillRect(0,0,ow,oh);
+  og.translate((L.rcx-FR.x0)*k,(FR.y1-L.rcy)*k); if(R) og.rotate(R*Math.PI/180);
+  og.drawImage(src.cv,src.ux0*k,-src.uy1*k,(src.ux1-src.ux0)*k,(src.uy1-src.uy0)*k);
+  og.setTransform(1,0,0,1,0,0);
+  if(layer==="EMAP"){ og.fillStyle="rgba(255,255,255,0.25)"; og.fillRect(0,0,ow,oh); }   // lighter, so the symbols stand out
+  let blob; try{ blob=await new Promise((res,rej)=>oc.toBlob(x=>x?res(x):rej(new Error("blob")),"image/jpeg",0.85)); }
+  catch(e){ throw new Error("cors"); }                          // tiles not readable by web pages
+  return {w:ow,h:oh,blob,url:URL.createObjectURL(blob),geo:true,layer};
+}
 function nlscMsg(code){ return code==="cors"?"國土測繪圖資不允許網頁直接擷取，請改用「＋ 放截圖當底圖」":code==="offline"?"沒有網路，暫時抓不到國土測繪底圖":"暫時抓不到國土測繪底圖（伺服器沒回應），稍後再試"; }
 /* returns the ready map, or null while it loads (the preview refreshes itself when it arrives) */
-const nlscLast={};
+const nlscLast={}, nlscTimer={};
 function nlscFor(site, onReady){
   const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
   const L=layoutSite(site,null), key=nlscKey(site,L,layer), c=nlscCache[key];
   const lk=site.id+"|"+layer, last=nlscLast[lk];
-  const shifted=()=>last&&Math.abs(last.mPerIn-L.mPerIn)<1e-9&&(last.rot||0)===(L.rot||0)&&last.base===geomKey(site)?Object.assign({},last.m,{shift:{dx:L.rcx-last.cx,dy:L.rcy-last.cy}}):null;
+  const shifted=()=>{ if(!last||last.base!==geomKey(site)) return null;   // stand-in: last map stretched to the new scale and turned to the new angle
+    const f=last.mPerIn/L.mPerIn, Fx=(FR.x0+FR.x1)/2, Fy=(FR.y0+FR.y1)/2, dr=(L.rot||0)-(last.rot||0);
+    const v={e:(Fx-last.cx)*f,n:(Fy-last.cy)*f};               // the SVG then turns the picture by dr around the junction
+    return Object.assign({},last.m,{place:{x:L.rcx+v.e,y:L.rcy+v.n,w:(FR.x1-FR.x0)*f,h:(FR.y1-FR.y0)*f,rot:dr}}); };
   if(c){ if(c.fail) return null; if(c.pending) return shifted(); nlscLast[lk]={m:c,cx:L.rcx,cy:L.rcy,mPerIn:L.mPerIn,rot:L.rot||0,base:geomKey(site)}; return c; }
-  nlscCache[key]={pending:true};
-  buildNlscMap(site,L,layer).then(m=>{ nlscCache[key]=m; state.nlscErr=null; onReady&&onReady(); })
-    .catch(e=>{ nlscCache[key]={fail:e.message}; state.nlscErr=nlscMsg(e.message); onReady&&onReady(); });
+  const go=()=>{ delete nlscTimer[lk]; if(nlscCache[key]) return; nlscCache[key]={pending:true};
+    buildNlscMap(site,L,layer).then(m=>{ nlscCache[key]=m; state.nlscErr=null; onReady&&onReady(); })
+      .catch(e=>{ nlscCache[key]={fail:e.message}; state.nlscErr=nlscMsg(e.message); onReady&&onReady(); }); };
+  clearTimeout(nlscTimer[lk]);
+  if(!last) go(); else nlscTimer[lk]=setTimeout(go, nlscBase[nlscBaseKey(site,L,layer)]?150:400);   // kani 2026-12-04 ③
   return shifted();
 }
 async function nlscForExport(site){
@@ -1545,6 +1580,7 @@ function mapForPreview(site){
 /* Visio only (kani 2026-12-01): one .vsdx (several 路口 = one file, one page each).
    Claude's page may not save .vsdx, so there the same file goes out alone inside a .zip. */
 async function visioFile(sites, base){
+  await needZip();
   const entries=[]; for(const s of sites) entries.push({site:s, map:await loadMap(s)});
   const vsdx=await buildVsdx(entries), name=safeName(base)+".vsdx";
   if(!IN_ARTIFACT) return {filename:name, data:vsdx};
@@ -1593,7 +1629,7 @@ function siteRows(sites, mode){
   return {rows, details};
 }
 async function buildXlsx(sites, mode){
-  if(typeof ExcelJS==="undefined") throw new Error("Excel 元件沒有載入，請重新整理頁面再試");
+  await needXlsx();
   const wb=new ExcelJS.Workbook(); wb.creator="路口設備紀錄"; wb.created=new Date();
   wb.calcProperties.fullCalcOnLoad=true;
   const FONT={name:"Microsoft JhengHei",size:10};
@@ -1916,6 +1952,7 @@ function locateDevice(site, dev, quiet){
   dev._locating=true; if(state.draft===site) renderEditor();
   gpsFix(fix=>{
     dev._locating=false; dev.lat=fix.lat; dev.lng=fix.lng; dev.acc=fix.accuracy; delete dev.pos; delete dev.llFrom; delete dev.gps0;
+    const bx0=(site.devices||[]).find(x=>x.type==="box"); if(bx0&&bx0!==dev&&bx0.llFrom==="drag") dev.boxFix=1; else delete dev.boxFix;   // kani 2026-12-04
     const c=cornerFromOffset(offsetM(site,dev)); if(c) dev.corner=c;
     if(state.draft===site){ scheduleSave(); renderEditor(); }
     toast(`${devLabel(site,dev)} 已定位（誤差約 ${fix.accuracy} 公尺${fix.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次「📍 定位此設備」，或直接拖到正確位置":""}）`);
@@ -2178,7 +2215,7 @@ document.addEventListener("input", e=>{
   if(el.id==="f-scale"){
     const v=Math.min(SCALE_MAX,Math.max(SCALE_MIN,Math.round(+el.value/SCALE_STEP)*SCALE_STEP)); state.draft.scaleM=v;
     const lab=document.getElementById("scaleLab"); if(lab) lab.textContent=v+" m";
-    scheduleSave(); return refreshEditorBits();
+    scheduleSave(); return refreshSoon();
   }
   if(el.dataset.arm!==undefined){
     if(!Array.isArray(state.draft.arms)||!state.draft.arms.length) state.draft.arms=armsOf(state.draft);
@@ -2504,11 +2541,15 @@ async function oneClickUpload(btn){
         done++;
       }
     } else {
-      for(const f of files){                                         // one file per request: smaller bodies, clear progress
-        if(btn) btn.textContent=`☁️ 上傳中 ${done+1}/${files.length}…`;
-        const j=await gasPost(gasCfg().url,{upload:{files:[{name:f.name,mime:f.mime,b64:f.b64}]}});
-        if(!Array.isArray(j.files)||!j.files.length) throw new Error("Apps Script 還是舊版程式碼，檔案沒有存進資料夾。請照「⚙️ 設定／檢查雲端連線」重新貼程式碼並部署「新版本」");
-        done++;
+      // kani 2026-12-04 ⑥: files go up together (up to 20 files / about 8 MB per request) instead of one request per file
+      const packs=[]; let cur=[], sz=0;
+      for(const f of files){ const n=f.b64.length; if(cur.length&&(cur.length>=20||sz+n>8e6)){ packs.push(cur); cur=[]; sz=0; } cur.push(f); sz+=n; }
+      if(cur.length) packs.push(cur);
+      for(const pk of packs){
+        if(btn) btn.textContent=packs.length>1?`☁️ 上傳中 ${done+1}～${done+pk.length}/${files.length}…`:`☁️ 上傳中（${files.length} 個檔案）…`;
+        const j=await gasPost(gasCfg().url,{upload:{files:pk.map(f=>({name:f.name,mime:f.mime,b64:f.b64}))}});
+        if(!Array.isArray(j.files)||j.files.length!==pk.length) throw new Error("Apps Script 還是舊版程式碼，檔案沒有存進資料夾。請照「⚙️ 設定／檢查雲端連線」重新貼程式碼並部署「新版本」");
+        done+=pk.length;
       }
     }
     state.sites.forEach(s=>queueCloud(s.id)); pushCloud();          // the 繪圖總表 in the same folder is refreshed too
@@ -2535,6 +2576,7 @@ const IMP_DEV=[["site","路口名稱*"],["type","設備類型*"],["kind","拍攝
 const DEV_TYPE_NAME={box:"主機",ifbox:"介面箱",cam:"攝影機"};
 const EXAMPLE_MARK="（範例）";
 async function buildImportTemplate(){
+  await needXlsx();
   const wb=new ExcelJS.Workbook(); wb.creator="路口設備紀錄";
   const head=(ws,cols)=>{ ws.addRow(cols.map(c=>c[1])); ws.getRow(1).font={bold:true}; ws.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7E1CD"}}; ws.columns.forEach(c=>{ c.width=16; }); ws.views=[{state:"frozen",ySplit:1}]; };
   const help=wb.addWorksheet("說明");
@@ -2567,6 +2609,7 @@ function sheetObjs(ws, cols){
   return out;
 }
 async function importXlsx(file){
+  await needXlsx();
   const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
   const skip=n=>!n||n.startsWith(EXAMPLE_MARK);
   const sites=sheetObjs(wb.getWorksheet("路口"),IMP_SITE).filter(o=>!skip(o.name));
@@ -2598,6 +2641,22 @@ document.addEventListener("click", async e=>{
 
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000);
+/* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
+const APP_VER="59", SW_CACHE="intersection-v1";
+if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
+  navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
+  const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;
+    try{ const r=await fetch(location.pathname+"?chk="+Date.now(),{cache:"no-store"}); if(!r.ok) return; const txt=await r.clone().text();
+      const m=txt.match(/const APP_VER="(\d+)"/); if(!m||+m[1]<=+APP_VER) return;
+      const bar=document.createElement("div"); bar.id="newVer";
+      bar.style.cssText="position:fixed;left:12px;right:12px;bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:9000;background:#1E4F8F;color:#fff;border-radius:12px;padding:10px 12px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 14px rgba(0,0,0,.25);font-size:14px";
+      bar.innerHTML=`<span style="flex:1">🆕 有新版（V${esc(m[1])}），資料不會不見</span><button type="button" class="btn small" style="background:#fff;color:#1E4F8F;border:0">點我更新</button>`;
+      bar.querySelector("button").onclick=async()=>{ try{ await flushSave(); const c=await caches.open(SW_CACHE); await c.put(new URL("./",location.href).href, r); }catch(e){} location.reload(); };
+      document.body.appendChild(bar);
+    }catch(e){} };
+  setTimeout(check, 5000); document.addEventListener("visibilitychange",()=>{ if(!document.hidden) check(); });
+}
+setTimeout(()=>{ const go=()=>{ needZip().catch(()=>{}); needXlsx().catch(()=>{}); }; window.requestIdleCallback?requestIdleCallback(go,{timeout:4000}):go(); }, 3000);   // ④ warm up in the background (also cached for offline use)
 setSync("busy","連線中…");
 (async()=>{
   const timer=setTimeout(()=>{ if(state.store!=="db"){ state.sites=lsLoad().map(normalize); sortSites(); setSync("",IN_ARTIFACT?"只存在這台裝置":"資料存在這支手機的瀏覽器"); render(); } }, 10000);

@@ -1096,14 +1096,18 @@ function layoutCore(site, map, refP){
     T(nx0+0.36*Math.sin(ra),ny0+0.36*Math.cos(ra),0.3,0.24,"N",{size:12,bold:true,name:"指北"}); }
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
-  const SYM_GAP=-0.02, BLK_GAP=-0.02, POLE_D=0.26;   // kani: a slight overlap is fine
+  const SYM_GAP=-0.02, BLK_GAP=0.03, POLE_D=0.26;   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
   const camW=d=>VTPL.masters[camMid(d.kind)].w, devW=d=>{ if(d.type==="label") return labelWH(d)[0]; const mid={box:"22",ifbox:"72",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"]; return VTPL.masters[r.mid].w*(r.k||1); } return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5,POLE_TXT.includes(d.type)&&String(d.text||"").trim()?Math.min(2.4,txtW(d.text.trim(),6)):0):0.5; };
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
   const manualB=[], blkInfo={};
   const sizeB=b=>{ const k=sizeK(b.dev||(b.devs&&b.devs[0])); b.k=k; b.w*=k; b.h*=k; return b; };
-  const isManual=(b,list)=>{ const q=epos(list[0]); if(!q) return false; manualB.push([b,Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)),Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y))]); return true; };
-  ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?POLE_D+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; sizeB(b); if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); });
+  const isManual=(b,list)=>{ const q=epos(list[0]); if(!q) return false;
+    let x=q.x+S.x; const y=q.y+S.y; for(let i=0;i<20;i++){ const same=manualB.find(([bb,mx,my,ox,oy])=>Math.abs(ox-x)<0.005&&Math.abs(oy-y)<0.005); if(!same) break; x+=same[0].w+0.02; }   // symbols saved on the very same spot (old group drags) sit side by side
+    manualB.push([b,Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,x)),Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,y)),x,y]); return true; };
+  // kani 2026-12-04: cameras on the same 桿 stay one group; cameras without a 桿號 are separate symbols (each can be dragged on its own)
+  ci.keys.forEach(k=>{ const g0=ci.groups[k], isPole=k.startsWith("p:");
+    (isPole?[g0]:g0.map(d=>[d])).forEach(g=>{ const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:isPole?k.slice(2):"",w:(isPole?POLE_D+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; sizeB(b); if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); }); });
   const devStart=items.length, ranges=[];
   [...(site.devices||[])].filter(d=>!(d._locating&&!hasCoord(d))&&d.type!=="cam"&&(d.type!=="range"||!ranges.push(d))).sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
     .forEach(d=>{ const b={kind:"dev",key:d.id,dev:d,w:devW(d),h:d.type==="label"?labelWH(d)[1]:0.42};
@@ -1169,14 +1173,18 @@ function layoutCore(site, map, refP){
   });
   let cxr=cx-hw+0.02; blocks.C.forEach(b=>{ place(b,cxr,cy-b.h/2); cxr+=b.w+0.04; });
   // GPS-located blocks: red star on the exact point, symbols beside it
-  const taken=[];
+  const taken=Object.values(blkInfo).map(v=>({x0:v.x0,y0:v.y0,x1:v.x0+v.w,y1:v.y0+v.h}));   // also keep clear of the symbols already arranged
   fixed.forEach(b=>{
     const rx=cx+b.e/mPerIn, ry=cy+b.n/mPerIn;
     const px=Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,rx)), py=Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,ry));
     if(Math.abs(px-rx)>0.05||Math.abs(py-ry)>0.05) offPage.push(b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、"));
     // kani 2026-12-02: the ★ sits in the middle of its symbols (block centred on the located point)
     let bx=Math.min(FR.x1-0.05-b.w,Math.max(FR.x0+0.05,px-b.w/2)), by=Math.min(FR.y1-0.05-b.h,Math.max(FR.y0+0.05,py-STAR_DY*(b.k||1)));
-    for(let k=0;k<12&&taken.some(r=>bx<r.x1&&bx+b.w>r.x0&&by<r.y1&&by+b.h>r.y0);k++) by+= (py>cy?1:-1)*0.3;
+    { // kani 2026-12-04: symbols located on the same spot spread out around it (side by side first), never off the frame
+      const hit=(x,y)=>taken.some(r=>x<r.x1&&x+b.w>r.x0&&y<r.y1&&y+b.h>r.y0), inF=(x,y)=>x>=FR.x0+0.05&&x+b.w<=FR.x1-0.05&&y>=FR.y0+0.05&&y+b.h<=FR.y1-0.05;
+      if(hit(bx,by)){ const sx=b.w+0.04, sy=b.h+0.04, c=[]; for(let r=1;r<=4;r++) for(let j=-r;j<=r;j++) for(let i=-r;i<=r;i++) if(Math.max(Math.abs(i),Math.abs(j))===r) c.push([i*sx,j*sy]);
+        c.sort((p,q)=>(Math.abs(p[1])*1.5+Math.abs(p[0]))-(Math.abs(q[1])*1.5+Math.abs(q[0])));
+        const f=c.find(([dx,dy])=>inF(bx+dx,by+dy)&&!hit(bx+dx,by+dy)); if(f){ bx+=f[0]; by+=f[1]; } } }
     taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
     place(b,bx,by);
     items.push({kind:"star",x:px,y:py,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["東西偏移(m)",Math.round(b.e*10)/10],["南北偏移(m)",Math.round(b.n*10)/10]]});
@@ -2742,7 +2750,7 @@ document.addEventListener("click", async e=>{
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="63", SW_CACHE="intersection-v1";
+const APP_VER="64", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;

@@ -835,7 +835,7 @@ function renderEditor(){
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn small" type="button" data-maprot="-90">↺ 90°</button><button class="btn small" type="button" data-maprot="90">↻ 90°</button><button class="btn small ghost" type="button" data-maprot="reset">回正北</button></div></div>
     <div id="panBox">${panHtml(d)}</div>
     <div id="adj">${adjHtml(d)}</div>
-    <p class="hint">放了機箱後，圖面會以「機箱1」為中心；拖動機箱時，道路、其他設備和底圖會一起跟著移動。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 0.1 m）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
+    <p class="hint">放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 0.1 m）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
       <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
       <button class="btn" type="button" id="btnPng">🖼️ 另存成圖片</button>
@@ -1004,7 +1004,10 @@ function layoutCore(site, map, refP){
   const J={x:cx,y:cy}, sOld={x:-oOld.e/mPerIn,y:-oOld.n/mPerIn};
   const epos=d=>{ const p=d.pos; if(!p||!isFinite(p.x)||!isFinite(p.y)) return null; return site.posV2?{x:+p.x,y:+p.y}:{x:+p.x-sOld.x,y:+p.y-sOld.y}; };   // junction frame
   let S={x:0,y:0}, refPending=false;
-  if(refBox){
+  // kani 2026-12-04: once 機箱1 has been dragged, the drawing centre is frozen (site.frame, metres from the site point) — moving 機箱1 no longer drags the whole drawing
+  const FRM=site.frame&&isFinite(site.frame.e)&&isFinite(site.frame.n)?{e:+site.frame.e,n:+site.frame.n}:null;
+  if(FRM) S={x:-FRM.e/mPerIn,y:-FRM.n/mPerIn};
+  else if(refBox){
     let P=null;
     if(refGeo) P={x:J.x+refGeo.e/mPerIn,y:J.y+refGeo.n/mPerIn};
     else if(epos(refBox)){ const q=epos(refBox), kb=sizeK(refBox); P={x:q.x+VTPL.masters["22"].w*kb/2,y:q.y+STAR_DY*kb}; }
@@ -1014,10 +1017,11 @@ function layoutCore(site, map, refP){
   }
   cx+=S.x; cy+=S.y;                                          // junction position relative to the 機箱
   // kani 2026-12-03: turning the drawing turns only the base map (roads + NLSC map + north arrow), pivoting on 機箱1
-  let rcx=cx, rcy=cy; if(refGeo&&ROT){ const rg=rotEN(refGeo,ROT); rcx=J.x-rg.e/mPerIn; rcy=J.y-rg.n/mPerIn; }
+  const pivW=FRM||refGeo;                                    // the map turns around the drawing centre
+  let rcx=cx, rcy=cy; if(pivW&&ROT){ const rg=rotEN(pivW,ROT); rcx=J.x-rg.e/mPerIn; rcy=J.y-rg.n/mPerIn; }
   const rcx0=rcx, rcy0=rcy, MO=mapOffIn(site,mPerIn); rcx+=MO.x; rcy+=MO.y;   // kani 2026-12-04: 拖底圖 — roads + NLSC map slide, devices stay
   const ocx=cx, ocy=cy; cx=rcx; cy=rcy;                      // road drawing below works around the turned junction
-  const piv=refGeo?{we:refGeo.e/mPerIn,wn:refGeo.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx0,py:rcy0};   // map turns around this point (機箱1, else the junction)
+  const piv=pivW?{we:pivW.e/mPerIn,wn:pivW.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx0,py:rcy0};   // map turns around this point (機箱1, else the junction)
   if(map && map.geo){
     const pl=map.place;
     if(pl) items.push({kind:"image",x:pl.x,y:pl.y,w:pl.w,h:pl.h,url:map.url,clipFR:true,turn:pl.rot||0,px:rcx,py:rcy,name:"底圖-國土測繪"});
@@ -1104,7 +1108,7 @@ function layoutCore(site, map, refP){
   [...(site.devices||[])].filter(d=>!(d._locating&&!hasCoord(d))&&d.type!=="cam"&&(d.type!=="range"||!ranges.push(d))).sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
     .forEach(d=>{ const b={kind:"dev",key:d.id,dev:d,w:devW(d),h:d.type==="label"?labelWH(d)[1]:0.42};
       sizeB(b);
-      if(d===refBox && !refPending){ if(refGeo){ b.e=refGeo.e; b.n=refGeo.n; fixed.unshift(b); } else manualB.push([b,J.x-b.w/2,J.y-STAR_DY*b.k]); return; }   // 機箱1 = drawing centre
+      if(d===refBox && !refPending && !FRM){ if(refGeo){ b.e=refGeo.e; b.n=refGeo.n; fixed.unshift(b); } else manualB.push([b,J.x-b.w/2,J.y-STAR_DY*b.k]); return; }   // 機箱1 = drawing centre
       if(!isManual(b,[d])&&!atGps(b,[d])) (blocks[d.corner]||blocks.NE).push(b); });
   const gap=0.15;
   const zones={}, CA=cornerAngles(arms);   // kani 2026-12-04: corner groups stay put when the drawing turns (only the base map turns)
@@ -1117,7 +1121,13 @@ function layoutCore(site, map, refP){
   // kani 2026-12-03: symbols without a spot of their own gather around 機箱1 (one group per corner), so they are easy to find
   let boxR=null;
   if(refBox && !refPending){
-    const kb=sizeK(refBox), bw=devW(refBox)*kb, G=0.08; boxR={x0:J.x-bw/2,y0:J.y-STAR_DY*kb,x1:J.x+bw/2,y1:J.y-STAR_DY*kb+0.42*kb};
+    const kb=sizeK(refBox), bw=devW(refBox)*kb, G=0.08;
+    let bc={x:J.x,y:J.y};                                      // 機箱1's ★ (drawing centre unless the centre is frozen)
+    if(FRM){ const q=epos(refBox); bc=q?{x:q.x+S.x+bw/2,y:q.y+S.y+STAR_DY*kb}:offs[refBox.id]?{x:ocx+offs[refBox.id].e/mPerIn,y:ocy+offs[refBox.id].n/mPerIn}:null; }
+    if(bc) boxR={x0:bc.x-bw/2,y0:bc.y-STAR_DY*kb,x1:bc.x+bw/2,y1:bc.y-STAR_DY*kb+0.42*kb};
+  }
+  if(boxR){
+    const G=0.08;
     [["NE",boxR.x1+G,boxR.y1+G,1,1],["NW",boxR.x0-G,boxR.y1+G,-1,1],["SE",boxR.x1+G,boxR.y0-G,1,-1],["SW",boxR.x0-G,boxR.y0-G,-1,-1]].forEach(([k,ax,ay,dx,dy])=>{
       zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0,Math.min(2.4, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15)))}; });
     blocks.SE=blocks.C.concat(blocks.SE); blocks.C=[];
@@ -2046,6 +2056,8 @@ function adjMove(dxIn, dyIn){
   const x=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,b.x0+dxIn)), y=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,b.y0+dyIn));
   const ll=pageToLL(d, L, x+b.w/2, y+STAR_DY*sizeK(adjDevs(d)[0]));      // the ★ sits in the middle of the symbols
   if(!d.posV2){ (d.devices||[]).forEach(v=>{ if(v.pos&&isFinite(v.pos.x)) v.pos={x:+(v.pos.x-(L.sOld?L.sOld.x:0)).toFixed(3),y:+(v.pos.y-(L.sOld?L.sOld.y:0)).toFixed(3)}; }); d.posV2=1; }
+  const bx1=(d.devices||[]).find(v=>v.type==="box");
+  if(bx1 && adjDevs(d).includes(bx1) && !d.frame) d.frame={e:+(-(L.sx||0)*L.mPerIn).toFixed(2),n:+(-(L.sy||0)*L.mPerIn).toFixed(2)};   // kani 2026-12-04: drawing stays where it is
   adjDevs(d).forEach(v=>{
     if(v.llFrom!=="drag" && hasCoord(v) && !v.gps0) v.gps0={lat:v.lat,lng:v.lng,acc:v.acc};
     v.pos={x:+(x-(L.sx||0)).toFixed(4),y:+(y-(L.sy||0)).toFixed(4)};   // 0.1 m steps stay exact
@@ -2730,7 +2742,7 @@ document.addEventListener("click", async e=>{
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="62", SW_CACHE="intersection-v1";
+const APP_VER="63", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;

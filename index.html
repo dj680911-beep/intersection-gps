@@ -505,7 +505,7 @@ const DEV_FIELDS = {
   lamp:  [["text","圖上文字（空白＝顯示桿號）"],["pole","桿號"],["place","位置說明"]],
   tpc:   [["text","圖上文字（空白＝顯示桿號）"],["pole","桿號"],["place","位置說明"]],
   house: [["place","門牌／說明"]],
-  label: [["text","文字內容"],["fsize","字級","select",["8","10","12","14","18","24"]]],
+  label: [["text","文字內容"],["fsize","字級","select",["12","6","8","10","14","18","24","30","36"]],["fcolor","顏色","select",["黑色","藍色","紅色","綠色"]]],   /* kani 2026-12-04: colour + more sizes */
   dome:  [["pole","桿號"],["place","位置說明"]],
   sig:   [["place","位置說明"]],
   ladder:[["place","位置說明"]],
@@ -514,7 +514,7 @@ const DEV_FIELDS = {
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
 const SHOW_SITE = ["dept","surveyor","surveyDate","name","address","ifboxPlace"];   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
-const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize"], dome:["pole"], sig:[], ladder:[], ir:["qty"], cop:["qty"], g4:["qty"], poe:["qty"]};
+const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:["qty"], cop:["qty"], g4:["qty"], poe:["qty"]};
 const SHOW_TYPES = ["box","cam","ifbox","ir","cop","poe","g4"];
 const SITE_FIELDS = [
   ["name","路口名稱",1],["drawNo","圖面編號"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],
@@ -835,7 +835,7 @@ function renderEditor(){
       <div class="row" style="gap:6px;margin-top:4px"><button class="btn small" type="button" data-maprot="-90">↺ 90°</button><button class="btn small" type="button" data-maprot="90">↻ 90°</button><button class="btn small ghost" type="button" data-maprot="reset">回正北</button></div></div>
     <div id="panBox">${panHtml(d)}</div>
     <div id="adj">${adjHtml(d)}</div>
-    <p class="hint">放了機箱後，圖面會以「機箱1」為中心；拖動機箱時，道路、其他設備和底圖會一起跟著移動。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置和轉動方向。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
+    <p class="hint">放了機箱後，圖面會以「機箱1」為中心；拖動機箱時，道路、其他設備和底圖會一起跟著移動。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 0.1 m）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
     <div class="row" style="margin-top:10px">
       <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
       <button class="btn" type="button" id="btnPng">🖼️ 另存成圖片</button>
@@ -1007,7 +1007,7 @@ function layoutCore(site, map, refP){
   if(refBox){
     let P=null;
     if(refGeo) P={x:J.x+refGeo.e/mPerIn,y:J.y+refGeo.n/mPerIn};
-    else if(epos(refBox)){ const q=epos(refBox); P={x:q.x+VTPL.masters["22"].w/2,y:q.y+STAR_DY}; }
+    else if(epos(refBox)){ const q=epos(refBox), kb=sizeK(refBox); P={x:q.x+VTPL.masters["22"].w*kb/2,y:q.y+STAR_DY*kb}; }
     else if(refP) P=refP; else refPending=true;
     if(P){ S={x:J.x-P.x,y:J.y-P.y};
       if(!refGeo){ S.x=Math.min(FR.x1-0.4-J.x,Math.max(FR.x0+0.4-J.x,S.x)); S.y=Math.min(FR.y1-0.4-J.y,Math.max(FR.y0+0.4-J.y,S.y)); } }
@@ -1097,31 +1097,36 @@ function layoutCore(site, map, refP){
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
   const manualB=[], blkInfo={};
+  const sizeB=b=>{ const k=sizeK(b.dev||(b.devs&&b.devs[0])); b.k=k; b.w*=k; b.h*=k; return b; };
   const isManual=(b,list)=>{ const q=epos(list[0]); if(!q) return false; manualB.push([b,Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)),Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y))]); return true; };
-  ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?POLE_D+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); });
+  ci.keys.forEach(k=>{ const g=ci.groups[k]; const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:k.startsWith("p:")?k.slice(2):"",w:(k.startsWith("p:")?POLE_D+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; sizeB(b); if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); });
   const devStart=items.length, ranges=[];
   [...(site.devices||[])].filter(d=>!(d._locating&&!hasCoord(d))&&d.type!=="cam"&&(d.type!=="range"||!ranges.push(d))).sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
     .forEach(d=>{ const b={kind:"dev",key:d.id,dev:d,w:devW(d),h:d.type==="label"?labelWH(d)[1]:0.42};
-      if(d===refBox && !refPending){ if(refGeo){ b.e=refGeo.e; b.n=refGeo.n; fixed.unshift(b); } else manualB.push([b,J.x-b.w/2,J.y-STAR_DY]); return; }   // 機箱1 = drawing centre
+      sizeB(b);
+      if(d===refBox && !refPending){ if(refGeo){ b.e=refGeo.e; b.n=refGeo.n; fixed.unshift(b); } else manualB.push([b,J.x-b.w/2,J.y-STAR_DY*b.k]); return; }   // 機箱1 = drawing centre
       if(!isManual(b,[d])&&!atGps(b,[d])) (blocks[d.corner]||blocks.NE).push(b); });
   const gap=0.15;
-  const zones={}, CA=cornerAngles(arms.map(a=>Object.assign({},a,{bearing:norm360(a.bearing+ROT)})));   // corner groups sit between the turned roads
+  const zones={}, CA=cornerAngles(arms);   // kani 2026-12-04: corner groups stay put when the drawing turns (only the base map turns)
   Object.keys(CA.angles).forEach(k=>{
     const f=CA.angles[k]*Math.PI/180, sx=Math.sin(f), sy=Math.cos(f);
     const dl=Math.max(15,Math.min(90,CA.delta[k]))*Math.PI/180, r=(hw+0.22)/Math.sin(dl);
-    const ax=rcx+sx*r, ay=rcy+sy*r, dx=sx>=-1e-9?1:-1, dy=sy>=-1e-9?1:-1;
+    const ax=ocx+sx*r, ay=ocy+sy*r, dx=sx>=-1e-9?1:-1, dy=sy>=-1e-9?1:-1;
     zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15))};
   });
   // kani 2026-12-03: symbols without a spot of their own gather around 機箱1 (one group per corner), so they are easy to find
   let boxR=null;
   if(refBox && !refPending){
-    const bw=devW(refBox), G=0.08; boxR={x0:J.x-bw/2,y0:J.y-STAR_DY,x1:J.x+bw/2,y1:J.y-STAR_DY+0.42};
+    const kb=sizeK(refBox), bw=devW(refBox)*kb, G=0.08; boxR={x0:J.x-bw/2,y0:J.y-STAR_DY*kb,x1:J.x+bw/2,y1:J.y-STAR_DY*kb+0.42*kb};
     [["NE",boxR.x1+G,boxR.y1+G,1,1],["NW",boxR.x0-G,boxR.y1+G,-1,1],["SE",boxR.x1+G,boxR.y0-G,1,-1],["SW",boxR.x0-G,boxR.y0-G,-1,-1]].forEach(([k,ax,ay,dx,dy])=>{
       zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0,Math.min(2.4, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15)))}; });
     blocks.SE=blocks.C.concat(blocks.SE); blocks.C=[];
   }
   const rot=(sh,d)=>{ if(+d.rot) sh.angle=-(+d.rot)*Math.PI/180; return sh; };   // d.rot = clockwise degrees
-  const place=(b,x0,y0)=>{ const st=items.length; place0(b,x0,y0); for(let i=st;i<items.length;i++) items[i].blk=b.key; blkInfo[b.key]={x0,y0,w:b.w,h:b.h,devIds:(b.devs||[b.dev]).map(d=>d.id)}; };
+  const place=(b,x0,y0)=>{ const st=items.length, k=b.k||1;
+    if(k!==1){ place0(Object.assign({},b,{w:b.w/k,h:b.h/k}),x0,y0); for(let i=st;i<items.length;i++){ const it=items[i]; it.x=x0+(it.x-x0)*k; it.y=y0+(it.y-y0)*k; scaleOne(it,k); } }   // drawn at normal size, then scaled from the block's corner
+    else place0(b,x0,y0);
+    for(let i=st;i<items.length;i++) items[i].blk=b.key; blkInfo[b.key]={x0,y0,w:b.w,h:b.h,devIds:(b.devs||[b.dev]).map(d=>d.id)}; };
   const place0=(b,x0,y0)=>{ // x0,y0 = bottom-left of block
     if(b.kind==="dev"){
       const d=b.dev, t=TYPES[d.type], label=devLabel(site,d);
@@ -1159,7 +1164,7 @@ function layoutCore(site, map, refP){
     const px=Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,rx)), py=Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,ry));
     if(Math.abs(px-rx)>0.05||Math.abs(py-ry)>0.05) offPage.push(b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、"));
     // kani 2026-12-02: the ★ sits in the middle of its symbols (block centred on the located point)
-    let bx=Math.min(FR.x1-0.05-b.w,Math.max(FR.x0+0.05,px-b.w/2)), by=Math.min(FR.y1-0.05-b.h,Math.max(FR.y0+0.05,py-STAR_DY));
+    let bx=Math.min(FR.x1-0.05-b.w,Math.max(FR.x0+0.05,px-b.w/2)), by=Math.min(FR.y1-0.05-b.h,Math.max(FR.y0+0.05,py-STAR_DY*(b.k||1)));
     for(let k=0;k<12&&taken.some(r=>bx<r.x1&&bx+b.w>r.x0&&by<r.y1&&by+b.h>r.y0);k++) by+= (py>cy?1:-1)*0.3;
     taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
     place(b,bx,by);
@@ -1167,7 +1172,7 @@ function layoutCore(site, map, refP){
   });
   // 拍攝範圍: centred on its camera unless dragged; inserted under everything else
   ranges.forEach(d=>{
-    const rr=RANGES[d.rk]||RANGES["全景範圍1"], m=VTPL.masters[rr.mid], b={kind:"dev",key:d.id,dev:d,w:m.w*(rr.k||1),h:m.h*(rr.k||1),range:true};   /* kani 2026-12-02: 車牌範圍 at half size */
+    const rr=RANGES[d.rk]||RANGES["全景範圍1"], m=VTPL.masters[rr.mid], b={kind:"dev",key:d.id,dev:d,w:m.w*(rr.k||1),h:m.h*(rr.k||1),range:true}; sizeB(b);   /* kani 2026-12-02: 車牌範圍 at half size */
     let x0, y0; const q=epos(d);
     if(q){ x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y)); }
     else { const cb=Object.values(blkInfo).find(v=>v.devIds.includes(d.cam)), mb=manualB.find(([bb])=>(bb.devs||[bb.dev]).some(v=>v.id===d.cam));
@@ -1178,7 +1183,7 @@ function layoutCore(site, map, refP){
   manualB.forEach(([b,x,y])=>{
     place(b,x,y);
     if(b.kind==="dev" && !isGpsDev(b.dev)) return;          // plain symbols: no location star
-    const px=x+b.w/2, py=y+STAR_DY, list=b.devs||[b.dev];   // ★ in the middle of the symbols
+    const px=x+b.w/2, py=y+STAR_DY*(b.k||1), list=b.devs||[b.dev];   // ★ in the middle of the symbols
     items.push({kind:"star",x:px,y:py,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["來源","現場指定（拖曳）"]].concat(hasCoord(list[0])?[["Y北緯",fmt6(list[0].lat)],["x東經",fmt6(list[0].lng)]]:[])});
   });
   if(!(map && map.w && map.h) || map.geo){
@@ -1222,7 +1227,7 @@ function layoutCore(site, map, refP){
   T(9.3,6.5,4.0,0.2,located?"★ 為 GPS 定位點，設備依座標自動標記；未定位的設備依角落示意":"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
   T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),{size:7,color:"#5E6864",name:"路型"});
   if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
-  if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY}}; }
+  if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY*sizeK(refBox)}}; }
   return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y)};
 }
 function devProps(site,d,extra){
@@ -1231,9 +1236,14 @@ function devProps(site,d,extra){
   if(d.note) props.push(["備註",d.note]);
   return props;
 }
-const STAR_DY=0.27;
+const STAR_DY=0.27;   // height of the symbols' middle above a block's bottom edge
 const MAPOFF_MAX_IN=1.5;   // 拖底圖 limit (drawing inches each way) — fine-tuning, and the fetched map has room for it
-function mapOffIn(site,mPerIn){ const o=site.mapOff; if(!o) return {x:0,y:0}; const c=v=>Math.max(-MAPOFF_MAX_IN,Math.min(MAPOFF_MAX_IN,(+v||0)/mPerIn)); return {x:c(o.e),y:c(o.n)}; }   // height of the symbols' middle above a block's bottom edge (code labels sit higher)
+function mapOffIn(site,mPerIn){ const o=site.mapOff; if(!o) return {x:0,y:0}; const c=v=>Math.max(-MAPOFF_MAX_IN,Math.min(MAPOFF_MAX_IN,(+v||0)/mPerIn)); return {x:c(o.e),y:c(o.n)}; }
+/* kani 2026-12-04: each symbol can be resized on the drawing (d.size, 1 = normal) */
+const SIZE_MIN=0.4, SIZE_MAX=3;
+const sizeK=d=>{ const v=+(d&&d.size); return v>0?Math.max(SIZE_MIN,Math.min(SIZE_MAX,v)):1; };
+function scaleKids(it,k){ (it.children||[]).forEach(c=>{ c.x*=k; c.y*=k; scaleOne(c,k); }); }
+function scaleOne(it,k){ it.w*=k; it.h*=k; if(it.size) it.size*=k; if(it.fontPt) it.fontPt*=k; if(it.pts) it.pts=it.pts.map(([x,y])=>[x*k,y*k]); scaleKids(it,k); }   // height of the symbols' middle above a block's bottom edge (code labels sit higher)
 const MASTER_ANGLE={"29":-1.30899693899575,"68":3.141592653589801};   // top-shape Angle inside the stencil masters (master26.xml 車牌)
 function mShape(mid,x,y,o){ const m=VTPL.masters[mid]; return Object.assign({kind:"master",master:mid,x,y,w:m.w,h:m.h,name:m.name},o||{}); }
 function mScaled(mid,k,o){ const m=VTPL.masters[mid]; return mShape(mid,0,0,Object.assign({w:m.w*k,h:m.h*k},o||{})); }
@@ -1253,10 +1263,11 @@ function ifboxSym(sz,label){
   return {kind:"group",w:sz,h:sz+(label?0.13:0),children:kids,name:"介面箱"};
 }
 const labelSize=d=>+d.fsize||12;
+const LABEL_COLORS={"黑色":"#1C2321","藍色":"#1F5FD1","紅色":"#E5322D","綠色":"#1E8E3E"};
 const labelWH=d=>{ const pt=labelSize(d), t=String(d.text||"文字"); let n=0; for(const ch of t) n+=/[\x00-\xff]/.test(ch)?0.55:1; return [Math.max(0.3,n*pt/72+0.12), pt/72*1.5]; };
 function devShape(site,d,x,y,w,h,label){
   const t=TYPES[d.type];
-  if(d.type==="label"){ const [lw,lh]=labelWH(d); return {kind:"text",x,y,w:lw,h:lh,text:String(d.text||"文字"),size:labelSize(d),bold:true,color:INK,align:"center",name:"文字",props:[["設備種類","文字"]]}; }
+  if(d.type==="label"){ const [lw,lh]=labelWH(d); return {kind:"text",x,y,w:lw,h:lh,text:String(d.text||"文字"),size:labelSize(d),bold:true,color:LABEL_COLORS[d.fcolor]||INK,align:"center",name:"文字",props:[["設備種類","文字"]]}; }
   if(t.plain){ const q=qtyOf(d), pr=[["設備種類",t.name]].concat(COUNT_TYPES.includes(d.type)?[["數量",q]]:[],d.place?[["位置說明",d.place]]:[]);
     return q>1?mLabeled(t.mid,"×"+q,{x,y,name:label,props:pr}):mShape(t.mid,x,y,{name:label,props:pr}); }
   if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?inf.code:" ",size:9,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
@@ -1986,7 +1997,7 @@ function panHtml(d){
     <div class="adj" style="margin-top:0"><div class="pad" aria-label="微調底圖"><span></span><button class="btn" type="button" data-pan="0,1" aria-label="底圖往上">↑</button><span></span>
       <button class="btn" type="button" data-pan="-1,0" aria-label="底圖往左">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${st} m</span><button class="btn" type="button" data-pan="1,0" aria-label="底圖往右">→</button>
       <span></span><button class="btn" type="button" data-pan="0,-1" aria-label="底圖往下">↓</button><span></span></div>
-      <div class="seg" role="group" aria-label="每次移動">${[0.5,1,5].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${v} m</button>`).join("")}</div></div>`:""}</div>`;
+      <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${v} m</button>`).join("")}</div><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>`:""}</div>`;
 }
 function setMapOff(e,n){
   const d=state.draft; if(!d) return; const lim=MAPOFF_MAX_IN*scaleOf(d)/5, c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
@@ -1997,15 +2008,18 @@ function adjHtml(d){
   const devs=adjDevs(d);
   if(!devs.length) return "";
   const ci=camInfo(d), names=devs.map(x=>x.type==="cam"?(ci.info[x.id]||{}).code||"攝影機":devLabel(d,x)).join("、");
-  const rot=Math.round(+devs[0].rot||0), step=state.adjStep||1, moved=devs.some(x=>x.pos||+x.rot);
+  const rot=Math.round(+devs[0].rot||0), step=state.adjStep||1, moved=devs.some(x=>x.pos||+x.rot);   // (大小 has its own 原尺寸 button)
   return `<div class="adj"><div style="flex:1 1 100%;font-size:13px">已選取：<b>${esc(names)}</b>${devs.length>1?"（同一支桿一起移動）":""}</div>
     <div class="pad" aria-label="微調位置"><span></span><button class="btn" type="button" data-nudge="0,1" aria-label="往北">↑</button><span></span>
       <button class="btn" type="button" data-nudge="-1,0" aria-label="往西">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${step} m</span><button class="btn" type="button" data-nudge="1,0" aria-label="往東">→</button>
       <span></span><button class="btn" type="button" data-nudge="0,-1" aria-label="往南">↓</button><span></span></div>
     <div style="display:flex;flex-direction:column;gap:6px">
-      <div class="seg" role="group" aria-label="每次移動">${[0.5,1,5].map(v=>`<button type="button" data-step="${v}" class="${step===v?"on":""}">${v} m</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5].map(v=>`<button type="button" data-step="${v}" class="${step===v?"on":""}">${v} m</button>`).join("")}</div>
       <div class="row" style="gap:4px"><button class="btn small" type="button" data-rot="-15">⟲15°</button><button class="btn small" type="button" data-rot="-5">⟲5°</button><b id="adjDeg" style="min-width:44px;text-align:center">${rot}°</b><button class="btn small" type="button" data-rot="5">⟳5°</button><button class="btn small" type="button" data-rot="15">⟳15°</button></div>
       <input type="range" min="-180" max="180" step="1" value="${rot}" id="adjRot" aria-label="轉動角度">
+      <div class="row" style="gap:4px;align-items:center"><span style="font-size:13px">大小</span><button class="btn small" type="button" data-size="-0.1" aria-label="縮小">－</button><b id="adjSize" style="min-width:48px;text-align:center">${Math.round(sizeK(devs[0])*100)}%</b><button class="btn small" type="button" data-size="0.1" aria-label="放大">＋</button>${sizeK(devs[0])!==1?`<button class="btn small ghost" type="button" data-size="reset">原尺寸</button>`:""}</div>
+      <input type="range" min="${SIZE_MIN*100}" max="${SIZE_MAX*100}" step="5" value="${Math.round(sizeK(devs[0])*100)}" id="adjSizeR" aria-label="圖示大小（%）">
+      <div class="row" style="gap:4px"><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>
       <div class="row" style="gap:4px">${moved?`<button class="btn small ghost" type="button" id="adjReset">恢復自動位置</button>`:""}<button class="btn small ghost" type="button" id="adjDone">完成</button></div>
     </div></div>`;
 }
@@ -2018,14 +2032,21 @@ function pageToLL(site, L, px, py){
 function adjMove(dxIn, dyIn){
   const d=state.draft, L=state.lastL, b=L&&L.blocks[state.adjSel]; if(!b) return;
   const x=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,b.x0+dxIn)), y=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,b.y0+dyIn));
-  const ll=pageToLL(d, L, x+b.w/2, y+STAR_DY);      // the ★ sits in the middle of the symbols
+  const ll=pageToLL(d, L, x+b.w/2, y+STAR_DY*sizeK(adjDevs(d)[0]));      // the ★ sits in the middle of the symbols
   if(!d.posV2){ (d.devices||[]).forEach(v=>{ if(v.pos&&isFinite(v.pos.x)) v.pos={x:+(v.pos.x-(L.sOld?L.sOld.x:0)).toFixed(3),y:+(v.pos.y-(L.sOld?L.sOld.y:0)).toFixed(3)}; }); d.posV2=1; }
   adjDevs(d).forEach(v=>{
     if(v.llFrom!=="drag" && hasCoord(v) && !v.gps0) v.gps0={lat:v.lat,lng:v.lng,acc:v.acc};
-    v.pos={x:+(x-(L.sx||0)).toFixed(3),y:+(y-(L.sy||0)).toFixed(3)};
+    v.pos={x:+(x-(L.sx||0)).toFixed(4),y:+(y-(L.sy||0)).toFixed(4)};   // 0.1 m steps stay exact
     if(ll && isGpsDev(v)){ v.lat=ll[0]; v.lng=ll[1]; v.llFrom="drag"; delete v.acc; }
   });
   scheduleSave(); refreshEditorBits();
+}
+function adjSize(v, redrawPanel){   // kani 2026-12-04
+  const k=Math.round(Math.max(SIZE_MIN,Math.min(SIZE_MAX,v))*100)/100, devs=adjDevs(state.draft), k0=sizeK(devs[0]), L=state.lastL, bi=L&&L.blocks[state.adjSel];
+  if(bi&&k!==k0) devs.forEach(x=>{ if(x.pos&&isFinite(x.pos.x)){ const f=1-k/k0; x.pos={x:+(+x.pos.x+bi.w*f/2).toFixed(4),y:+(+x.pos.y+bi.h*f/2).toFixed(4)}; } });   // hand-placed: grow around the middle
+  devs.forEach(x=>{ if(k===1) delete x.size; else x.size=k; });
+  const g=$("#adjSize"); if(g) g.textContent=Math.round(k*100)+"%"; const r=$("#adjSizeR"); if(r&&+r.value!==Math.round(k*100)) r.value=Math.round(k*100);
+  scheduleSave(); if(redrawPanel) refreshEditorBits(); else { const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); }
 }
 function adjRotate(val, abs){
   adjDevs(state.draft).forEach(v=>{ let r=abs?val:(+v.rot||0)+val; r=((r+180)%360+360)%360-180; v.rot=r; });
@@ -2057,11 +2078,12 @@ function adjRotate(val, abs){
   });
   document.addEventListener("pointermove", e=>{
     if(panDrag&&e.pointerId===panDrag.id){ const L=state.lastL; if(!L) return; const sv=document.querySelector("#paper svg")||panDrag.svg, p=svgPt(sv,e); if(!p) return;
-      setMapOff(panDrag.e0+(p.x-panDrag.x)/100*L.mPerIn, panDrag.n0-(p.y-panDrag.y)/100*L.mPerIn); e.preventDefault(); return; }
+      const k=state.fine?0.25:1; setMapOff(panDrag.e0+(p.x-panDrag.x)*k/100*L.mPerIn, panDrag.n0-(p.y-panDrag.y)*k/100*L.mPerIn); e.preventDefault(); return; }
     if(!drag||e.pointerId!==drag.id) return;
     const p=svgPt(drag.svg,e); if(!p) return;
-    drag.dx=p.x-drag.x; drag.dy=p.y-drag.y;
-    if(Math.hypot(drag.dx,drag.dy)>6) drag.moved=true;
+    const k=state.fine?0.25:1;                                   // kani 2026-12-04: 🎯 精細拖曳 moves 1/4 of the finger
+    if(Math.hypot(p.x-drag.x,p.y-drag.y)>6) drag.moved=true;
+    drag.dx=(p.x-drag.x)*k; drag.dy=(p.y-drag.y)*k;
     if(drag.moved) drag.svg.querySelectorAll(`[data-blk="${CSS.escape(drag.key)}"]`).forEach(g=>g.setAttribute("transform",`translate(${drag.dx} ${drag.dy})`));
     e.preventDefault();
   });
@@ -2084,14 +2106,17 @@ document.addEventListener("click", e=>{
   if(t.dataset.nudge){ const [ux,uy]=t.dataset.nudge.split(",").map(Number), L=state.lastL, m=(state.adjStep||1)/(L?L.mPerIn:20); return adjMove(ux*m, uy*m); }
   if(t.dataset.step){ state.adjStep=+t.dataset.step; const a=$("#adj"); if(a&&state.draft) a.innerHTML=adjHtml(state.draft); return; }
   if(t.dataset.rot) return adjRotate(+t.dataset.rot);
+  if(t.dataset.size) return adjSize(t.dataset.size==="reset"?1:sizeK(adjDevs(state.draft)[0])+(+t.dataset.size), true);
   if(t.id==="btnPan"){ state.panMap=!state.panMap; const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); const pp=$("#paper"); if(pp) pp.classList.toggle("panning",state.panMap); return; }
   if(t.id==="panReset") return setMapOff(0,0);
+  if(t.dataset.fine){ state.fine=!state.fine; const aj=$("#adj"); if(aj) aj.innerHTML=adjHtml(state.draft); const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); return; }
   if(t.dataset.panstep){ state.panStep=+t.dataset.panstep; const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); return; }
   if(t.dataset.pan){ const [ux,uy]=t.dataset.pan.split(",").map(Number), st=state.panStep||1, o=state.draft.mapOff||{}; return setMapOff((+o.e||0)+ux*st,(+o.n||0)+uy*st); }
   if(t.dataset.maprot) return setMapRot(t.dataset.maprot==="reset"?0:rotOf(state.draft)+(+t.dataset.maprot));
   if(t.id==="adjReset"){ adjDevs(state.draft).forEach(v=>{ delete v.pos; delete v.rot; if(v.llFrom==="drag"){ if(v.gps0){ v.lat=v.gps0.lat; v.lng=v.gps0.lng; v.acc=v.gps0.acc; } else { v.lat=""; v.lng=""; } delete v.llFrom; delete v.gps0; } }); scheduleSave(); refreshEditorBits(); return; }
   if(t.id==="adjDone"){ state.adjSel=null; refreshEditorBits(); }
 });
+document.addEventListener("input", e=>{ if(e.target.id==="adjSizeR") return adjSize(+e.target.value/100, false); });
 document.addEventListener("input", e=>{ if(e.target.id==="adjRot"){ const v=+e.target.value; adjDevs(state.draft).forEach(x=>{ x.rot=v; }); const g=$("#adjDeg"); if(g) g.textContent=v+"°"; const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); scheduleSave(); } });
 
 /* ---------- pop-up form right after a device is added ---------- */
@@ -2674,7 +2699,7 @@ document.addEventListener("click", async e=>{
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="59", SW_CACHE="intersection-v1";
+const APP_VER="61", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;

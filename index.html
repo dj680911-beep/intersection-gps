@@ -1329,8 +1329,8 @@ function devProps(site,d,extra){
   return props;
 }
 const STAR_DY=0.27;   // height of the symbols' middle above a block's bottom edge
-const MAPOFF_MAX_IN=1.5;   // 拖底圖 limit (drawing inches each way) — fine-tuning, and the fetched map has room for it
-function mapOffIn(site,mPerIn){ const o=site.mapOff; if(!o) return {x:0,y:0}; const c=v=>Math.max(-MAPOFF_MAX_IN,Math.min(MAPOFF_MAX_IN,(+v||0)/mPerIn)); return {x:c(o.e),y:c(o.n)}; }
+const MAPOFF_MAX_M=100;   // kani 2026-12-09: 拖底圖 up to 100 m each way (was ±1.5 in), whatever the scale; the fetched map and road lines have room for it
+function mapOffIn(site,mPerIn){ const o=site.mapOff; if(!o) return {x:0,y:0}; const c=v=>Math.max(-MAPOFF_MAX_M,Math.min(MAPOFF_MAX_M,+v||0))/mPerIn; return {x:c(o.e),y:c(o.n)}; }
 /* kani 2026-12-04: each symbol can be resized on the drawing (d.size, 1 = normal) */
 const SIZE_MIN=0.4, SIZE_MAX=3;
 const TYPE_K={sig:1.5};   // kani 2026-12-09: 號誌桿 drawn 1.5× by default (微調「大小」still multiplies on top)
@@ -1658,7 +1658,7 @@ async function buildNlscMap(site, L, layer){
     src=await fetchArea(site,layer,L.mPerIn,FR.x0-L.rcx,FR.x1-L.rcx,FR.y0-L.rcy,FR.y1-L.rcy);
   } else {                   // a square around the pivot that holds the frame at every angle
     if(!nlscBase[bk]) nlscBase[bk]=(async()=>{ const P=L.piv||{we:0,wn:0,px:L.rcx,py:L.rcy};
-      const r=Math.max(...[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>Math.hypot(x-P.px,y-P.py)))+0.05+(L.moff?MAPOFF_MAX_IN*1.5:0);
+      const r=Math.max(...[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>Math.hypot(x-P.px,y-P.py)))+0.05+(L.moff?MAPOFF_MAX_M/L.mPerIn*1.1:0);
       return fetchArea(site,layer,L.mPerIn,P.we-r,P.we+r,P.wn-r,P.wn+r); })();
     src=await nlscBase[bk]; if(!src) delete nlscBase[bk];
   }
@@ -1883,7 +1883,7 @@ const HW_RANK={service:9,motorway:1,trunk:1,primary:2,secondary:3,tertiary:4,unc
 const ROAD_CACHE="intersection-roads-v1";
 /* kani 2026-12-09 (定位搜尋很慢): before, one locate sent up to three Overpass queries (120 m for the road type,
    450 m for the road lines, then 450 m again around the junction centre), each to all five servers.
-   Now there is one 450 m query per place (shared while it is running and reused within 60 m),
+   Now there is one GEOM_R (560 m) query per place (shared while it is running and reused within 60 m),
    and the 120 m road-type check is cut out of it locally. */
 const WAYS_NEAR_M=60, waysMem=[];
 const distM=(a,b,c,d)=>Math.hypot((c-a)*111320,(d-b)*111320*Math.cos(a*Math.PI/180));
@@ -1933,7 +1933,7 @@ async function fetchRoads(lat,lng,radius){
 }
 /* kani 2026-12-02: the road drawing follows the real streets (same as the 國土測繪 map) — OSM road centre lines,
    drawn to the true scale with their real width, so they line up with the base map and zoom with it */
-const GEOM_R=450, GEOM_CACHE="intersection-roadgeom-v1", geomMem={};
+const GEOM_R=560,   /* kani 2026-12-09: 450→560 m so a 100 m 拖底圖 at the 350 m scale still has roads to the frame edge */ GEOM_CACHE="intersection-roadgeom-v1", geomMem={};
 const geomBase=site=>hasCoord(site.center)?site.center:(hasCoord(site)?site:null);
 const geomKey=site=>{ const b=geomBase(site); return b?(+b.lat).toFixed(4)+","+(+b.lng).toFixed(4):""; };
 async function fetchGeom(site){
@@ -2146,14 +2146,14 @@ function panHtml(d){
   return `<div class="field" style="margin:10px 0 4px"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
     <button class="btn small${on?" primary":""}" type="button" id="btnPan" aria-pressed="${on}">🗺️ 拖底圖${on?"：開":""}</button>
     ${moved?`<span class="hint" style="margin:0">已移 ${Math.abs(Math.round(+o.e||0))} m ${(+o.e||0)>=0?"東":"西"}、${Math.abs(Math.round(+o.n||0))} m ${(+o.n||0)>=0?"北":"南"}</span><button class="btn small ghost" type="button" id="panReset">底圖回原位</button>`:""}</div>
-    ${on?`<p class="hint" style="margin:6px 0">打開時，用手指在圖上拖曳就會移動<b>底圖和道路</b>（設備不動）；最多可移約 ${Math.round(MAPOFF_MAX_IN*scaleOf(d)/5)} m。也可以用下方按鈕微調，好了再按一次「🗺️ 拖底圖」關掉。</p>
+    ${on?`<p class="hint" style="margin:6px 0">打開時，用手指在圖上拖曳就會移動<b>底圖和道路</b>（設備不動）；每個方向最多可移 ${MAPOFF_MAX_M} m。也可以用下方按鈕微調，好了再按一次「🗺️ 拖底圖」關掉。</p>
     <div class="adj" style="margin-top:0"><div class="pad" aria-label="微調底圖"><span></span><button class="btn" type="button" data-pan="0,1" aria-label="底圖往上">↑</button><span></span>
       <button class="btn" type="button" data-pan="-1,0" aria-label="底圖往左">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${st} m</span><button class="btn" type="button" data-pan="1,0" aria-label="底圖往右">→</button>
       <span></span><button class="btn" type="button" data-pan="0,-1" aria-label="底圖往下">↓</button><span></span></div>
-      <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${v} m</button>`).join("")}</div><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>`:""}</div>`;
+      <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5,10].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${v} m</button>`).join("")}</div><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>`:""}</div>`;
 }
 function setMapOff(e,n){
-  const d=state.draft; if(!d) return; const lim=MAPOFF_MAX_IN*scaleOf(d)/5, c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
+  const d=state.draft; if(!d) return; const lim=MAPOFF_MAX_M, c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
   const o={e:c(e),n:c(n)}; if(o.e||o.n) d.mapOff=o; else delete d.mapOff;
   scheduleSave(); refreshSoon();
 }
@@ -3109,7 +3109,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="74", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="75", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

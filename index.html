@@ -787,7 +787,7 @@ function renderEditor(){
   <section class="card" id="sec2"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
     <p class="hint" style="margin:0 0 8px">定位完成後會自動查詢周邊道路（OpenStreetMap 圖資），判斷路型、每條路的方向和路名，路口中心也會對齊實際交叉點。</p>
     <div class="row">
-      <span>目前路型：<b id="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
+      <span>目前路型：<b class="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
       <button class="btn small" type="button" id="btnRoadAuto" ${!hasLL||state.roadBusy?"disabled":""}>${state.roadBusy?"查詢中…":"🔄 重新自動判斷"}</button>
     </div>
     ${state.roadMsg?`<p class="msg ${state.roadMsg.kind}">${esc(state.roadMsg.text)}</p>`:(!hasLL?`<p class="hint">先完成第 1 步定位，就會自動判斷。</p>`:"")}
@@ -795,7 +795,7 @@ function renderEditor(){
     <details style="margin-top:10px" ${d.roadAuto||!hasLL?"":"open"}><summary class="hint" style="cursor:pointer;margin:0">判斷不對？手動調整路型</summary>
     <div style="margin-top:10px">
     <div class="row tpls">${ROAD_TPL.map(t=>`<button type="button" class="btn small ${matchTpl(d)===t?"primary":""}" data-tpl="${t[0]}">${t[1]}</button>`).join("")}</div>
-    <p class="hint">目前路型：<b id="roadType">${esc(roadTypeName(d))}</b></p>
+    <p class="hint">目前路型：<b class="roadType">${esc(roadTypeName(d))}</b></p>
     <div class="arms">${armsOf(d).map((a,i,arr)=>`<div class="arm"><div class="field"><label for="arm-${i}-b">第 ${i+1} 條路方向：<b id="arm-${i}-lab">${a.bearing}°（${compass(a.bearing)}）</b></label><input type="range" id="arm-${i}-b" min="0" max="359" step="1" value="${a.bearing}" data-arm="${i}" data-ak="bearing"></div><div class="field"><label for="arm-${i}-n">路名</label><input id="arm-${i}-n" value="${esc(a.name)}" data-arm="${i}" data-ak="name" placeholder="例：中山路" autocomplete="off"></div><div class="field"><label for="arm-${i}-w">路寬(m)</label><input id="arm-${i}-w" type="number" inputmode="decimal" min="3" max="80" step="1" value="${a.widthM}" data-arm="${i}" data-ak="widthM"></div><button type="button" class="btn small ghost" data-armdel="${i}" ${arr.length<=2?"disabled":""} aria-label="移除第 ${i+1} 條路">移除</button></div>`).join("")}</div>
     <button class="btn small" type="button" id="btnArmAdd">＋ 新增一條路</button>
     </div></details>
@@ -822,7 +822,7 @@ function renderEditor(){
     </div>
     <!-- kani 2026-12-02: add devices right here — they drop straight onto the drawing, no corner to pick -->
     <div class="adds">
-      ${TYPE_ORDER.filter(k=>!EXTRA_TYPES.includes(k)&&!EXTRA_TYPES2.includes(k)&&k!=="label"&&k!=="range"&&(SHOW_TYPES.includes(k)||c[k])).map(k=>COUNT_TYPES.includes(k)?`<div class="add sm qty"><img class="ico" src="${VTPL.png[TYPES[k].mid].u}" alt=""><b>${TYPES[k].name}</b><div class="stepper" role="group" aria-label="${TYPES[k].name} 數量"><button type="button" data-qty="${k}" data-step="-1" aria-label="減少" ${c[k]?"":"disabled"}>−</button><span>${c[k]||0}</span><button type="button" data-qty="${k}" data-step="1" aria-label="增加">＋</button></div></div>`:`<button type="button" class="add${COUNT_TYPES.includes(k)?" sm":""}" data-add="${k}">${TYPES[k].mid?`<img class="ico" src="${VTPL.png[TYPES[k].mid].u}" alt="">`:`<i class="sw-${k}"></i>`}<span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}／球型 ${c.ball}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
+      ${TYPE_ORDER.filter(k=>!EXTRA_TYPES.includes(k)&&!EXTRA_TYPES2.includes(k)&&k!=="label"&&k!=="range"&&(SHOW_TYPES.includes(k)||c[k])).map(k=>COUNT_TYPES.includes(k)?`<div class="add sm qty"><img class="ico" src="${VTPL.png[TYPES[k].mid].u}" alt=""><b>${TYPES[k].name}</b><div class="stepper" role="group" aria-label="${TYPES[k].name} 數量"><button type="button" data-qty="${k}" data-qstep="-1" aria-label="減少" ${c[k]?"":"disabled"}>−</button><span>${c[k]||0}</span><button type="button" data-qty="${k}" data-qstep="1" aria-label="增加">＋</button></div></div>`:`<button type="button" class="add${COUNT_TYPES.includes(k)?" sm":""}" data-add="${k}">${TYPES[k].mid?`<img class="ico" src="${VTPL.png[TYPES[k].mid].u}" alt="">`:`<i class="sw-${k}"></i>`}<span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}／球型 ${c.ball}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
     </div>
     <!-- kani 2026-12-02: 拍攝方式 for new cameras + extra landmarks (中華桿、路燈桿、台電桿、民宅) -->
     <div class="add-opts">
@@ -895,7 +895,7 @@ function refreshEditorBits(){
   const aj=$("#adj"); if(aj) aj.innerHTML=adjHtml(d);
   const pb=$("#panBox"); if(pb && !panDrag) pb.innerHTML=panHtml(d);
   const x=$("#xroads"); if(x) x.innerHTML=xmapRoads(d);
-  const rt=$("#roadType"); if(rt) rt.textContent=roadTypeName(d);
+  document.querySelectorAll(".roadType").forEach(rt=>{ rt.textContent=roadTypeName(d); });
   document.querySelectorAll("[data-tpl]").forEach(b=>b.classList.toggle("primary", matchTpl(d)&&matchTpl(d)[0]===b.dataset.tpl));
 }
 function render(){ renderList(); renderEditor(); }
@@ -2240,7 +2240,7 @@ document.addEventListener("click", async e=>{
   if(t.id==="modeSite"||t.id==="modeCam"){ state.mode=t.id==="modeCam"?"cam":"site"; $("#modeSite").classList.toggle("on",state.mode==="site"); $("#modeCam").classList.toggle("on",state.mode==="cam"); return; }
   if(t.dataset.automap!==undefined){ state.draft.autoMap=t.dataset.automap; state.nlscErr=null; scheduleSave(); return renderEditor(); }
   if(t.dataset.qty){   // −/＋ on I.R、COP、POE SWITCH、4G: one symbol on the drawing carries the number
-    const k=t.dataset.qty, step=+t.dataset.step, list=state.draft.devices.filter(x=>x.type===k);
+    const k=t.dataset.qty, step=+t.dataset.qstep, list=state.draft.devices.filter(x=>x.type===k);
     if(step>0){
       if(list.length){ const d=list[0]; d.qty=qtyOf(d)+1; }
       else{ const busy=c=>state.draft.devices.filter(x=>x.corner===c&&!x.pos&&!hasCoord(x)).length;
@@ -2296,7 +2296,7 @@ document.addEventListener("click", async e=>{
     return;
   }
   if(t.dataset.devgps){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgps); if(dev){ state.openDev=dev.id; locateDevice(state.draft,dev); } return; }
-  if(t.dataset.devgpsclear){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgpsclear); if(dev){ delete dev.lat; delete dev.lng; delete dev.acc; scheduleSave(); renderEditor(); } return; }
+  if(t.dataset.devgpsclear){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgpsclear); if(dev){ delete dev.lat; delete dev.lng; delete dev.acc; delete dev.llFrom; delete dev.gps0; delete dev.boxFix; scheduleSave(); renderEditor(); } return; }
   if(t.id==="btnCopy"){
     const txt=fmt6(state.draft.lat)+", "+fmt6(state.draft.lng);
     try{ await navigator.clipboard.writeText(txt); toast("已複製 "+txt); }catch(err){ const p=$("#f-paste"); p.value=txt; p.select(); toast("請手動複製已選取的座標"); }
@@ -2399,8 +2399,9 @@ async function importBackup(file){
     const i=state.sites.findIndex(x=>x.id===site.id); if(i>=0) state.sites[i]=site; else state.sites.push(site);
     try{ if(state.db) await state.db.collection("sites").doc(site.id).set(site); n++; }catch(e){}
   }
-  if(!state.db){ lsSave(); n=list.length; }
+  if(!state.db) lsSave();
   list.forEach(raw=>{ if(raw&&raw.id) queueCloud(raw.id); });
+  if(state.draft){ const cur=state.sites.find(x=>x.id===state.draft.id); if(cur&&list.some(r=>r&&r.id===cur.id)){ clearTimeout(saveTimer); state.dirty=false; state.draft=normalize(JSON.parse(JSON.stringify(cur))); } }   // the open 路口 shows the imported data instead of saving its old copy over it
   sortSites(); render(); toast(`已匯入 ${n} 個路口`);
   const inp=document.getElementById("f-import"); if(inp) inp.value="";
 }

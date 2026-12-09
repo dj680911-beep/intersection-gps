@@ -669,7 +669,7 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
+  state.sel=id; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
   render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
@@ -856,12 +856,15 @@ function renderEditor(){
     <div class="row" style="margin-bottom:6px;font-size:12px;color:var(--muted)"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></div>
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} m</b><span class="hint">（圖面 5 吋代表的距離；數字越大，圖上看到的範圍越大）</span></label>
-      <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺">
+      <button class="btn small${state.scaleOn?" primary":""}" type="button" id="btnScaleLock" aria-pressed="${!!state.scaleOn}">${state.scaleOn?"🔓 調整比例尺：開（按此鎖住）":"🔒 調整比例尺"}</button>
+      <input type="range" id="f-scale" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺" ${state.scaleOn?"":"disabled"}>
       <datalist id="scaleTicks">${[20,100,200,300,350].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
       <div style="position:relative;height:14px;margin:0 17px 0 19px;font-size:11px;color:var(--muted)">${[20,100,200,300,350].map(v=>`<span style="position:absolute;left:${(v-SCALE_MIN)/(SCALE_MAX-SCALE_MIN)*100}%;transform:translateX(-50%);white-space:nowrap">${v}</span>`).join("")}</div></div>
     <div class="field rot-box" style="margin:10px 0 4px"><label for="f-rot">圖面方向：<b id="rotLab">${rotLabel(d)}</b><span class="hint">（只轉底圖：道路、國土測繪圖和指北針；設備、文字位置不動）</span></label>
-      <input type="range" id="f-rot" min="0" max="359" step="1" value="${rotOf(d)}" aria-label="圖面方向（順時針度數）">
-      <div class="row" style="gap:6px;margin-top:4px"><button class="btn small" type="button" data-maprot="-90">↺ 90°</button><button class="btn small" type="button" data-maprot="90">↻ 90°</button><button class="btn small ghost" type="button" data-maprot="reset">回正北</button></div></div>
+      <button class="btn small${state.rotOn?" primary":""}" type="button" id="btnRotLock" aria-pressed="${!!state.rotOn}">${state.rotOn?"🔓 調整方向：開（按此鎖住）":"🔒 調整方向"}</button>
+      <input type="range" id="f-rot" min="0" max="359" step="1" value="${rotOf(d)}" aria-label="圖面方向（順時針度數）" ${state.rotOn?"":"disabled"}>
+      <div class="row" style="gap:6px;margin-top:4px"><button class="btn small" type="button" data-maprot="-90" ${state.rotOn?"":"disabled"}>↺ 90°</button><button class="btn small" type="button" data-maprot="90" ${state.rotOn?"":"disabled"}>↻ 90°</button><button class="btn small ghost" type="button" data-maprot="reset" ${state.rotOn?"":"disabled"}>回正北</button></div>
+      ${state.rotOn||state.scaleOn?"":`<p class="hint" style="margin:4px 0 0">比例尺和方向預設鎖住，避免滑頁面時誤觸；要調整時先按「🔒」打開。</p>`}</div>
     <div id="panBox">${panHtml(d)}</div>
     <div id="adj">${adjHtml(d)}</div>
     <p class="hint">放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 0.1 m）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
@@ -1330,7 +1333,11 @@ function devProps(site,d,extra){
 }
 const STAR_DY=0.27;   // height of the symbols' middle above a block's bottom edge
 const MAPOFF_MAX_M=100;   // kani 2026-12-09: 拖底圖 up to 100 m each way (was ±1.5 in), whatever the scale; the fetched map and road lines have room for it
-function mapOffIn(site,mPerIn){ const o=site.mapOff; if(!o) return {x:0,y:0}; const c=v=>Math.max(-MAPOFF_MAX_M,Math.min(MAPOFF_MAX_M,+v||0))/mPerIn; return {x:c(o.e),y:c(o.n)}; }
+/* kani 2026-12-09 (20 m 拖底圖有問題): at small scales 100 m is far off the page (20 m scale → 25 in), so the map ran off
+   the frame, the base map had to be fetched for a huge area and came out blurry/blank. The limit is now 100 m or 5 in of drawing
+   (= the scale), whichever is smaller: 20 m scale → 20 m, 50 m → 50 m, 100 m and up → 100 m. */
+const mapOffLim=mPerIn=>Math.min(MAPOFF_MAX_M,5*mPerIn);
+function mapOffIn(site,mPerIn){ const o=site.mapOff; if(!o) return {x:0,y:0}; const L=mapOffLim(mPerIn), c=v=>Math.max(-L,Math.min(L,+v||0))/mPerIn; return {x:c(o.e),y:c(o.n)}; }
 /* kani 2026-12-04: each symbol can be resized on the drawing (d.size, 1 = normal) */
 const SIZE_MIN=0.4, SIZE_MAX=3;
 const TYPE_K={sig:1.5};   // kani 2026-12-09: 號誌桿 drawn 1.5× by default (微調「大小」still multiplies on top)
@@ -1658,7 +1665,7 @@ async function buildNlscMap(site, L, layer){
     src=await fetchArea(site,layer,L.mPerIn,FR.x0-L.rcx,FR.x1-L.rcx,FR.y0-L.rcy,FR.y1-L.rcy);
   } else {                   // a square around the pivot that holds the frame at every angle
     if(!nlscBase[bk]) nlscBase[bk]=(async()=>{ const P=L.piv||{we:0,wn:0,px:L.rcx,py:L.rcy};
-      const r=Math.max(...[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>Math.hypot(x-P.px,y-P.py)))+0.05+(L.moff?MAPOFF_MAX_M/L.mPerIn*1.1:0);
+      const r=Math.max(...[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,FR.y1],[FR.x0,FR.y1]].map(([x,y])=>Math.hypot(x-P.px,y-P.py)))+0.05+(L.moff?mapOffLim(L.mPerIn)/L.mPerIn*1.1:0);
       return fetchArea(site,layer,L.mPerIn,P.we-r,P.we+r,P.wn-r,P.wn+r); })();
     src=await nlscBase[bk]; if(!src) delete nlscBase[bk];
   }
@@ -2146,14 +2153,14 @@ function panHtml(d){
   return `<div class="field" style="margin:10px 0 4px"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
     <button class="btn small${on?" primary":""}" type="button" id="btnPan" aria-pressed="${on}">🗺️ 拖底圖${on?"：開":""}</button>
     ${moved?`<span class="hint" style="margin:0">已移 ${Math.abs(Math.round(+o.e||0))} m ${(+o.e||0)>=0?"東":"西"}、${Math.abs(Math.round(+o.n||0))} m ${(+o.n||0)>=0?"北":"南"}</span><button class="btn small ghost" type="button" id="panReset">底圖回原位</button>`:""}</div>
-    ${on?`<p class="hint" style="margin:6px 0">打開時，用手指在圖上拖曳就會移動<b>底圖和道路</b>（設備不動）；每個方向最多可移 ${MAPOFF_MAX_M} m。也可以用下方按鈕微調，好了再按一次「🗺️ 拖底圖」關掉。</p>
+    ${on?`<p class="hint" style="margin:6px 0">打開時，用手指在圖上拖曳就會移動<b>底圖和道路</b>（設備不動）；每個方向最多可移 ${Math.round(mapOffLim(scaleOf(d)/5))} m（比例尺小於 100 m 時，最多移到比例尺的距離，免得底圖跑出圖面）。也可以用下方按鈕微調，好了再按一次「🗺️ 拖底圖」關掉。</p>
     <div class="adj" style="margin-top:0"><div class="pad" aria-label="微調底圖"><span></span><button class="btn" type="button" data-pan="0,1" aria-label="底圖往上">↑</button><span></span>
       <button class="btn" type="button" data-pan="-1,0" aria-label="底圖往左">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${st} m</span><button class="btn" type="button" data-pan="1,0" aria-label="底圖往右">→</button>
       <span></span><button class="btn" type="button" data-pan="0,-1" aria-label="底圖往下">↓</button><span></span></div>
       <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5,10].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${v} m</button>`).join("")}</div><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>`:""}</div>`;
 }
 function setMapOff(e,n){
-  const d=state.draft; if(!d) return; const lim=MAPOFF_MAX_M, c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
+  const d=state.draft; if(!d) return; const lim=mapOffLim(scaleOf(d)/5), c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
   const o={e:c(e),n:c(n)}; if(o.e||o.n) d.mapOff=o; else delete d.mapOff;
   scheduleSave(); refreshSoon();
 }
@@ -2280,11 +2287,13 @@ document.addEventListener("click", e=>{
   if(t.dataset.rot) return adjRotate(+t.dataset.rot);
   if(t.dataset.tcolor!==undefined) return adjText("color", t.dataset.tcolor, true);
   if(t.dataset.size) return adjSize(t.dataset.size==="reset"?1:sizeK(adjDevs(state.draft)[0])+(+t.dataset.size), true);
+  if(t.id==="btnScaleLock"||t.id==="btnRotLock"){ const k=t.id==="btnScaleLock"?"scaleOn":"rotOn"; state[k]=!state[k]; const y=window.scrollY; renderEditor(); window.scrollTo({top:y}); return; }   // kani 2026-12-09: safety locks like 拖底圖
   if(t.id==="btnPan"){ state.panMap=!state.panMap; const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); const pp=$("#paper"); if(pp) pp.classList.toggle("panning",state.panMap); return; }
   if(t.id==="panReset") return setMapOff(0,0);
   if(t.dataset.fine){ state.fine=!state.fine; const aj=$("#adj"); if(aj) aj.innerHTML=adjHtml(state.draft); const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); return; }
   if(t.dataset.panstep){ state.panStep=+t.dataset.panstep; const pb=$("#panBox"); if(pb) pb.innerHTML=panHtml(state.draft); return; }
   if(t.dataset.pan){ const [ux,uy]=t.dataset.pan.split(",").map(Number), st=state.panStep||1, o=state.draft.mapOff||{}; return setMapOff((+o.e||0)+ux*st,(+o.n||0)+uy*st); }
+  if(t.dataset.maprot&&!state.rotOn) return;
   if(t.dataset.maprot) return setMapRot(t.dataset.maprot==="reset"?0:rotOf(state.draft)+(+t.dataset.maprot));
   if(t.id==="adjReset"){ adjDevs(state.draft).forEach(v=>{ delete v.pos; delete v.rot; if(v.llFrom==="drag"){ if(v.gps0){ v.lat=v.gps0.lat; v.lng=v.gps0.lng; v.acc=v.gps0.acc; } else { v.lat=""; v.lng=""; } delete v.llFrom; delete v.gps0; } }); scheduleSave(); refreshEditorBits(); return; }
   if(t.id==="adjDone"){ state.adjSel=null; refreshEditorBits(); }
@@ -2451,8 +2460,8 @@ document.addEventListener("click", async e=>{
 document.addEventListener("input", e=>{
   const el=e.target; if(!state.draft) { if(el.id==="q"){ state.q=el.value; renderList(); } return; }
   if(el.id==="q"){ state.q=el.value; return renderList(); }
-  if(el.id==="f-rot") return setMapRot(+el.value);
-  if(el.id==="f-scale"){
+  if(el.id==="f-rot"){ if(!state.rotOn) return; return setMapRot(+el.value); }
+  if(el.id==="f-scale"){ if(!state.scaleOn) return;
     const v=Math.min(SCALE_MAX,Math.max(SCALE_MIN,Math.round(+el.value/SCALE_STEP)*SCALE_STEP)); state.draft.scaleM=v;
     const lab=document.getElementById("scaleLab"); if(lab) lab.textContent=v+" m";
     scheduleSave(); return refreshSoon();
@@ -3109,7 +3118,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="75", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="76", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

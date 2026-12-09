@@ -2847,7 +2847,7 @@ function photoRow(dev){
 /* fill the <img data-pid> thumbnails after the editor is drawn */
 function fillPhotos(root){
   (root||document).querySelectorAll("img[data-pid]:not([src])").forEach(async img=>{
-    try{ const u=await photoUrlOf(img.dataset.pid); if(u) img.src=u; else { img.replaceWith(Object.assign(document.createElement("span"),{className:"ph-miss",textContent:"已刪除"})); } }catch(e){}
+    try{ const u=await photoUrlOf(img.dataset.pid); if(u) img.src=u; else { img.replaceWith(Object.assign(document.createElement("span"),{className:"ph-miss",textContent:(state.db||IN_ARTIFACT)?"不在這台裝置":"已刪除"})); } }catch(e){}
   });
 }
 async function addPhotos(devId, files){
@@ -2955,7 +2955,7 @@ async function openSiteMap(){
   $("#mapLegend").innerHTML=Object.entries(STATUS_COLOR).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join("")+`<span><i style="background:#5E6864"></i>其他／未填</span>`;
   try{ await needLeaflet(); }catch(e){ $("#lmap").innerHTML=`<p class="gal-empty">${navigator.onLine===false?"沒有網路，地圖元件還沒下載過；請連上網路後再開一次":"地圖元件下載失敗，請檢查網路後再試一次"}</p>`; return; }
   if(!lmap){ $("#lmap").innerHTML=""; lmap=L.map("lmap",{zoomControl:true});
-    L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}",{maxZoom:19,attribution:"內政部國土測繪中心"}).addTo(lmap); }
+    L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}",{maxZoom:19,attribution:"內政部國土測繪中心"}).once("tileerror",()=>toast("地圖底圖載入不到，只顯示路口點位"+(IN_ARTIFACT?"（Claude 內可能擋底圖，手機 GPS 版可正常顯示）":""))).addTo(lmap); }
   if(lmapLayer) lmapLayer.remove(); lmapLayer=L.layerGroup().addTo(lmap);
   pts.forEach(s=>{ const b=geomBase(s), c=counts(s), iss=siteIssues(s);
     L.circleMarker([+b.lat,+b.lng],{radius:9,weight:2,color:"#fff",fillColor:STATUS_COLOR[s.status]||"#5E6864",fillOpacity:.95}).addTo(lmapLayer)
@@ -3032,7 +3032,7 @@ document.addEventListener("click", async e=>{ const t=e.target.closest&&e.target
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="69", SW_CACHE="intersection-v1";
+const APP_VER="70", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;

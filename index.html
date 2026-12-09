@@ -877,27 +877,45 @@ function renderEditor(){
 }
 /* kani 2026-12-07: 住址搜尋 → WGS84 (OpenStreetMap Nominatim: free, no key; ≤1 search per second) */
 function addrResHtml(){ const r=state.addrRes; if(!r) return "";
-  if(r.busy) return `<p class="hint" style="margin:4px 0">搜尋中…</p>`;
+  if(r.busy) return `<p class="hint" style="margin:4px 0">搜尋中…${r.step?esc(r.step):""}</p>`;
   if(r.err) return `<p class="msg err" style="margin:4px 0">${esc(r.err)}</p>`;
   return `<p class="hint" style="margin:4px 0">${r.note?esc(r.note)+"；":""}點一下要用的結果：</p><div style="display:flex;flex-direction:column;gap:4px">${r.list.map((x,i)=>`<button type="button" class="btn small" style="text-align:left;justify-content:flex-start;white-space:normal" data-addrpick="${i}">📍 ${esc(x.label)}</button>`).join("")}</div>`; }
 const fullHalf=t=>String(t||"").replace(/[\uFF10-\uFF19]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s+/g," ").trim();
-let addrLast=0;
+/* kani 2026-12-09 (定位搜尋很慢): each request now gives up after 8 s, a new search cancels the old one,
+   answers are remembered (same address again = instant), and 台→臺 is applied first so fewer retries are needed */
+let addrLast=0, addrSeq=0, addrCtl=null; const addrMem=new Map();
 async function addrSearch(raw){
   const q0=fullHalf(raw); const show=()=>{ const el=$("#addrRes"); if(el) el.innerHTML=addrResHtml(); };
   if(q0.length<3){ state.addrRes={err:"請輸入地址，例如：臺北市中正區重慶南路一段122號"}; return show(); }
   if(navigator.onLine===false){ state.addrRes={err:"目前沒有網路，無法搜尋地址"}; return show(); }
+  const seq=++addrSeq; if(addrCtl) addrCtl.abort(); const ctl=addrCtl=new AbortController();
+  const stale=()=>seq!==addrSeq;
   state.addrRes={busy:true}; show();
-  const ask=async q=>{ const w=1100-(Date.now()-addrLast); if(w>0) await new Promise(r=>setTimeout(r,w)); addrLast=Date.now();
+  const ask=async q=>{
+    if(addrMem.has(q)) return addrMem.get(q);
+    const w=1100-(Date.now()-addrLast); if(w>0) await new Promise(r=>setTimeout(r,w));   // Nominatim: ≤1 request per second
+    if(stale()) throw Object.assign(new Error("stale"),{stale:true});
+    addrLast=Date.now();
     const u="https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=tw&limit=5&accept-language=zh-TW&q="+encodeURIComponent(q);
-    const r=await fetch(u,{headers:{"Accept":"application/json"}}); if(!r.ok) throw new Error("HTTP "+r.status); const j=await r.json(); return Array.isArray(j)?j:[]; };
+    const tmr=setTimeout(()=>ctl.abort(),8000);
+    try{ const r=await fetch(u,{headers:{"Accept":"application/json"},signal:ctl.signal}); if(!r.ok) throw new Error("HTTP "+r.status);
+      const j=await r.json(), a=Array.isArray(j)?j:[]; addrMem.set(q,a); if(addrMem.size>50) addrMem.delete(addrMem.keys().next().value); return a; }
+    catch(e){ if(stale()) e.stale=true; else if(e.name==="AbortError") e.message="回應太慢（逾時 8 秒）"; throw e; }
+    finally{ clearTimeout(tmr); }
+  };
   try{
-    const tries=[q0, q0.replace(/台/g,"臺"), q0.replace(/\d+(之\d+)?號.*$/,""), q0.replace(/\d+(弄|巷).*$/,"")].filter((v,i,a)=>v.length>=3&&a.indexOf(v)===i);
+    const q1=q0.replace(/台/g,"臺");
+    const tries=[q1, q0, q1.replace(/\d+(之\d+)?號.*$/,""), q1.replace(/\d+(弄|巷).*$/,"")].filter((v,i,a)=>v.length>=3&&a.indexOf(v)===i);
     let list=[], used=0;
-    for(let i=0;i<tries.length&&!list.length;i++){ list=await ask(tries[i]); used=i; }
+    for(let i=0;i<tries.length&&!list.length;i++){
+      if(i>0&&!stale()){ state.addrRes={busy:true,step:i>=2?"找不到完整門牌，改找同一路段…":"換個寫法再找一次…"}; show(); }
+      list=await ask(tries[i]); used=i; }
+    if(stale()) return;
     list=list.filter(x=>isFinite(+x.lat)&&isFinite(+x.lon)&&+x.lat>21&&+x.lat<27&&+x.lon>118&&+x.lon<123)
       .map(x=>({lat:x.lat,lon:x.lon,label:String(x.display_name||"").split(",").map(v=>v.trim()).filter(v=>v&&v!=="臺灣"&&!/^\d{3,6}$/.test(v)).reverse().join("")}));
     state.addrRes=list.length?{list,note:used>=2?"找不到完整門牌，以下是同一路段的位置":""}:{err:"找不到這個地址。可以試試只輸入「縣市＋路名」，或改用 Google 地圖複製座標貼上"};
-  }catch(e){ state.addrRes={err:"地址搜尋服務暫時連不上（"+(e.message||e)+"），請稍後再試，或改貼 Google 地圖座標"}; }
+  }catch(e){ if(e.stale||stale()) return; state.addrRes={err:"地址搜尋服務暫時連不上（"+(e.message||e)+"），請稍後再試，或改貼 Google 地圖座標"}; }
+  if(addrCtl===ctl) addrCtl=null;
   show();
 }
 function rotLabel(d){ const r=rotOf(d); return r?`指北針順時針轉 ${r}°`:"正北朝上"; }
@@ -1839,27 +1857,54 @@ function widthOfWay(w){
 const HW_RANK={service:9,motorway:1,trunk:1,primary:2,secondary:3,tertiary:4,unclassified:5,residential:6,living_street:7,road:7,motorway_link:8,trunk_link:8,primary_link:8,secondary_link:8,tertiary_link:8};
 /* ask every Overpass mirror at once and take the first good answer (one slow or busy server no longer fails the whole lookup) */
 const ROAD_CACHE="intersection-roads-v1";
+/* kani 2026-12-09 (定位搜尋很慢): before, one locate sent up to three Overpass queries (120 m for the road type,
+   450 m for the road lines, then 450 m again around the junction centre), each to all five servers.
+   Now there is one 450 m query per place (shared while it is running and reused within 60 m),
+   and the 120 m road-type check is cut out of it locally. */
+const WAYS_NEAR_M=60, waysMem=[];
+const distM=(a,b,c,d)=>Math.hypot((c-a)*111320,(d-b)*111320*Math.cos(a*Math.PI/180));
+function waysAround(lat,lng){
+  lat=+lat; lng=+lng;
+  const hit=waysMem.find(x=>distM(x.lat,x.lng,lat,lng)<=WAYS_NEAR_M);
+  if(hit) return hit.p;
+  const e={lat,lng}; e.p=fetchRoads(lat,lng,GEOM_R).catch(err=>{ const i=waysMem.indexOf(e); if(i>=0) waysMem.splice(i,1); throw err; });
+  waysMem.push(e); if(waysMem.length>12) waysMem.shift();
+  return e.p;
+}
+/* keep the ways that come within r metres of the point (same rule as Overpass "around") */
+function waysWithin(j,lat,lng,r){
+  const k=Math.cos(lat*Math.PI/180), xy=g=>[(g.lon-lng)*111320*k,(g.lat-lat)*111320];
+  const segD=(a,b)=>{ const dx=b[0]-a[0], dy=b[1]-a[1], L=dx*dx+dy*dy; let t=L?-(a[0]*dx+a[1]*dy)/L:0; t=Math.max(0,Math.min(1,t)); return Math.hypot(a[0]+t*dx,a[1]+t*dy); };
+  return {elements:(j.elements||[]).filter(e=>{ const g=(e.geometry||[]).map(xy); if(g.length===1) return Math.hypot(...g[0])<=r;
+    for(let i=1;i<g.length;i++) if(segD(g[i-1],g[i])<=r) return true; return false; })};
+}
 async function fetchRoads(lat,lng,radius){
   const R=radius||120, key=(+lat).toFixed(4)+","+(+lng).toFixed(4);
-  if(R===120) try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); if(c[key]&&Date.now()-c[key].t<30*864e5) return c[key].j; }catch(e){}
+  if(R===120){
+    try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); if(c[key]&&Date.now()-c[key].t<30*864e5) return c[key].j; }catch(e){}
+    const j=waysWithin(await waysAround(lat,lng),+lat,+lng,120);
+    try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); c[key]={t:Date.now(),j}; const ks=Object.keys(c); if(ks.length>40) delete c[ks[0]]; localStorage.setItem(ROAD_CACHE,JSON.stringify(c)); }catch(e){}
+    return j;
+  }
   if(navigator.onLine===false){ const e=new Error("offline"); e.kind="offline"; throw e; }
   const q=`[out:json][timeout:25];way(around:${R},${(+lat).toFixed(6)},${(+lng).toFixed(6)})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];out geom;`;
+  const ctls=[];
   const one=async u=>{
-    const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),30000);
+    const ctl=new AbortController(), t=setTimeout(()=>{ ctl.timedOut=true; ctl.abort(); },20000); ctls.push(ctl);
     try{
       const r=await fetch(u+"?data="+encodeURIComponent(q),{signal:ctl.signal});
       if(!r.ok){ const e=new Error("HTTP "+r.status); e.kind=r.status===429||r.status>=500?"busy":"http"; throw e; }
       const j=await r.json(); if(!j||!Array.isArray(j.elements)) throw new Error("bad");
       return j;
-    }catch(e){ if(e.name==="AbortError"){ e.kind="timeout"; } throw e; }
+    }catch(e){ if(e.name==="AbortError"){ e.kind=ctl.timedOut?"timeout":"cancel"; } throw e; }
     finally{ clearTimeout(t); }
   };
   let j;
   for(let round=0; round<2 && !j; round++){
-    try{ j=await Promise.any(OVERPASS.map(one)); }
+    ctls.length=0;
+    try{ j=await Promise.any(OVERPASS.map(one)); ctls.forEach(c=>c.abort()); }   // first good answer wins: stop the other downloads
     catch(agg){ if(round===1){ const errs=(agg.errors||[]), e=new Error("network"); e.kind=errs.some(x=>x.kind==="timeout")?"timeout":errs.some(x=>x.kind==="busy")?"busy":"network"; throw e; } await new Promise(r=>setTimeout(r,2000)); }
   }
-  if(R===120) try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); c[key]={t:Date.now(),j}; const ks=Object.keys(c); if(ks.length>40) delete c[ks[0]]; localStorage.setItem(ROAD_CACHE,JSON.stringify(c)); }catch(e){}
   return j;
 }
 /* kani 2026-12-02: the road drawing follows the real streets (same as the 國土測繪 map) — OSM road centre lines,
@@ -1870,7 +1915,7 @@ const geomKey=site=>{ const b=geomBase(site); return b?(+b.lat).toFixed(4)+","+(
 async function fetchGeom(site){
   const b=geomBase(site), key=geomKey(site);
   try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); if(c[key]&&Date.now()-c[key].t<30*864e5) return c[key].w; }catch(e){}
-  const j=await fetchRoads(b.lat,b.lng,GEOM_R);
+  const j=await waysAround(b.lat,b.lng);
   const ways=(j.elements||[]).filter(e=>e.type==="way"&&Array.isArray(e.geometry)&&e.geometry.length>1)
     .map(e=>({n:(e.tags&&e.tags.name)||"",w:widthOfWay(e),p:e.geometry.map(g=>[+g.lat.toFixed(6),+g.lon.toFixed(6)])}));
   try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); c[key]={t:Date.now(),w:ways}; const ks=Object.keys(c); while(ks.length>12) delete c[ks.shift()]; localStorage.setItem(GEOM_CACHE,JSON.stringify(c)); }catch(e){}
@@ -2035,8 +2080,9 @@ function gpsFix(onFix, onErr){
   wid=navigator.geolocation.watchPosition(p=>{
     if(p.coords.accuracy>200) return;                               // cell-tower guesses
     got.push({lat:p.coords.latitude,lng:p.coords.longitude,acc:p.coords.accuracy});
-    const good=got.filter(g=>g.acc<=10).length;
-    if(Date.now()-t0>=4000 && good>=3) finish();                     // steady and accurate: done early
+    const good=got.filter(g=>g.acc<=10).length, ok=got.filter(g=>g.acc<=GPS_WARN_M).length, dt=Date.now()-t0;
+    if(dt>=4000 && good>=3) finish();                                // steady and accurate: done early
+    else if(dt>=6000 && ok>=4) finish();                             // kani 2026-12-09: ≤20 m and steady is good enough after 6 s (was always 10 s in town)
   }, err=>{
     if(got.length) return finish();
     done=true; clearTimeout(tmr); if(wid!==null) navigator.geolocation.clearWatch(wid);
@@ -2048,6 +2094,7 @@ const hasCoord = o => o && o.lat!=="" && o.lat!=null && o.lng!=="" && o.lng!=nul
 function offsetM(site, o){ const base=hasCoord(site.center)?site.center:site; if(!hasCoord(base)||!hasCoord(o)) return null; const a=wgsToTwd97(+base.lat,+base.lng), b=wgsToTwd97(+o.lat,+o.lng); return {e:b[0]-a[0], n:b[1]-a[1]}; }
 function cornerFromOffset(off){ if(!off) return null; if(Math.hypot(off.e,off.n)<3) return "C"; return off.n>=0?(off.e>=0?"NE":"NW"):(off.e>=0?"SE":"SW"); }
 function locateDevice(site, dev, quiet){
+  if(dev._locating) return;                                         // kani 2026-12-09: ignore a second tap while locating
   dev._locating=true; if(state.draft===site) renderEditor();
   gpsFix(fix=>{
     dev._locating=false; dev.lat=fix.lat; dev.lng=fix.lng; dev.acc=fix.accuracy; delete dev.pos; delete dev.llFrom; delete dev.gps0;
@@ -2304,16 +2351,18 @@ document.addEventListener("click", async e=>{
   }
   if(t.id==="btnGps"){
     const site=state.draft;
+    if(state.gpsBusy) return;                                         // kani 2026-12-09: a second tap no longer starts a second GPS watch
+    state.gpsBusy=true; setTimeout(()=>{ state.gpsBusy=false; },12000);
     state.coordMsg={kind:"",text:"GPS 定位中…請在空曠處稍候幾秒"}; renderEditor();
     gpsFix(fix=>{
-      site.lat=fix.lat; site.lng=fix.lng;
+      state.gpsBusy=false; site.lat=fix.lat; site.lng=fix.lng;
       site.devices.forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
       state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>GPS_WARN_M?"，誤差偏大，可移到空曠處再按一次":""}`};
       // keep the junction centre found before while the new lookup runs; drop it only if we are clearly somewhere else
       if(hasCoord(site.center)){ const o=offsetM({lat:site.lat,lng:site.lng},site.center); if(o&&Math.hypot(o.e,o.n)>90) delete site.center; }
       if(state.draft===site){ scheduleSave(); renderEditor(); }
       autoRoads(site);
-    }, msg=>{ state.coordMsg={kind:"err",text:msg+(IN_ARTIFACT?"":"")}; renderEditor(); });
+    }, msg=>{ state.gpsBusy=false; state.coordMsg={kind:"err",text:msg+(IN_ARTIFACT?"":"")}; renderEditor(); });
     return;
   }
   if(t.dataset.devgps){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgps); if(dev){ state.openDev=dev.id; locateDevice(state.draft,dev); } return; }
@@ -3032,7 +3081,7 @@ document.addEventListener("click", async e=>{ const t=e.target.closest&&e.target
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="70", SW_CACHE="intersection-v1";
+const APP_VER="71", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;

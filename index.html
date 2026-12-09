@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口設備紀錄（手機 GPS 版）</title>
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口繪圖程式</title><meta name="claude:search" content="路口監視設備的現場勘查紀錄工具。逐一新增路口，標記機箱、攝影機、介面箱等設備位置，產生 Visio 配置圖與繪圖總表 Excel，並可上傳到雲端資料夾。介面為藍色系的現場筆記本風格，手機與桌面皆可使用，也稱路口繪圖程式。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -33,6 +33,7 @@ button{cursor:pointer}
 .brand svg{flex:none}
 .brand h1{font-size:18px;font-weight:900;margin:0;letter-spacing:.02em}
 .brand small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+#btnInstall:not([hidden])+.sync{margin-left:0}
 .sync{margin-left:auto;font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .dot.ok{background:var(--ok)} .dot.busy{background:var(--signal)} .dot.err{background:var(--danger)}
@@ -201,8 +202,9 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 <header class="top">
   <div class="brand">
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="var(--accent)"/><rect x="13" y="0" width="8" height="34" fill="var(--accent-ink)" opacity=".85"/><rect x="0" y="13" width="34" height="8" fill="var(--accent-ink)" opacity=".85"/><circle cx="26.5" cy="7.5" r="3.2" fill="var(--signal)"/></svg>
-    <div><h1>路口設備紀錄</h1><small>現場標記 → 繪圖總表 Excel ＋ Visio 配置圖</small></div>
+    <div><h1>路口繪圖程式</h1><small>現場標記 → 繪圖總表 Excel ＋ Visio 配置圖</small></div>
   </div>
+  <button class="btn" id="btnInstall" type="button" hidden style="margin-left:auto">💻 安裝成桌面 App</button>
   <div class="sync" id="sync"><span class="dot" id="syncDot"></span><span id="syncText">連線中…</span></div>
 </header>
 
@@ -2784,7 +2786,7 @@ document.addEventListener("click", async e=>{
 /* ---------- boot ---------- */
 render(); renderCloud(); setTimeout(pushCloud, 4000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="67", SW_CACHE="intersection-v1";
+const APP_VER="68", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;
@@ -2831,5 +2833,39 @@ setSync("busy","連線中…");
     renderList();
   }, err=>{ clearTimeout(timer); setSync("err","雲端讀取失敗，改存在這台裝置"); state.db=null; state.store="local"; state.sites=lsLoad().map(normalize); sortSites(); render(); });
 })();
+</script>
+<script>
+/* kani 2026-12-09: Claude desktop app → "安裝成桌面 App" button + own app icon (no extra permissions needed) */
+{
+  const btn=document.getElementById("btnInstall");
+  const drawIcon=()=>{ const c=document.createElement("canvas"); c.width=c.height=256; const g=c.getContext("2d");
+    g.fillStyle="#1E4F8F"; g.beginPath(); g.roundRect?g.roundRect(0,0,256,256,52):g.rect(0,0,256,256); g.fill();
+    g.fillStyle="rgba(255,255,255,.88)"; g.fillRect(98,0,60,256); g.fillRect(0,98,256,60);
+    g.fillStyle="#E8A317"; g.beginPath(); g.arc(128,128,30,0,Math.PI*2); g.fill();
+    g.fillStyle="#1C2321"; g.fillRect(176,40,40,30); g.fillStyle="#fff"; g.beginPath(); g.arc(196,55,8,0,Math.PI*2); g.fill();
+    return c.toDataURL("image/png"); };
+  const offer=st=>{ if(!btn) return;
+    if(st==="opened"||st==="cancelled") return;
+    const canOpen=st==="installed" && desktopNS && desktopNS.install.open;
+    if(canOpen||st==="available"){ btn.textContent=canOpen?"💻 開啟桌面 App":"💻 安裝成桌面 App"; btn.hidden=false; }
+    else btn.hidden=true;
+  };
+  let desktopNS=null;
+  if(window.claude && window.claude.use){
+    window.claude.use("desktop").then(async d=>{
+      desktopNS=d; if(!d) return;
+      if(d.app && d.app.dock){ d.app.dock.setIcon(drawIcon()).catch(()=>{}); return; } // already running as the installed app
+      try{ offer(await d.install.state()); }catch(e){}
+    }).catch(()=>{});
+  }
+  if(btn) btn.addEventListener("click",()=>{ if(!desktopNS) return;
+    const open=btn.textContent.includes("開啟") && desktopNS.install.open;
+    (open?desktopNS.install.open():desktopNS.install.request()).then(r=>{
+      if(r==="installed") toast("已開始安裝，完成後可從應用程式清單開啟");
+      else if(r==="failed"||r==="unavailable") toast("這裡無法安裝，請在 Claude 桌面版開啟本頁");
+      offer(r);
+    }).catch(()=>toast("請在 Claude 桌面版開啟本頁再按安裝"));
+  });
+}
 </script>
 </body></html>

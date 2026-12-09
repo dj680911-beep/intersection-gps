@@ -197,6 +197,21 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .dev-dlg{border:none;border-radius:16px;padding:18px;width:min(440px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3);background:var(--panel);color:var(--ink)}
 .dev-dlg::backdrop{background:rgba(20,24,22,.45)}
 .dev-dlg .grid{grid-template-columns:1fr}
+/* kani 2026-12-09: 照片、篩選、地圖、匯出前檢查 */
+.photos{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.photos .ph{width:64px;height:64px;padding:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--chip);cursor:pointer}
+.photos .ph img{width:100%;height:100%;object-fit:cover;display:block}
+.ph-miss{font-size:11px;color:var(--muted)}
+.filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.filters select{width:100%;padding:8px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font-size:13px;min-height:38px}
+.filters .wide{grid-column:1/-1}
+.pill.warn{background:#FCE8C3;color:#7A4B00}
+.pf-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
+.pf-list li{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
+.pf-list small{color:var(--danger);font-size:12px}
+.map-legend{display:flex;flex-wrap:wrap;gap:12px;padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--line)}
+.map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
+.ed-head .hist{display:flex;gap:4px}
 </style>
 
 <header class="top">
@@ -214,6 +229,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
       <button class="btn primary span2" id="btnNew" type="button">＋ 新增路口</button>
       <button class="btn" id="btnXlsx" type="button">匯出總表 Excel</button>
       <button class="btn" id="btnVsdAll" type="button">全部配置圖</button>
+      <button class="btn span2" id="btnMap" type="button">🗺️ 全部路口地圖</button>
       <button class="btn span2" id="btnUpload" type="button">☁️ 一鍵上傳到雲端資料夾</button>
     </div>
     <p class="hint" id="upMsg" hidden style="margin:0;font-size:12px"></p>
@@ -264,6 +280,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
       </details>
     </div>
     <input class="search" id="q" type="search" placeholder="搜尋路口、行政區、機箱編號">
+    <div class="filters" role="group" aria-label="篩選和排序"><select id="fStatus" aria-label="依狀態篩選"></select><select id="fDist" aria-label="依行政區篩選"></select><select id="fSort" class="wide" aria-label="排序"></select><button type="button" class="btn small ghost wide" id="fReset" hidden>清除篩選</button></div>
     <ul class="sites" id="sites"></ul>
   </aside>
 
@@ -460,7 +477,7 @@ function out_(o) {
 /* ---------- constants ---------- */
 const IN_ARTIFACT = !!(window.claude && window.claude.use);
 /* kani 2026-12-04 ④: Excel / Visio libraries are fetched only when needed, so the tool opens faster */
-const LIBS={jszip:["JSZip","https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"],exceljs:["ExcelJS","https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"]}, libP={};
+const LIBS={jszip:["JSZip","https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"],exceljs:["ExcelJS","https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"],leaflet:["L","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"]}, libP={};
 function needLib(n){ const [g,src]=LIBS[n]; if(window[g]) return Promise.resolve(); if(libP[n]) return libP[n];
   return libP[n]=new Promise((res,rej)=>{ const el=document.createElement("script"); el.src=src; el.async=true;
     el.onload=()=>window[g]?res():rej(new Error("元件載入失敗")); el.onerror=()=>{ delete libP[n]; el.remove(); rej(new Error(navigator.onLine===false?"沒有網路，匯出元件還沒下載過；請連上網路後再試一次":"匯出元件下載失敗，請檢查網路後再試一次")); };
@@ -593,7 +610,7 @@ function normalize(s){
 function sortSites(){ state.sites.sort((a,b)=>(a.createdAt||0)-(b.createdAt||0)); }
 
 let saveTimer=null, saving=false, saveAgain=false;
-function scheduleSave(){ state.dirty=true; setSync("busy","尚未儲存…"); clearTimeout(saveTimer); saveTimer=setTimeout(flushSave, 700); }
+function scheduleSave(){ histTrack(); state.dirty=true; setSync("busy","尚未儲存…"); clearTimeout(saveTimer); saveTimer=setTimeout(flushSave, 700); }
 async function flushSave(){
   clearTimeout(saveTimer);
   if(!state.draft || !state.dirty) return;
@@ -634,13 +651,14 @@ function renderStats(){
 function renderList(){
   renderStats();
   const q=state.q.trim().toLowerCase();
-  const list=state.sites.filter(s=>!q||[s.name,s.district,s.village,s.boxNo,s.address].join(" ").toLowerCase().includes(q));
+  renderFilters();
+  const list=filterSites(state.sites.filter(s=>!q||[s.name,s.district,s.village,s.boxNo,s.address].join(" ").toLowerCase().includes(q)));
   const ul=$("#sites");
   if(!state.sites.length){ ul.innerHTML=`<li class="empty"><b>還沒有路口紀錄</b>到現場後按「＋ 新增路口」，標記定位、地址，再逐一加入機箱、攝影機、介面箱。</li>`; return; }
-  if(!list.length){ ul.innerHTML=`<li class="empty">找不到符合「${esc(state.q)}」的路口</li>`; return; }
+  if(!list.length){ ul.innerHTML=`<li class="empty">${q?`找不到符合「${esc(state.q)}」的路口`:"沒有符合篩選條件的路口"}${state.filt.status||state.filt.dist?"（可按「清除篩選」）":""}</li>`; return; }
   ul.innerHTML=list.map(s=>{
     const c=counts(s), n=state.sites.indexOf(s)+1;
-    const pills=TYPE_ORDER.filter(k=>c[k]&&k!=="range").map(k=>`<span class="pill">${TYPES[k].short} ${c[k]}</span>`).join("");
+    const iss=siteIssues(s), pills=(iss.length?`<span class="pill warn" title="${esc(iss.join("、"))}">⚠ ${iss.length}</span>`:"")+TYPE_ORDER.filter(k=>c[k]&&k!=="range").map(k=>`<span class="pill">${TYPES[k].short} ${c[k]}</span>`).join("");
     return `<li><button type="button" class="site ${s.id===state.sel?"on":""}" data-id="${esc(s.id)}"><span class="no">${String(n).padStart(2,"0")}</span><span style="min-width:0"><b>${esc(s.name||"未命名路口")}</b><span>${esc([s.district,s.village].filter(Boolean).join(" ")||"未填行政區")}${s.lat!==""&&s.lat!=null?" · 已定位":""}</span></span><span class="cnt">${pills||'<span class="pill">無設備</span>'}</span></button></li>`;
   }).join("");
 }
@@ -649,13 +667,13 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
+  state.sel=id; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
   render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
   if(state.dirty) flushSave();
   const s=normalize({surveyDate:today()});
-  state.sites.push(s); state.sel=s.id; state.draft=JSON.parse(JSON.stringify(s)); state.confirmDel=false; state.coordMsg=null;
+  state.sites.push(s); state.sel=s.id; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null;
   scheduleSave(); render(); window.scrollTo({top:0});
   setTimeout(()=>{ const el=document.getElementById("f-name"); el&&el.focus(); }, 50);
 }
@@ -754,13 +772,14 @@ function renderEditor(){
     const off=offsetM(d,dev);
     const gpsRow=`<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} m）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} m`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
     const noteF=isGpsDev(dev)?gpsRow:"";
-    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary><i class="sw-${dev.type}"></i><b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${fields}${noteF}</div></details>`;
+    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary><i class="sw-${dev.type}"></i><b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}${photoIds(dev).length?" · 📷"+photoIds(dev).length:""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${fields}${noteF}${photoRow(dev)}</div></details>`;
   }).join("") : `<p class="hint">還沒有設備。在下方「配置圖預覽」按 ＋機箱／＋攝影機／＋介面箱，設備會直接放到圖上，再用手指拖到正確位置。</p>`;
 
   ed.innerHTML=`
   <div class="ed-head">
     <button class="btn small ghost" type="button" id="btnBack">← 路口清單</button>
     <h2>${esc(d.name||"未命名路口")}</h2>
+    <div class="hist"><button class="btn small" type="button" id="btnUndo" title="復原（Ctrl+Z）" aria-label="復原" ${hist.undo.length?"":"disabled"}>↩️</button><button class="btn small" type="button" id="btnRedo" title="重做（Ctrl+Y）" aria-label="重做" ${hist.redo.length?"":"disabled"}>↪️</button></div>
   </div>
 
   <section class="card" id="sec1"><h3><span class="step">1</span>住址或定位資料</h3>
@@ -808,6 +827,7 @@ function renderEditor(){
 
   <section class="card" id="sec4"><h3><span class="step">4</span>設備資料</h3>
     <div class="devs">${devHtml}</div>
+    ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">📦 下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
   </section>
 
   <section class="card" id="sec5"><h3><span class="step">5</span>配置圖預覽</h3>
@@ -853,6 +873,7 @@ function renderEditor(){
     ${state.confirmDel?`<div class="confirm"><span>確定刪除「${esc(d.name||"未命名路口")}」與所有設備？刪除後無法復原。</span><button class="btn danger small" type="button" id="btnDelYes">確定刪除</button><button class="btn small" type="button" id="btnDelNo">取消</button></div>`
       :`<button class="btn danger small" type="button" id="btnDel">刪除這個路口</button>`}
   </section>`;
+  fillPhotos(ed);
 }
 /* kani 2026-12-07: 住址搜尋 → WGS84 (OpenStreetMap Nominatim: free, no key; ≤1 search per second) */
 function addrResHtml(){ const r=state.addrRes; if(!r) return "";
@@ -2306,7 +2327,7 @@ document.addEventListener("click", async e=>{
   if(t.id==="btnRoadAuto") return autoRoads(state.draft);
   if(t.id==="btnBackup"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");
-    return offer(`路口資料備份_${stamp()}.json`, backupJson());
+    return offer(`路口資料備份_${stamp()}.json`, await backupJsonFull());
   }
   if(t.dataset.tpl){
     const tpl=ROAD_TPL.find(x=>x[0]===t.dataset.tpl), old=armsOf(state.draft), usedI=new Set();
@@ -2323,7 +2344,7 @@ document.addEventListener("click", async e=>{
   if(t.id==="btnDelNo"){ state.confirmDel=false; return renderEditor(); }
   if(t.id==="btnDelYes"){ return deleteSite(state.draft.id); }
   if(t.id==="btnVsd"){
-    await flushSave(); t.disabled=true;
+    await flushSave(); if(!await preflight([state.draft],"下載配置圖")) return; t.disabled=true;
     try{ const f=await visioFile([state.draft], `${(state.draft.boxNo||state.draft.drawNo)?(state.draft.boxNo||state.draft.drawNo)+"_":""}${state.draft.name||"路口"}_現場勘查草稿圖`); await offer(f.filename, f.data); }catch(err){ toast("配置圖產生失敗："+(err.message||err)); }
     t.disabled=false; return;
   }
@@ -2341,12 +2362,14 @@ document.addEventListener("click", async e=>{
   }
   if(t.id==="btnVsdAll"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以匯出");
+    if(!await preflight(state.sites,"匯出")) return;
     t.disabled=true;
     try{ const f=await visioFile(state.sites, `現場勘查草稿圖_全部_${stamp()}`); await offer(f.filename, f.data); }catch(err){ toast("配置圖產生失敗："+(err.message||err)); }
     t.disabled=false; return;
   }
   if(t.id==="btnXlsx"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以匯出");
+    if(!await preflight(state.sites,"匯出")) return;
     t.disabled=true;
     try{ const buf=await buildXlsx(state.sites, state.mode); await offer(`繪圖總表_${stamp()}.xlsx`, new Blob([buf])); }catch(err){ toast("總表產生失敗："+(err.message||err)); }
     t.disabled=false; return;
@@ -2390,8 +2413,10 @@ async function importBackup(file){
   if(!file) return;
   if(/\.xlsx$/i.test(file.name||"")){ try{ await importXlsx(file); }catch(e){ toast("Excel 匯入失敗："+(e.message||e)); } const inp=document.getElementById("f-import"); if(inp) inp.value=""; return; }
   let list;
-  try{ const j=JSON.parse(await file.text()); list=Array.isArray(j)?j:j.sites; if(!Array.isArray(list)) throw 0; }
+  let photos=null;
+  try{ const j=JSON.parse(await file.text()); list=Array.isArray(j)?j:j.sites; if(!Array.isArray(list)) throw 0; photos=j.photos; }
   catch(e){ return toast("這不是路口資料備份檔"); }
+  const np=await importPhotos(photos);
   let n=0;
   for(const raw of list){
     if(!raw||typeof raw!=="object") continue;
@@ -2402,7 +2427,7 @@ async function importBackup(file){
   if(!state.db) lsSave();
   list.forEach(raw=>{ if(raw&&raw.id) queueCloud(raw.id); });
   if(state.draft){ const cur=state.sites.find(x=>x.id===state.draft.id); if(cur&&list.some(r=>r&&r.id===cur.id)){ clearTimeout(saveTimer); state.dirty=false; state.draft=normalize(JSON.parse(JSON.stringify(cur))); } }   // the open 路口 shows the imported data instead of saving its old copy over it
-  sortSites(); render(); toast(`已匯入 ${n} 個路口`);
+  sortSites(); render(); toast(`已匯入 ${n} 個路口${np?`、${np} 張照片`:""}`);
   const inp=document.getElementById("f-import"); if(inp) inp.value="";
 }
 
@@ -2670,6 +2695,7 @@ let uploading=false;
 async function oneClickUpload(btn){
   if(uploading) return; await flushSave();
   if(!state.sites.length) return toast("還沒有路口可以上傳");
+  if(!await preflight(state.sites,"上傳")) return;
   if(!IN_ARTIFACT && !gasCfg().url){
     const set=$("#cloudSet"); if(set){ set.hidden=false; set.open=true; set.scrollIntoView({behavior:"smooth",block:"center"}); }
     return toast("手機版要先設定一次 Apps Script（下方「設定雲端總表」），之後一鍵上傳就會存進雲端資料夾");
@@ -2784,10 +2810,229 @@ document.addEventListener("click", async e=>{
   if(t.id==="btnTpl"){ try{ await offer("路口資料匯入格式.xlsx", new Blob([await buildImportTemplate()])); }catch(err){ toast("範本產生失敗："+(err.message||err)); } }
 });
 
+/* ====================================================================================
+   kani 2026-12-09: 五個新功能 — ① 設備現場照片 ② 復原／重做 ③ 全部路口地圖 ④ 匯出前檢查 ⑤ 清單篩選和排序
+   ==================================================================================== */
+
+/* ---------- ① 設備現場照片：照片本身存在這台裝置（IndexedDB），設備只記照片 id；資料備份 .json 會把照片一起帶走 ---------- */
+const PHOTO_DB="intersection-photos", PHOTO_MAX=1600, photoURL={};
+let photoDbP=null;
+function photoDb(){
+  if(photoDbP) return photoDbP;
+  return photoDbP=new Promise((res,rej)=>{ if(!window.indexedDB) return rej(new Error("這個瀏覽器不能存照片"));
+    const r=indexedDB.open(PHOTO_DB,1); r.onupgradeneeded=()=>r.result.createObjectStore("p"); r.onsuccess=()=>res(r.result); r.onerror=()=>{ photoDbP=null; rej(r.error||new Error("照片資料庫打不開")); }; });
+}
+async function photoTx(mode, fn){ const db=await photoDb(); return new Promise((res,rej)=>{ const tx=db.transaction("p",mode), st=tx.objectStore("p"); let out; const r=fn(st); if(r) r.onsuccess=()=>{ out=r.result; }; tx.oncomplete=()=>res(out); tx.onerror=tx.onabort=()=>rej(tx.error||new Error("照片存取失敗")); }); }
+const photoPut=(id,blob)=>photoTx("readwrite",st=>st.put(blob,id));
+const photoGet=id=>photoTx("readonly",st=>st.get(id));
+const photoKeys=()=>photoTx("readonly",st=>st.getAllKeys());
+const photoDel=id=>photoTx("readwrite",st=>st.delete(id));
+async function photoUrlOf(id){ if(photoURL[id]) return photoURL[id]; const b=await photoGet(id); if(!b) return null; return photoURL[id]=URL.createObjectURL(b); }
+/* shrink to ≤1600 px JPEG so a phone full of photos still fits */
+async function shrinkPhoto(file){
+  const url=URL.createObjectURL(file);
+  try{
+    const im=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("這個檔案不是圖片")); i.src=url; });
+    const k=Math.min(1,PHOTO_MAX/Math.max(im.naturalWidth,im.naturalHeight)), cv=document.createElement("canvas");
+    cv.width=Math.max(1,Math.round(im.naturalWidth*k)); cv.height=Math.max(1,Math.round(im.naturalHeight*k));
+    cv.getContext("2d").drawImage(im,0,0,cv.width,cv.height);
+    return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("照片轉檔失敗")),"image/jpeg",0.82));
+  }finally{ URL.revokeObjectURL(url); }
+}
+const photoIds=dev=>Array.isArray(dev&&dev.photos)?dev.photos:[];
+function photoRow(dev){
+  const ids=photoIds(dev);
+  return `<div class="field wide" style="grid-column:1/-1"><label>現場照片${ids.length?`（${ids.length}）`:""}</label><div class="photos">${ids.map((id,i)=>`<button type="button" class="ph" data-photoview="${esc(dev.id)}" data-i="${i}" aria-label="看照片 ${i+1}"><img data-pid="${esc(id)}" alt=""></button>`).join("")}<label class="btn small ph-add">📷 加照片<input type="file" accept="image/*" multiple hidden data-photoadd="${esc(dev.id)}"></label></div></div>`;
+}
+/* fill the <img data-pid> thumbnails after the editor is drawn */
+function fillPhotos(root){
+  (root||document).querySelectorAll("img[data-pid]:not([src])").forEach(async img=>{
+    try{ const u=await photoUrlOf(img.dataset.pid); if(u) img.src=u; else { img.replaceWith(Object.assign(document.createElement("span"),{className:"ph-miss",textContent:"已刪除"})); } }catch(e){}
+  });
+}
+async function addPhotos(devId, files){
+  const d=state.draft, dev=d&&d.devices.find(x=>x.id===devId); if(!dev||!files||!files.length) return;
+  let n=0;
+  for(const f of files){ try{ const b=await shrinkPhoto(f), id="ph_"+uid(); await photoPut(id,b); dev.photos=photoIds(dev).concat([id]); n++; }catch(e){ toast(e.message||"照片加入失敗"); } }
+  if(n){ state.openDev=dev.id; scheduleSave(); renderEditor(); toast(`已加入 ${n} 張照片（存在這台裝置，資料備份會一起帶走）`); }
+}
+/* full-screen photo viewer (reuses the 看圖 styles) */
+const phv={dev:null,i:0};
+function photoViewer(devId,i){
+  let v=$("#phView");
+  if(!v){ v=document.createElement("div"); v.id="phView"; v.className="viewer"; v.setAttribute("role","dialog"); v.setAttribute("aria-label","現場照片");
+    v.innerHTML=`<div class="v-head"><b id="phName"></b><span id="phIdx"></span><button type="button" data-ph="close" aria-label="關閉">✕</button></div>
+      <div class="v-body" style="display:grid;place-items:center"><img id="phImg" alt="" style="max-width:100%;max-height:100%;object-fit:contain"></div>
+      <div class="v-foot"><button type="button" data-ph="prev" aria-label="上一張">‹</button><button type="button" class="btn small danger" data-ph="del">刪除這張</button><button type="button" data-ph="next" aria-label="下一張">›</button></div>`;
+    document.body.appendChild(v); }
+  phv.dev=devId; phv.i=i; v.hidden=false; document.body.style.overflow="hidden"; photoShow();
+}
+async function photoShow(){
+  const d=state.draft, dev=d&&d.devices.find(x=>x.id===phv.dev), ids=photoIds(dev), v=$("#phView");
+  if(!dev||!ids.length){ if(v) v.hidden=true; document.body.style.overflow=""; return; }
+  phv.i=(phv.i+ids.length)%ids.length;
+  $("#phName").textContent=devLabel(d,dev); $("#phIdx").textContent=`${phv.i+1} / ${ids.length}`;
+  const img=$("#phImg"); img.removeAttribute("src"); try{ const u=await photoUrlOf(ids[phv.i]); if(u) img.src=u; }catch(e){}
+}
+document.addEventListener("click", e=>{
+  const t=e.target.closest&&e.target.closest("[data-photoview],[data-ph]"); if(!t) return;
+  if(t.dataset.photoview) return photoViewer(t.dataset.photoview,+t.dataset.i||0);
+  const a=t.dataset.ph, v=$("#phView");
+  if(a==="close"){ v.hidden=true; document.body.style.overflow=""; return renderEditor(); }
+  if(a==="prev"||a==="next"){ phv.i+=a==="next"?1:-1; return photoShow(); }
+  if(a==="del"){ const dev=state.draft&&state.draft.devices.find(x=>x.id===phv.dev); if(!dev) return;
+    dev.photos=photoIds(dev).filter((_,i)=>i!==phv.i); if(!dev.photos.length) delete dev.photos; scheduleSave(); toast("已刪除照片（可以按 ↩️ 復原）"); photoShow(); }
+});
+document.addEventListener("keydown", e=>{ const v=$("#phView"); if(!v||v.hidden) return; if(e.key==="Escape"){ v.hidden=true; document.body.style.overflow=""; renderEditor(); } if(e.key==="ArrowRight"){ phv.i++; photoShow(); } if(e.key==="ArrowLeft"){ phv.i--; photoShow(); } });
+document.addEventListener("change", e=>{ const id=e.target.dataset&&e.target.dataset.photoadd; if(id){ addPhotos(id,[...(e.target.files||[])]); e.target.value=""; } });
+/* all photos of one 路口 as a .zip (file names follow the device labels) */
+async function photoZip(site){
+  await needZip(); const z=new JSZip(); let n=0;
+  for(const dev of site.devices){ const ids=photoIds(dev); for(let i=0;i<ids.length;i++){ const b=await photoGet(ids[i]).catch(()=>null); if(!b) continue; z.file(safeName(devLabel(site,dev))+(ids.length>1?"_"+(i+1):"")+".jpg", b); n++; } }
+  if(!n) throw new Error("這個路口沒有照片");
+  return z.generateAsync({type:"blob"});
+}
+const sitePhotoCount=s=>(s.devices||[]).reduce((a,d)=>a+photoIds(d).length,0);
+/* backup with the photos inside (base64), so moving to another phone keeps them */
+async function backupJsonFull(){
+  const photos={};
+  for(const s of state.sites) for(const d of s.devices||[]) for(const id of photoIds(d)){ if(photos[id]) continue; try{ const b=await photoGet(id); if(b) photos[id]=b64OfBytes(new Uint8Array(await b.arrayBuffer())); }catch(e){} }
+  return JSON.stringify({app:"路口設備紀錄",version:1,exportedAt:new Date().toISOString(),sites:state.sites,photos},null,1);
+}
+async function importPhotos(map){
+  if(!map||typeof map!=="object") return 0; let n=0;
+  for(const [id,b] of Object.entries(map)){ if(!/^ph_[\w]+$/.test(id)||typeof b!=="string") continue;
+    try{ const bin=atob(b), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++) u8[i]=bin.charCodeAt(i); await photoPut(id,new Blob([u8],{type:"image/jpeg"})); delete photoURL[id]; n++; }catch(e){} }
+  return n;
+}
+/* photos no 路口 uses any more (device or 路口 deleted) are cleared at start-up — phone version only, where every 路口 is on this device */
+async function photoGc(){
+  if(state.db||IN_ARTIFACT) return;
+  try{ const used=new Set(); lsLoad().forEach(s=>(s.devices||[]).forEach(d=>photoIds(d).forEach(id=>used.add(id))));
+    for(const k of await photoKeys()) if(!used.has(k)) await photoDel(k); }catch(e){}
+}
+
+/* ---------- ② 復原／重做（這個路口，最多 60 步；連續打字算一步） ---------- */
+const hist={undo:[],redo:[],cur:null,t:0,busy:false};
+const draftJson=()=>JSON.stringify(state.draft,(k,v)=>k==="_locating"?undefined:v);
+function histReset(){ hist.undo=[]; hist.redo=[]; hist.cur=state.draft?draftJson():null; hist.t=0; histBtns(); }
+function histTrack(){
+  if(hist.busy||!state.draft) return;
+  const now=draftJson(); if(now===hist.cur) return;
+  if(hist.cur!=null && Date.now()-hist.t>800){ hist.undo.push(hist.cur); if(hist.undo.length>60) hist.undo.shift(); }
+  hist.t=Date.now(); hist.cur=now; hist.redo=[]; histBtns();
+}
+function histGo(dir){
+  const from=dir<0?hist.undo:hist.redo, to=dir<0?hist.redo:hist.undo; if(!state.draft||!from.length) return;
+  hist.busy=true;
+  to.push(draftJson()); const snap=from.pop(); hist.cur=snap; hist.t=0;
+  state.draft=JSON.parse(snap); state.adjSel=null; scheduleSave(); render();
+  hist.busy=false; histBtns(); toast(dir<0?"已復原上一步":"已重做");
+}
+function histBtns(){ const u=$("#btnUndo"), r=$("#btnRedo"); if(u) u.disabled=!hist.undo.length; if(r) r.disabled=!hist.redo.length; }
+document.addEventListener("click", e=>{ const t=e.target.closest&&e.target.closest("#btnUndo,#btnRedo"); if(t) histGo(t.id==="btnUndo"?-1:1); });
+document.addEventListener("keydown", e=>{
+  if(!state.draft||!(e.ctrlKey||e.metaKey)||e.altKey) return; const k=e.key.toLowerCase();
+  const ae=document.activeElement; if(ae&&(/^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)||ae.isContentEditable)) return;   // let text boxes keep their own undo
+  if(k==="z"&&!e.shiftKey){ e.preventDefault(); histGo(-1); } else if(k==="y"||(k==="z"&&e.shiftKey)){ e.preventDefault(); histGo(1); }
+});
+
+/* ---------- ③ 全部路口地圖總覽（Leaflet + 國土測繪電子地圖） ---------- */
+let lmap=null, lmapLayer=null;
+async function needLeaflet(){
+  if(!document.getElementById("leafletCss")){ const l=document.createElement("link"); l.id="leafletCss"; l.rel="stylesheet"; l.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(l); }
+  return needLib("leaflet");
+}
+const STATUS_COLOR={"會勘中":"#E8A317","會勘完成":"#1E4F8F","施工中":"#B3261E","完工":"#2E7D4F"};
+async function openSiteMap(){
+  let v=$("#mapView");
+  if(!v){ v=document.createElement("div"); v.id="mapView"; v.className="gal"; v.setAttribute("role","dialog"); v.setAttribute("aria-label","路口地圖");
+    v.innerHTML=`<div class="gal-head"><b>全部路口地圖</b><span id="mapCount"></span><button type="button" data-map="close" aria-label="關閉">✕</button></div><div id="lmap" style="flex:1;min-height:0"></div><div class="map-legend" id="mapLegend"></div>`;
+    document.body.appendChild(v); }
+  v.hidden=false; document.body.style.overflow="hidden";
+  const all=galSites(), pts=all.filter(s=>hasCoord(geomBase(s)||{}));
+  $("#mapCount").textContent=`${pts.length} 個已定位${all.length>pts.length?`・${all.length-pts.length} 個還沒定位`:""}`;
+  $("#mapLegend").innerHTML=Object.entries(STATUS_COLOR).map(([k,c])=>`<span><i style="background:${c}"></i>${k}</span>`).join("")+`<span><i style="background:#5E6864"></i>其他／未填</span>`;
+  try{ await needLeaflet(); }catch(e){ $("#lmap").innerHTML=`<p class="gal-empty">${navigator.onLine===false?"沒有網路，地圖元件還沒下載過；請連上網路後再開一次":"地圖元件下載失敗，請檢查網路後再試一次"}</p>`; return; }
+  if(!lmap){ $("#lmap").innerHTML=""; lmap=L.map("lmap",{zoomControl:true});
+    L.tileLayer("https://wmts.nlsc.gov.tw/wmts/EMAP/default/GoogleMapsCompatible/{z}/{y}/{x}",{maxZoom:19,attribution:"內政部國土測繪中心"}).addTo(lmap); }
+  if(lmapLayer) lmapLayer.remove(); lmapLayer=L.layerGroup().addTo(lmap);
+  pts.forEach(s=>{ const b=geomBase(s), c=counts(s), iss=siteIssues(s);
+    L.circleMarker([+b.lat,+b.lng],{radius:9,weight:2,color:"#fff",fillColor:STATUS_COLOR[s.status]||"#5E6864",fillOpacity:.95}).addTo(lmapLayer)
+      .bindTooltip(esc(s.name||"未命名路口"))
+      .bindPopup(`<b>${esc(s.name||"未命名路口")}</b>${[[s.district,s.village].filter(Boolean).join(" "),s.status].filter(Boolean).length?"<br>"+esc([[s.district,s.village].filter(Boolean).join(" "),s.status].filter(Boolean).join("・")):""}<br>機箱 ${c.box}・攝影機 ${c.cam}・介面箱 ${c.ifbox}${iss.length?`<br><span style="color:#B3261E">⚠ ${esc(iss.join("、"))}</span>`:""}<br><button type="button" class="btn small primary" data-mapopen="${esc(s.id)}" style="margin-top:6px">編輯這個路口</button>`); });
+  setTimeout(()=>{ lmap.invalidateSize(); if(pts.length) lmap.fitBounds(L.latLngBounds(pts.map(s=>{ const b=geomBase(s); return [+b.lat,+b.lng]; })).pad(0.2),{maxZoom:17}); else lmap.setView([23.7,121],7); },50);
+}
+function closeSiteMap(){ const v=$("#mapView"); if(v) v.hidden=true; document.body.style.overflow=""; }
+document.addEventListener("click", e=>{
+  const t=e.target.closest&&e.target.closest("#btnMap,[data-map],[data-mapopen]"); if(!t) return;
+  if(t.id==="btnMap") return openSiteMap();
+  if(t.dataset.map==="close") return closeSiteMap();
+  if(t.dataset.mapopen){ closeSiteMap(); openSite(t.dataset.mapopen); }
+});
+document.addEventListener("keydown", e=>{ const v=$("#mapView"); if(v&&!v.hidden&&e.key==="Escape") closeSiteMap(); });
+
+/* ---------- ④ 匯出前檢查：還沒定位、缺機箱編號、攝影機沒填桿號… ---------- */
+function siteIssues(s){
+  const out=[], devs=s.devices||[];
+  if(!String(s.name||"").trim()) out.push("沒有路口名稱");
+  if(!hasCoord(s)) out.push("還沒定位");
+  if(!String(s.boxNo||"").trim()) out.push("沒有機箱編號");
+  if(!String(s.surveyor||"").trim()) out.push("沒填現勘人員");
+  if(!devs.some(d=>d.type==="box")) out.push("還沒放機箱");
+  const noPole=devs.filter(d=>d.type==="cam"&&!String(d.pole||"").trim()).length; if(noPole) out.push(`${noPole} 支攝影機沒填架設桿`);
+  const noGps=devs.filter(d=>isGpsDev(d)&&!hasCoord(d)&&!d.pos).length; if(noGps) out.push(`${noGps} 個設備沒定位也沒拖到位置`);
+  return out;
+}
+function preflight(sites, what){
+  const bad=sites.map(s=>[s,siteIssues(s)]).filter(([,l])=>l.length);
+  if(!bad.length) return Promise.resolve(true);
+  return new Promise(res=>{
+    let dlg=$("#pfDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
+    dlg=document.createElement("dialog"); dlg.id="pfDlg"; dlg.className="dev-dlg";
+    dlg.innerHTML=`<h3 style="margin:0 0 4px">⚠ ${what}前檢查</h3><p class="hint" style="margin:0 0 10px">${bad.length} 個路口還有資料沒填完整。點路口名稱可以直接去補。</p>
+      <ul class="pf-list">${bad.map(([s,l])=>`<li><button type="button" class="btn small ghost" data-pfopen="${esc(s.id)}">${esc(s.name||"未命名路口")}</button><small>${esc(l.join("、"))}</small></li>`).join("")}</ul>
+      <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small" type="button" data-pf="no">返回修改</button><button class="btn primary" type="button" data-pf="yes">仍要${what}</button></div>`;
+    document.body.appendChild(dlg);
+    const done=(ok,open)=>{ try{dlg.close();}catch(e){} dlg.remove(); if(open) openSite(open); res(ok); };
+    dlg.addEventListener("click", e=>{ const b=e.target.closest("button"); if(!b) return; if(b.dataset.pf) done(b.dataset.pf==="yes"); else if(b.dataset.pfopen) done(false,b.dataset.pfopen); });
+    dlg.addEventListener("cancel", e=>{ e.preventDefault(); done(false); });
+    dlg.showModal();
+  });
+}
+
+/* ---------- ⑤ 清單篩選和排序（記在這台裝置） ---------- */
+const FILT_KEY="intersection-filter-v1";
+state.filt=(()=>{ try{ return Object.assign({status:"",dist:"",sort:"created"},JSON.parse(localStorage.getItem(FILT_KEY)||"{}")); }catch(e){ return {status:"",dist:"",sort:"created"}; } })();
+const SORTS=[["created","建立順序"],["name","路口名稱"],["date","勘查日期（新→舊）"],["updated","最近修改"],["todo","待補資料多的優先"]];
+function filterSites(list){
+  const f=state.filt;
+  let out=list.filter(s=>(!f.status||(f.status==="__none"?!s.status:f.status==="__todo"?siteIssues(s).length>0:s.status===f.status))&&(!f.dist||(f.dist==="__none"?!s.district:s.district===f.dist)));
+  const by={name:(a,b)=>String(a.name||"").localeCompare(String(b.name||""),"zh-Hant"), date:(a,b)=>String(b.surveyDate||"").localeCompare(String(a.surveyDate||"")),
+    updated:(a,b)=>(b.updatedAt||0)-(a.updatedAt||0), todo:(a,b)=>siteIssues(b).length-siteIssues(a).length}[f.sort];
+  return by?out.slice().sort(by):out;
+}
+function renderFilters(){
+  const f=state.filt, opt=(v,t,cur)=>`<option value="${esc(v)}" ${cur===v?"selected":""}>${esc(t)}</option>`;
+  const sts=[...new Set(state.sites.map(s=>s.status).filter(Boolean).concat(["會勘中","會勘完成","施工中","完工"]))];
+  const ds=[...new Set(state.sites.map(s=>s.district).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
+  const a=$("#fStatus"), b=$("#fDist"), c=$("#fSort"); if(!a) return;
+  if(f.dist&&f.dist!=="__none"&&!ds.includes(f.dist)) ds.push(f.dist);
+  a.innerHTML=opt("","全部狀態",f.status)+sts.map(s=>opt(s,s,f.status)).join("")+opt("__none","（未填狀態）",f.status)+opt("__todo","⚠ 有待補資料",f.status);
+  b.innerHTML=opt("","全部行政區",f.dist)+ds.map(s=>opt(s,s,f.dist)).join("")+opt("__none","（未填行政區）",f.dist);
+  c.innerHTML=SORTS.map(([v,t])=>opt(v,"排序："+t,f.sort)).join("");
+  const on=!!(f.status||f.dist); const r=$("#fReset"); if(r) r.hidden=!on;
+}
+document.addEventListener("change", e=>{ const m={fStatus:"status",fDist:"dist",fSort:"sort"}[e.target.id]; if(!m) return;
+  state.filt[m]=e.target.value; try{ localStorage.setItem(FILT_KEY,JSON.stringify(state.filt)); }catch(_){} renderList(); });
+document.addEventListener("click", e=>{ if(e.target.closest&&e.target.closest("#fReset")){ state.filt.status=""; state.filt.dist=""; try{ localStorage.setItem(FILT_KEY,JSON.stringify(state.filt)); }catch(_){} renderList(); } });
+
+document.addEventListener("click", async e=>{ const t=e.target.closest&&e.target.closest("#btnPhotoZip"); if(!t||!state.draft) return;
+  t.disabled=true; try{ const s=state.draft; await offer(safeName(`${s.boxNo?s.boxNo+"_":""}${s.name||"路口"}_現場照片`)+".zip", await photoZip(s)); }catch(err){ toast(err.message||"照片打包失敗"); } t.disabled=false; });
 /* ---------- boot ---------- */
-render(); renderCloud(); setTimeout(pushCloud, 4000);
+render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html) and says when a newer version is online */
-const APP_VER="68", SW_CACHE="intersection-v1";
+const APP_VER="69", SW_CACHE="intersection-v1";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   const check=async()=>{ if(navigator.onLine===false||document.getElementById("newVer")) return;

@@ -1077,7 +1077,7 @@ function layoutCore(site, map, refP){
   const roadIn=m=>{ m=+m||ROAD_W_DEFAULT; const P=ROAD_IN_PTS; let k=m<=P[1][0]?0:1; const [a,b]=[P[k],P[k+1]]; return Math.min(1.8,Math.max(0.3,a[1]+(m-a[0])*(b[1]-a[1])/(b[0]-a[0]))); };
   const rk=Math.min(2.5,(SCALE_M/5)/mPerIn);   // kani 2026-12-02: table above is for 200 m; other scales zoom the roads with the drawing
   const ROAD_EXTRA_IN=0.3;   /* kani 2026-12-02: every road drawn 0.1 in wider, then another 0.1 in; 2026-12-09 another 0.1 in */
-  const ROAD_EDGE="#3A403D", ROAD_EDGE_IN=0.02, ROAD_FACE="#FFFFFF";   /* kani 2026-12-02: roads = just two edge lines (dark band, white face on top) */
+  const ROAD_EDGE="#3A403D", ROAD_EDGE_IN=0.02;   /* kani 2026-12-02: roads = just two edge lines; 2026-12-10 drawn as real lines with nothing in between */
   const hwOf=a=>(Math.max(0.12,roadIn(a.widthM)*rk)+ROAD_EXTRA_IN)/2, hw=Math.max(...arms.map(hwOf), ROAD_W_DEFAULT/2/mPerIn*0.5);
   const J={x:cx,y:cy}, sOld={x:-oOld.e/mPerIn,y:-oOld.n/mPerIn};
   const epos=d=>{ const p=d.pos; if(!p||!isFinite(p.x)||!isFinite(p.y)) return null; return site.posV2?{x:+p.x,y:+p.y}:{x:+p.x-sOld.x,y:+p.y-sOld.y}; };   // junction frame
@@ -1099,6 +1099,7 @@ function layoutCore(site, map, refP){
   let rcx=cx, rcy=cy; if(pivW&&ROT){ const rg=rotEN(pivW,ROT); rcx=J.x-rg.e/mPerIn; rcy=J.y-rg.n/mPerIn; }
   const rcx0=rcx, rcy0=rcy, MO=mapOffIn(site,mPerIn); rcx+=MO.x; rcy+=MO.y;   // kani 2026-12-04: 拖底圖 — roads + NLSC map slide, devices stay
   const ocx=cx, ocy=cy; cx=rcx; cy=rcy;                      // road drawing below works around the turned junction
+  const roadItems=[];
   const piv=pivW?{we:pivW.e/mPerIn,wn:pivW.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx0,py:rcy0};   // map turns around this point (機箱1, else the junction)
   if(map && map.geo){
     const pl=map.place;
@@ -1108,7 +1109,7 @@ function layoutCore(site, map, refP){
   } else if(map && map.w && map.h){
     const fw=FR.x1-FR.x0-0.04, fh=FR.y1-FR.y0-0.04, s=Math.min(fw/map.w, fh/map.h);
     items.push({kind:"image",x:(FR.x0+FR.x1)/2,y:(FR.y0+FR.y1)/2,w:map.w*s,h:map.h*s,url:map.url,name:"底圖"});
-  } else if(geomWays && geomWays.length){
+  } else if(geomWays && geomWays.length){   // (roads go into roadItems, put under everything below)
     const RC="#D3D6D1", labels=[], seen={}, base=geomBase(site);
     const bt=wgsToTwd97(+base.lat,+base.lng);
     const toPg=([la,lo])=>{ const t=wgsToTwd97(la,lo), o=rotEN({e:t[0]-bt[0],n:t[1]-bt[1]},ROT); return [cx+o.e/mPerIn, cy+o.n/mPerIn]; };
@@ -1124,13 +1125,11 @@ function layoutCore(site, map, refP){
       const lw=Math.max(0.04,w.w/mPerIn)+ROAD_EXTRA_IN, pts=simplifyLine(w.p.map(toPg),0.004);
       const pad=lw/2+0.05; if(pts.every(([x,y])=>x<CL[0]-pad)||pts.every(([x,y])=>x>CL[2]+pad)||pts.every(([x,y])=>y<CL[1]-pad)||pts.every(([x,y])=>y>CL[3]+pad)) return;
       const nm=w.n||"無名道路";
-      [[lw/2,edges,ROAD_EDGE,"道路-"],[Math.max(0.005,lw/2-ROAD_EDGE_IN),faces,ROAD_FACE,"道路面-"]].forEach(([h,list,fill,pre])=>{
-        let first=list===edges;
-        roadPolys(pts,h).forEach(pg=>{ const c=clipPolygon(pg,...CL); if(c.length<3) return;
-          list.push(Object.assign({kind:"pgon",pts:c,fill,x:0,y:0,w:0,h:0,name:pre+nm},first?{props:[["路名",w.n||""],["路寬(m)",w.w]]}:{})); first=false; });
-      });
+      let first=true;
+      roadPolys(pts,lw/2-ROAD_EDGE_IN/2).forEach(pg=>{ const c=clipPolygon(pg,...CL); if(c.length<3) return;
+        edges.push({pts:c,name:"道路-"+nm,props:first?[["路名",w.n||""],["路寬(m)",w.w]]:null}); first=false; });
     });
-    edges.forEach(x=>items.push(x)); faces.forEach(x=>items.push(x));   // all faces after all edges → junctions stay open
+    roadOutline(edges,CL,ROAD_EDGE_IN,ROAD_EDGE).forEach(x=>roadItems.push(x));   // kani 2026-12-10: two lines, open middle
     // one name per street, on its longest visible straight stretch, just above the road
     pieces.forEach(({pc,lw,w})=>{ if(!w.n) return; for(let i=1;i<pc.length;i++){ const [ax,ay]=pc[i-1],[bx,by]=pc[i], L=Math.hypot(bx-ax,by-ay); if(!seen[w.n]||L>seen[w.n].L) seen[w.n]={L,ax,ay,bx,by,lw}; } });
     Object.entries(seen).forEach(([n,g])=>{
@@ -1140,9 +1139,9 @@ function layoutCore(site, map, refP){
       const off=g.lw/2+sz/72*0.75, mx=(g.ax+g.bx)/2, my=(g.ay+g.by)/2;
       labels.push({kind:"text",x:mx+nx*off,y:my+ny*off,w:Math.min(3,g.L),h:0.3,angle:ang,text:n,size:sz,bold:true,color:"#3A403D",align:"center",name:"道路名稱"});
     });
-    labels.forEach(l=>items.push(l));
+    labels.forEach(l=>roadItems.push(l));
   } else {
-    const labels=[], faces=[];
+    const labels=[], faces=[], CL=[FR.x0+0.02,FR.y0+0.02,FR.x1-0.02,FR.y1-0.02];
     arms.forEach(a=>{
       const th=(a.bearing+ROT)*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx, hw=hwOf(a);
       const inside=cx>FR.x0&&cx<FR.x1&&cy>FR.y0&&cy<FR.y1;
@@ -1154,19 +1153,20 @@ function layoutCore(site, map, refP){
       let ang=Math.atan2(dy,dx); if(ang>Math.PI/2+1e-6) ang-=Math.PI; if(ang<=-Math.PI/2+1e-6) ang+=Math.PI;
       const back=inside?hw:0;
       const rx=cx+dx*(t0+L-back)/2, ry=cy+dy*(t0+L-back)/2;
-      items.push({kind:"rect",x:rx,y:ry,w:L-t0+back,h:2*hw,angle:ang,fill:ROAD_EDGE,stroke:null,name:"道路-"+(a.name||compass(a.bearing))});
-      faces.push({kind:"rect",x:rx,y:ry,w:L-t0+back,h:Math.max(0.01,2*hw-2*ROAD_EDGE_IN),angle:ang,fill:ROAD_FACE,stroke:null,name:"道路面-"+(a.name||compass(a.bearing))});
+      { const h=hw-ROAD_EDGE_IN/2, ax0=cx-dx*back, ay0=cy-dy*back, ax1=cx+dx*60, ay1=cy+dy*60;   // long strip, cut by the frame
+        const c=clipPolygon([[ax0+px*h,ay0+py*h],[ax1+px*h,ay1+py*h],[ax1-px*h,ay1-py*h],[ax0-px*h,ay0-py*h]],...CL);
+        if(c.length>=3) faces.push({pts:c,name:"道路-"+(a.name||compass(a.bearing))}); }
       if(a.name){ const t=inside?Math.max(hw*2.2, Math.min(L*0.6, L-1.0)):t0+(L-t0)*0.5, sz=Math.max(7,Math.min(12,hw*2*72*0.8));
         // kani 2026-12-02: name sits just above the road (outside its edge); vertical roads → right side
         let nx=px, ny=py; if(ny<-0.05||(Math.abs(ny)<=0.05&&nx<0)){ nx=-nx; ny=-ny; }
         const off=hw+sz/72*0.75; labels.push({kind:"text",x:cx+dx*t+nx*off,y:cy+dy*t+ny*off,w:2.2,h:0.3,angle:ang,text:a.name,size:sz,bold:true,color:"#3A403D",align:"center",name:"道路名稱"}); }
     });
     const jIn=cx>FR.x0+hw&&cx<FR.x1-hw&&cy>FR.y0+hw&&cy<FR.y1-hw;
-    if(jIn) items.push({kind:"ellipse",x:cx,y:cy,w:2*hw*1.02,h:2*hw*1.02,fill:ROAD_EDGE,stroke:null,name:"路口"});
-    faces.forEach(f=>items.push(f));
-    if(jIn) items.push({kind:"ellipse",x:cx,y:cy,w:2*hw*1.02-2*ROAD_EDGE_IN,h:2*hw*1.02-2*ROAD_EDGE_IN,fill:ROAD_FACE,stroke:null,name:"路口面"});
-    labels.forEach(l=>items.push(l));
+    if(jIn){ const r=hw*1.02-ROAD_EDGE_IN/2, c=[]; for(let k=0;k<32;k++){ const t=k/32*2*Math.PI; c.push([cx+r*Math.cos(t),cy+r*Math.sin(t)]); } faces.push({pts:clipPolygon(c,...CL),name:"路口"}); }
+    roadOutline(faces.filter(f=>f.pts.length>=3),CL,ROAD_EDGE_IN,ROAD_EDGE).forEach(x=>roadItems.push(x));
+    labels.forEach(l=>roadItems.push(l));
   }
+  items.unshift(...roadItems);   // kani 2026-12-10: roads always at the very bottom of the drawing
   cx=ocx; cy=ocy;                                            // back to the objects' (unturned) frame
   // north arrow
   { const ra=ROT*Math.PI/180, nx0=0.66, ny0=6.3;   // turns with the drawing; the letter N stays upright
@@ -1986,6 +1986,29 @@ function roadPolys(pts,h){
   for(let i=1;i<pts.length;i++){ const [ax,ay]=pts[i-1],[bx,by]=pts[i], L=Math.hypot(bx-ax,by-ay); if(L<1e-6) continue;
     const nx=-(by-ay)/L*h, ny=(bx-ax)/L*h; out.push([[ax+nx,ay+ny],[bx+nx,by+ny],[bx-nx,by-ny],[ax-nx,ay-ny]]); }
   pts.forEach(([x,y])=>{ const c=[]; for(let k=0;k<16;k++){ const t=k/16*2*Math.PI; c.push([x+h*Math.cos(t),y+h*Math.sin(t)]); } out.push(c); });
+  return out;
+}
+/* kani 2026-12-10: roads = only their two edge lines, nothing filled in between (the map/drawing shows through).
+   Takes the road polygons (already clipped to the box CL) and keeps the parts of their outlines that are not inside
+   another road polygon and not on the clip box → the outline of all roads together, open where roads meet or leave the frame. */
+function roadOutline(polys,CL,lw,color){
+  const E=1e-7, out=[], bb=polys.map(o=>{ const xs=o.pts.map(p=>p[0]), ys=o.pts.map(p=>p[1]); return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]; });
+  const inPg=(pg,x,y)=>{ let c=false; for(let i=0,j=pg.length-1;i<pg.length;j=i++){ const [xi,yi]=pg[i],[xj,yj]=pg[j]; if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) c=!c; } return c; };
+  const covered=(k,x,y)=>polys.some((o,j)=>j!==k&&x>bb[j][0]&&x<bb[j][2]&&y>bb[j][1]&&y<bb[j][3]&&inPg(o.pts,x,y));
+  const onBox=(a,b)=>(Math.abs(a[0]-CL[0])<E&&Math.abs(b[0]-CL[0])<E)||(Math.abs(a[0]-CL[2])<E&&Math.abs(b[0]-CL[2])<E)||(Math.abs(a[1]-CL[1])<E&&Math.abs(b[1]-CL[1])<E)||(Math.abs(a[1]-CL[3])<E&&Math.abs(b[1]-CL[3])<E);
+  polys.forEach((o,k)=>{
+    const pg=o.pts, runs=[]; let cur=null;
+    for(let i=0;i<pg.length;i++){ const a=pg[i], b=pg[(i+1)%pg.length];
+      if(onBox(a,b)){ cur=null; continue; }
+      const L=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.ceil(L/0.02));
+      for(let s=0;s<n;s++){ const p0=[a[0]+(b[0]-a[0])*s/n,a[1]+(b[1]-a[1])*s/n], p1=[a[0]+(b[0]-a[0])*(s+1)/n,a[1]+(b[1]-a[1])*(s+1)/n];
+        if(covered(k,(p0[0]+p1[0])/2,(p0[1]+p1[1])/2)){ cur=null; continue; }
+        if(cur&&Math.hypot(cur[cur.length-1][0]-p0[0],cur[cur.length-1][1]-p0[1])<1e-9) cur.push(p1); else { cur=[p0,p1]; runs.push(cur); } } }
+    if(runs.length>1){ const f=runs[0], l=runs[runs.length-1]; if(Math.hypot(l[l.length-1][0]-f[0][0],l[l.length-1][1]-f[0][1])<1e-9){ runs[0]=l.concat(f.slice(1)); runs.pop(); } }   // join across the start corner
+    let first=true;
+    runs.forEach(r=>{ const pts=simplifyLine(r,0.002); if(pts.length<2) return;
+      out.push(Object.assign({kind:"poly",pts,stroke:color,lw,cap:"butt",x:0,y:0,w:0,h:0,name:o.name},first&&o.props?{props:o.props}:{})); first=false; });
+  });
   return out;
 }
 /* Sutherland–Hodgman: clip a polygon to an axis-aligned box */
@@ -3120,7 +3143,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="78", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="79", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

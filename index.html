@@ -530,12 +530,12 @@ const DEV_FIELDS = {
   dome:  [["pole","桿號"],["place","位置說明"]],
   sig:   [["place","位置說明"]],
   ladder:[["place","位置說明"]],
-  ir: [["qty","數量"],["place","位置說明"]], cop: [["qty","數量"],["place","位置說明"]], g4: [["qty","數量"],["place","位置說明"]], poe: [["qty","數量"],["place","位置說明"]],
+  ir: [["place","位置說明"]], cop: [["place","位置說明"]], g4: [["place","位置說明"]], poe: [["place","位置說明"]],
   range: [["rk","拍攝方式","select",RANGE_NAMES]]
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
 const SHOW_SITE = ["boxNo","dept","surveyor","surveyDate","name","address","ifboxPlace"];   // kani 2026-12-05: 機箱編號 before 路口名稱 (shown as 編號 on the drawing)   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
-const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:["qty"], cop:["qty"], g4:["qty"], poe:["qty"]};
+const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:[], cop:[], g4:[], poe:[]};
 const SHOW_TYPES = ["box","cam","ifbox","ir","cop","poe","g4"];
 const SITE_FIELDS = [
   ["name","路口名稱",1],["drawNo","圖面編號"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],
@@ -606,6 +606,16 @@ function lsSave(){ try{ localStorage.setItem(LS_KEY, JSON.stringify(state.sites)
 function setSync(kind, text){ $("#syncDot").className="dot "+kind; $("#syncText").textContent=text; }
 
 function normalize(s){
+  const r=normalize0(s);
+  // kani 2026-12-10: I.R／COP／POE SWITCH／4G — one symbol per unit now; old 「數量 N」 becomes N symbols (copies set beside the first)
+  if(Array.isArray(r.devices)&&r.devices.some(d=>d&&COUNT_TYPES.includes(d.type)&&(parseInt(d.qty,10)||1)>1)){
+    r.devices=r.devices.flatMap(d=>{ const n=d&&COUNT_TYPES.includes(d.type)?Math.min(50,Math.max(1,parseInt(d.qty,10)||1)):1; if(n===1) return [d];
+      return Array.from({length:n},(_,i)=>{ const c=Object.assign({},d,{qty:1}); if(i){ c.id=uid(); delete c.lat; delete c.lng; delete c.photos; delete c.photo;
+        if(d.pos&&isFinite(d.pos.x)) c.pos={x:+(+d.pos.x+0.4*i).toFixed(4),y:+d.pos.y}; } return c; }); });
+  }
+  return r;
+}
+function normalize0(s){
   return Object.assign({id:uid(), name:"", district:"", village:"", branch:"", station:"", stationCode:"", unit:"", boxNo:"",
     drawNo:"", surveyor:"", dept:"", ifboxPlace:"", poleNew:"", armNew:"", address:"", lat:"", lng:"", roadEW:"", roadNS:"", surveyDate:"", status:"", note:"", devices:[], createdAt:Date.now(), updatedAt:Date.now()}, s||{});
 }
@@ -2365,14 +2375,13 @@ document.addEventListener("click", async e=>{
   if(t.id==="btnBack"){ await flushSave(); state.sel=null; state.draft=null; return render(); }
   if(t.id==="modeSite"||t.id==="modeCam"){ state.mode=t.id==="modeCam"?"cam":"site"; $("#modeSite").classList.toggle("on",state.mode==="site"); $("#modeCam").classList.toggle("on",state.mode==="cam"); return; }
   if(t.dataset.automap!==undefined){ state.draft.autoMap=t.dataset.automap; state.nlscErr=null; scheduleSave(); return renderEditor(); }
-  if(t.dataset.qty){   // −/＋ on I.R、COP、POE SWITCH、4G: one symbol on the drawing carries the number
+  if(t.dataset.qty){   // −/＋ on I.R、COP、POE SWITCH、4G
     const k=t.dataset.qty, step=+t.dataset.qstep, list=state.draft.devices.filter(x=>x.type===k);
-    if(step>0){
-      if(list.length){ const d=list[0]; d.qty=qtyOf(d)+1; }
-      else{ const busy=c=>state.draft.devices.filter(x=>x.corner===c&&!x.pos&&!hasCoord(x)).length;
-        state.draft.devices.push({id:uid(), type:k, qty:1, corner:["NE","NW","SE","SW"].reduce((a,c)=>busy(c)<busy(a)?c:a,"NE")}); toast(`已加入 ${TYPES[k].name}，可以直接拖到位置`); }
-    } else if(list.length){
-      const d=list.find(x=>qtyOf(x)>1)||list[list.length-1];
+    if(step>0){   // kani 2026-12-10: every ＋ adds one more symbol to the drawing (no 4-symbol limit); totals are counted from the symbols
+      const busy=c=>state.draft.devices.filter(x=>x.corner===c&&!x.pos&&!hasCoord(x)).length;
+      state.draft.devices.push({id:uid(), type:k, qty:1, corner:["NE","NW","SE","SW"].reduce((a,c)=>busy(c)<busy(a)?c:a,"NE")}); toast(`已加入 ${TYPES[k].name}（共 ${list.length+1} 個），可以直接拖到位置`);
+    } else if(list.length){   // − takes away the newest one
+      const d=list[list.length-1];
       if(qtyOf(d)>1) d.qty=qtyOf(d)-1; else state.draft.devices.splice(state.draft.devices.indexOf(d),1);
     }
     scheduleSave(); renderEditor(); return;
@@ -3143,7 +3152,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="79", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="80", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

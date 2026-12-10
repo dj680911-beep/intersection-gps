@@ -1361,6 +1361,26 @@ function mShape(mid,x,y,o){ const m=VTPL.masters[mid]; return Object.assign({kin
 function mScaled(mid,k,o){ const m=VTPL.masters[mid]; return mShape(mid,0,0,Object.assign({w:m.w*k,h:m.h*k},o||{})); }
 /* stencil symbol with a small label underneath, as one group */
 const txtW=(t,pt)=>{ let n=0; for(const ch of String(t||"")) n+=/[\x00-\xff]/.test(ch)?0.55:1; return n*pt/72+0.08; };
+/* kani 2026-12-10: words wider than their symbol wrap onto more lines (Chinese breaks anywhere, Latin/number runs stay whole when they fit);
+   if it still doesn't fit in maxLines, the size steps down to minPt. Returns {text (lines joined by \n), pt, n}. Preview, PNG and Visio share the same breaks. */
+function wrapFit(t,pt,maxW,maxLines,minPt){
+  const src=String(t||"").replace(/\s+/g," ").trim(); if(!src) return {text:src,pt,n:1};
+  const cw=ch=>/[\x00-\xff]/.test(ch)?0.55:1;
+  const split=p=>{ const room=(maxW-0.08)*72/p, toks=src.match(/[A-Za-z0-9.\-_#()]+|\s|./gu)||[], lines=[]; let cur="", w=0;
+    toks.forEach(tk=>{ const tw=[...tk].reduce((a,c)=>a+cw(c),0);
+      if(tk===" "){ if(cur) { cur+=" "; w+=0.55; } return; }
+      if(w+tw<=room+1e-6){ cur+=tk; w+=tw; return; }
+      if(cur.trim()){ const sp=cur.trimEnd().lastIndexOf(" "), tail=sp>0?cur.slice(sp+1):"";   // a short bit after a space moves down with the next word
+        if(sp>0&&[...tail].length<=3){ lines.push(cur.slice(0,sp).trim()); cur=tail; w=[...tail].reduce((a,c)=>a+cw(c),0); if(w+tw<=room+1e-6){ cur+=tk; w+=tw; return; } lines.push(cur.trim()); }
+        else lines.push(cur.trim()); cur=""; w=0; }
+      if(tw<=room+1e-6){ cur=tk; w=tw; return; }
+      for(const ch of tk){ const c=cw(ch); if(w+c>room+1e-6&&cur){ lines.push(cur); cur=""; w=0; } cur+=ch; w+=c; } });
+    if(cur.trim()) lines.push(cur.trim()); return lines; };
+  let p=pt, L=split(p);
+  while(L.length>maxLines&&p>minPt+1e-6){ p=Math.max(minPt,Math.round((p-0.5)*10)/10); L=split(p); }
+  return {text:L.join("\n"),pt:p,n:L.length};
+}
+const LAB_LH=1.15/72;   // line height (in) per pt
 /* kani 2026-12-09 (字樣沒有置中): 中華桿/路燈桿/台電桿 — the word sits in the middle of the yellow circle (not of the whole symbol),
    in bold 標楷體; the preview draws the circle without the word and writes the word itself, Visio gets the same text box */
 const POLE_GLYPH={"37":"中","13":"燈","12":"電"}, POLE_PT=10.5, POLE_TXT_DY=0.1467914803331347-0.1346468614566545, POLE_CIRCLE={y:0.1467914803331347/0.2692937229133094,w:0.2341153941514132/0.3410819104447249,h:0.2450044851603491/0.2692937229133094};
@@ -1378,15 +1398,16 @@ function icoU(mid){ if(UI_ICO[mid]) return UI_ICO[mid]; const P=VTPL.png[mid], g
 const POLE_TXT=["cht","lamp","tpc"];   // kani 2026-12-02: these poles show a text you set (falls back to 桿號)
 const poleLab=(d,label)=>POLE_TXT.includes(d.type)?(String(d.text||"").trim()||d.pole||label):(d.pole||label);
 function mLabeled(mid,label,o,mo){
-  const m=VTPL.masters[mid], W=Math.max(m.w,0.5,label?Math.min(2.4,txtW(label,6)):0), H=m.h+(label?0.13:0);
-  const kids=[mShape(mid,W/2,H-m.h/2,mo)]; if(label) kids.push({kind:"text",x:W/2,y:0.06,w:W,h:0.12,text:label,size:6,bold:true,color:INK,align:"center",name:"標示"});
+  const m=VTPL.masters[mid], W=Math.max(m.w,0.5), f=label?wrapFit(label,6,W,3,4.5):null, th=f?0.12+(f.n-1)*f.pt*LAB_LH:0, H=m.h+(label?th+0.01:0);
+  const kids=[mShape(mid,W/2,H-m.h/2,mo)]; if(label) kids.push({kind:"text",x:W/2,y:th/2,w:W,h:th,text:f.text,size:f.pt,bold:true,color:INK,align:"center",name:"標示"});
   return Object.assign({kind:"group",w:W,h:H,children:kids,name:m.name},o||{});
 }
 function ifboxSym(sz,label){
-  const kids=[{kind:"rect",x:sz/2,y:sz/2+(label?0.13:0),w:sz,h:sz,fill:"#FFFFFF",stroke:"#FF0000",lw:0.75,name:"外框"},
-              {kind:"triBL",x:sz/2,y:sz/2+(label?0.13:0),w:sz,h:sz,fill:"#FF0000",stroke:"#FF0000",lw:0.75,name:"三角"}];
-  if(label) kids.push({kind:"text",x:sz/2,y:0.06,w:Math.max(sz,0.5),h:0.12,text:label,size:6,bold:true,color:INK,align:"center",name:"標示"});
-  return {kind:"group",w:sz,h:sz+(label?0.13:0),children:kids,name:"介面箱"};
+  const f=label?wrapFit(label,6,Math.max(sz,0.5),3,4.5):null, th=f?0.12+(f.n-1)*f.pt*LAB_LH+0.01:0;
+  const kids=[{kind:"rect",x:sz/2,y:sz/2+th,w:sz,h:sz,fill:"#FFFFFF",stroke:"#FF0000",lw:0.75,name:"外框"},
+              {kind:"triBL",x:sz/2,y:sz/2+th,w:sz,h:sz,fill:"#FF0000",stroke:"#FF0000",lw:0.75,name:"三角"}];
+  if(label) kids.push({kind:"text",x:sz/2,y:(th-0.01)/2,w:Math.max(sz,0.5),h:th-0.01,text:f.text,size:f.pt,bold:true,color:INK,align:"center",name:"標示"});
+  return {kind:"group",w:sz,h:sz+th,children:kids,name:"介面箱"};
 }
 const labelSize=d=>+d.fsize||12;
 const LABEL_COLORS={"黑色":"#1C2321","藍色":"#1F5FD1","紅色":"#E5322D","綠色":"#1E8E3E"};
@@ -1408,8 +1429,8 @@ function devShape(site,d,x,y,w,h,label){
     return q>1?mLabeled(t.mid,"×"+q,{x,y,name:label,props:pr}):mShape(t.mid,x,y,{name:label,props:pr}); }
   if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?inf.code:" ",size:9,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
   if(d.type==="house"){   // kani 2026-12-03: 民宅's words sit inside its dashed box (shrunk to fit)
-    const lab=String(d.place||"").trim(), m=VTPL.masters[t.mid], sz=lab?Math.max(4.5,Math.min(8,8*(m.w-0.18)/txtW(lab,8))):8;
-    return mShape(t.mid,x,y,{text:lab||" ",size:+sz.toFixed(1),fontPt:+sz.toFixed(1),name:label,props:devProps(site,d,[["標示",label]])}); }
+    const lab=String(d.place||"").trim(), m=VTPL.masters[t.mid], f=lab?wrapFit(lab,8,m.w-0.1,Math.max(1,Math.floor((m.h-0.08)/(8*LAB_LH))),4.5):{text:"",pt:8};   // kani 2026-12-10: wrap first, then shrink
+    return mShape(t.mid,x,y,{text:f.text||" ",size:f.pt,fontPt:f.pt,name:label,props:devProps(site,d,[["標示",label]])}); }
   if(t.shape==="master"){ const lab=poleLab(d,label); return mLabeled(t.mid,lab,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
   if(d.type==="ifbox"||d.type==="net"){ return mLabeled(d.type==="ifbox"?"72":"24",label,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
   if(d.type==="box"){ label=String(label).replace(/^機箱/,"主機"); return mLabeled("22",label,{x,y,name:label,props:devProps(site,d,[["標示",label]])}); }
@@ -1440,7 +1461,8 @@ function svgItems(items,ox,oy,H,S,out){
     if(it.kind==="group"){ svgItems(it.children, ax-it.w/2, it.y+oy-it.h/2, H, S, out); return; }
     if(it.kind==="master"){ const P=VTPL.png[it.master], m=VTPL.masters[it.master]; const ss=P?P.s*S*Math.max(w/(m.w*S)||1,h/(m.h*S)||1):0; out.push(P?`<image href="${P.u}" x="${x+w/2-ss/2}" y="${y+h/2-ss/2}" width="${ss}" height="${ss}"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#DDE" stroke="${INK}" stroke-width="1"/>`);
       const pg=POLE_GLYPH[it.master]; if(pg){ const k=it.w/m.w; out.push(`<text x="${ax*S}" y="${Y(it.y+POLE_TXT_DY*it.h/m.h)}" font-size="${POLE_PT*k*S/72}" font-weight="700" fill="#000000" text-anchor="middle" dominant-baseline="central">${pg}</text>`); }
-      if(it.text&&String(it.text).trim()) out.push(`<text x="${ax*S}" y="${Y(it.y)}" font-size="${(it.size||9)*S/72}" fill="${it.color||INK}" text-anchor="middle" dominant-baseline="central">${esc(it.text)}</text>`); return; }
+      if(it.text&&String(it.text).trim()){ const fs=(it.size||9)*S/72, tx=ax*S, A=String(it.text).split("\n");
+        out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="middle" dominant-baseline="central">${A.length>1?A.map((ln,k)=>`<tspan x="${tx}" dy="${k?1.15*fs:-(A.length-1)*0.575*fs}">${esc(ln)}</tspan>`).join(""):esc(it.text)}</text>`); } return; }
     if(it.kind==="image"&&it.clipFR){ if(it.url){ const tr=it.turn?` transform="rotate(${(+it.turn).toFixed(2)} ${((it.px+ox)*S-FR.x0*S).toFixed(1)} ${(Y(it.py)-Y(FR.y1)).toFixed(1)})"`:"";
       out.push(`<svg x="${FR.x0*S}" y="${Y(FR.y1)}" width="${(FR.x1-FR.x0)*S}" height="${(FR.y1-FR.y0)*S}" overflow="hidden"><image href="${esc(it.url)}" x="${x-FR.x0*S}" y="${y-Y(FR.y1)}" width="${w}" height="${h}" preserveAspectRatio="none"${tr}/></svg>`); } return; }
     if(it.kind==="image"){ if(it.url) out.push(`<image href="${esc(it.url)}" x="${x}" y="${y}" width="${w}" height="${h}" preserveAspectRatio="none"/>`); return; }
@@ -3168,7 +3190,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="81", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="82", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

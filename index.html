@@ -1179,9 +1179,16 @@ function layoutCore(site, map, refP){
   items.unshift(...roadItems);   // kani 2026-12-10: roads always at the very bottom of the drawing
   cx=ocx; cy=ocy;                                            // back to the objects' (unturned) frame
   // north arrow
-  { const ra=ROT*Math.PI/180, nx0=0.66, ny0=6.3;   // turns with the drawing; the letter N stays upright
-    items.push({kind:"tri",x:nx0,y:ny0,w:0.26,h:0.38,angle:-ra,fill:INK,stroke:null,name:"指北"});
-    T(nx0+0.36*Math.sin(ra),ny0+0.36*Math.cos(ra),0.3,0.24,"N",{size:12,bold:true,name:"指北"}); }
+  // kani 2026-12-10: new 指北 symbol — arrow through a ring with black bands, blue N in the middle (drawn as shapes so preview, PNG and Visio match)
+  { const ra=ROT*Math.PI/180, nx0=0.66, ny0=6.33, k=0.0085, co=Math.cos(ra), si=Math.sin(ra);   // k = inches per unit (symbol ≈ 0.42 × 0.62 in)
+    const P=([x,y])=>[nx0+(x*co+y*si)*k, ny0+(-x*si+y*co)*k];   // turns with the drawing (clockwise), around the ring centre
+    const arc=(r,a0,a1,n)=>Array.from({length:n+1},(_,i)=>{ const a=(a0+(a1-a0)*i/n)*Math.PI/180; return [r*Math.cos(a),r*Math.sin(a)]; });
+    const R1=18.5, R2=24;
+    [[38,95],[140,188],[215,268],[318,358]].forEach(([a0,a1])=>items.push({kind:"pgon",pts:arc(R2,a0,a1,8).concat(arc(R1,a1,a0,8)).map(P),fill:INK,name:"指北"}));
+    [R1,R2].forEach(r=>items.push({kind:"poly",pts:arc(r,0,360,48).map(P),stroke:INK,lw:0.008,cap:"butt",name:"指北"}));
+    items.push({kind:"pgon",pts:[[0,39],[2.2,26],[5,17],[5,9],[-5,9],[-5,17],[-2.2,26]].map(P),fill:INK,name:"指北"});              // north spike
+    items.push({kind:"pgon",pts:[[-5,-9],[5,-9],[7,-20],[10.5,-35],[0,-26],[-10.5,-35],[-7,-20]].map(P),fill:INK,name:"指北"});   // swallow tail
+    T(nx0,ny0,0.2,0.16,"N",{size:9,bold:true,color:"#1F5FD1",name:"指北"}); }   // the letter stays upright
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
   const SYM_GAP=-0.02, BLK_GAP=0.03, POLE_D=0.26;   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
@@ -3190,7 +3197,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="82", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="83", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

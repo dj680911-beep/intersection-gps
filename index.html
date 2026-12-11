@@ -569,12 +569,12 @@ const DEV_FIELDS = {
   dome:  [["pole","桿號"],["place","位置說明"]],
   sig:   [["place","位置說明"]],
   ladder:[["place","位置說明"]],
-  ir: [["place","位置說明"]], cop: [["place","位置說明"]], g4: [["place","位置說明"]], poe: [["place","位置說明"]],
+  ir: [["place","位置說明"]], cop: [["grp","群組","select",["E","F"]],["place","位置說明"]],   /* kani 2026-12-11: COP 分 E／F 群 */ g4: [["place","位置說明"]], poe: [["place","位置說明"]],
   range: [["rk","拍攝方式","select",RANGE_NAMES]]
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
 const SHOW_SITE = ["boxNo","dept","surveyor","surveyDate","name","address","ifboxPlace"];   // kani 2026-12-05: 機箱編號 before 路口名稱 (shown as 編號 on the drawing)   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
-const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:[], cop:[], g4:[], poe:[]};
+const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:[], cop:["grp"], g4:[], poe:[]};
 const SHOW_TYPES = ["box","cam","ifbox","ir","cop","poe","g4"];
 const SITE_FIELDS = [
   ["name","路口名稱",1],["drawNo","圖面編號"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],
@@ -830,7 +830,7 @@ function renderEditor(){
     const off=offsetM(d,dev);
     const gpsRow=devGpsRow(d,dev);
     const noteF=isGpsDev(dev)?gpsRow:"";
-    return `<button type="button" class="dev dev-row" data-devedit="${esc(dev.id)}">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><small>${[dev.type==="cam"?esc(dev.kind||"全景")+(dev.pole?"·桿"+esc(dev.pole):""):"",hasCoord(dev)?"★已定位":"",photoIds(dev).length?"📷"+photoIds(dev).length:""].filter(Boolean).join(" ")||"&nbsp;"}</small></button>`;   // kani 2026-12-11: tiles like 其他元件, 5 per row; tap → pop-up editor
+    return `<button type="button" class="dev dev-row" data-devedit="${esc(dev.id)}">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><small>${[dev.type==="cam"?esc(dev.kind||"全景")+(dev.pole?"·桿"+esc(dev.pole):""):dev.type==="cop"?copGrp(dev)+"群":"",hasCoord(dev)?"★已定位":"",photoIds(dev).length?"📷"+photoIds(dev).length:""].filter(Boolean).join(" ")||"&nbsp;"}</small></button>`;   // kani 2026-12-11: tiles like 其他元件, 5 per row; tap → pop-up editor
   }).join("") : `<p class="hint">還沒有設備。在下方「配置圖預覽」按 ＋機箱／＋攝影機／＋介面箱，設備會直接放到圖上，再用手指拖到正確位置。</p>`;
 
   ed.innerHTML=`
@@ -898,7 +898,7 @@ function renderEditor(){
     <p class="hint" style="margin:8px 0 0">新增的設備會直接放到配置圖上，到「🗺️ 圖面」拖到正確位置。</p>
   </section>
 
-  <section class="card" id="sec4" data-pane="dev"><h3><span class="step">4</span>設備資料</h3>
+  <section class="card" id="sec4" data-pane="dev"><h3><span class="step">4</span>已加設備</h3>
     <div class="devs">${devHtml}</div>
     ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">📦 下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
   </section>
@@ -1235,7 +1235,7 @@ function layoutCore(site, map, refP){
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
   const SYM_GAP=-0.02, BLK_GAP=0.08, POLE_D=0.26;   // kani 2026-12-11: 0.08" between symbol groups   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
-  const camW=d=>VTPL.masters[camMid(d.kind)].w, devW=d=>{ if(d.type==="label") return labelWH(d)[0]; const mid={box:"22",ifbox:"72",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"]; return VTPL.masters[r.mid].w*(r.k||1); } return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5,POLE_TXT.includes(d.type)&&String(d.text||"").trim()?Math.min(2.4,txtW(d.text.trim(),6)):0):0.5; };
+  const camW=d=>VTPL.masters[camMid(d.kind)].w, devW=d=>{ if(d.type==="label") return labelWH(d)[0]; if(d.type==="cop") return VTPL.masters["63"].w+0.29; const mid={box:"22",ifbox:"72",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"]; return VTPL.masters[r.mid].w*(r.k||1); } return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5,POLE_TXT.includes(d.type)&&String(d.text||"").trim()?Math.min(2.4,txtW(d.text.trim(),6)):0):0.5; };
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
   const manualB=[], blkInfo={};
@@ -1475,10 +1475,14 @@ function styleTexts(list,d){
     (it.children||[]).forEach(walk); };
   list.forEach(walk);
 }
+const copGrp=d=>d.grp==="F"?"F":"E";
 const labelWH=d=>{ const pt=labelSize(d), t=String(d.text||"文字"); let n=0; for(const ch of t) n+=/[\x00-\xff]/.test(ch)?0.55:1; return [Math.max(0.3,n*pt/72+0.12), pt/72*1.5]; };
 function devShape(site,d,x,y,w,h,label){
   const t=TYPES[d.type];
   if(d.type==="label"){ const [lw,lh]=labelWH(d); return {kind:"text",x,y,w:lw,h:lh,text:String(d.text||"文字"),size:labelSize(d),bold:true,color:LABEL_COLORS[d.fcolor]||INK,align:"center",name:"文字",props:[["設備種類","文字"]]}; }
+  if(d.type==="cop"){   // kani 2026-12-11: COP box + red (E)/(F) group mark on its right
+    const g=copGrp(d), m=VTPL.masters[t.mid], tw=0.26, W=m.w+0.03+tw, pr=[["設備種類",t.name],["群組",g+"群"]].concat(d.place?[["位置說明",d.place]]:[]);
+    return {kind:"group",x,y,w:W,h:m.h,name:label,props:pr,children:[mShape(t.mid,m.w/2,m.h/2),{kind:"text",x:m.w+0.03+tw/2,y:m.h/2,w:tw,h:m.h,text:"("+g+")",size:9,bold:false,color:"#FF0000",align:"center",name:"群組"}]}; }
   if(t.plain){ const q=qtyOf(d), pr=[["設備種類",t.name]].concat(COUNT_TYPES.includes(d.type)?[["數量",q]]:[],d.place?[["位置說明",d.place]]:[]);
     return q>1?mLabeled(t.mid,"×"+q,{x,y,name:label,props:pr}):mShape(t.mid,x,y,{name:label,props:pr}); }
   if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?inf.code:" ",size:9,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
@@ -3303,7 +3307,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="91", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="92", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

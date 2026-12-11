@@ -130,6 +130,12 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .add small{font-size:11px;color:var(--muted)}
 .devs{display:flex;flex-direction:column;gap:6px;margin-top:12px}
 .dev{border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.dev-row{width:100%;font:inherit;color:inherit;text-align:left;background:var(--bg);border:1px solid var(--line);border-radius:8px;display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;min-height:40px;padding:6px 10px}
+.dev-row img.ico{width:30px;height:20px;object-fit:contain;flex:none}
+.dev-row i{flex:none;width:18px;height:13px;display:inline-block}
+.dev-row b{font-size:14px}
+.dev-row .where{font-size:12px;color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dev-row .chev{margin-left:auto;color:var(--muted)}
 .dev summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 10px;cursor:pointer;flex-wrap:wrap}
 .dev summary::-webkit-details-marker{display:none}
 .dev summary i{flex:none;width:18px;height:13px;display:inline-block}
@@ -196,7 +202,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .v-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line);background:var(--panel)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;font-size:14px;z-index:20;max-width:calc(100% - 32px)}
 @media (prefers-reduced-motion:no-preference){.site,.btn,.add{transition:border-color .15s,background .15s}}
-.dev-dlg{border:none;border-radius:16px;padding:18px;width:min(440px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3);background:var(--panel);color:var(--ink)}
+.dev-dlg{border:none;border-radius:16px;padding:18px;width:min(440px,calc(100vw - 32px));box-shadow:0 20px 60px rgba(0,0,0,.3);background:var(--panel);color:var(--ink);max-height:calc(100dvh - 32px);overflow:auto}
 .dev-dlg::backdrop{background:rgba(20,24,22,.45)}
 .dev-dlg .grid{grid-template-columns:1fr}
 /* kani 2026-12-09: 照片、篩選、地圖、匯出前檢查 */
@@ -822,9 +828,9 @@ function renderEditor(){
     }).join("");
     const cornerSel=`<div class="field"><label for="d-${dev.id}-corner">位置</label><select id="d-${dev.id}-corner" data-dev="${esc(dev.id)}" data-k="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${dev.corner===k?"selected":""}>${v}</option>`).join("")}</select></div>`;
     const off=offsetM(d,dev);
-    const gpsRow=`<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} 公尺）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} 公尺`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
+    const gpsRow=devGpsRow(d,dev);
     const noteF=isGpsDev(dev)?gpsRow:"";
-    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary>${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}${photoIds(dev).length?" · 📷"+photoIds(dev).length:""}</span><span class="chev" aria-hidden="true">›</span></summary><div class="body">${fields}${noteF}${photoRow(dev)}<div class="field wide" style="grid-column:1/-1;align-items:flex-end"><button type="button" class="btn small danger" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">🗑️ 移除這個設備</button></div></div></details>`;
+    return `<button type="button" class="dev dev-row" data-devedit="${esc(dev.id)}">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}${photoIds(dev).length?" · 📷"+photoIds(dev).length:""}</span><span class="chev" aria-hidden="true">›</span></button>`;   // kani 2026-12-11: compact list, tap → pop-up editor
   }).join("") : `<p class="hint">還沒有設備。在下方「配置圖預覽」按 ＋機箱／＋攝影機／＋介面箱，設備會直接放到圖上，再用手指拖到正確位置。</p>`;
 
   ed.innerHTML=`
@@ -924,7 +930,7 @@ function renderEditor(){
     ${state.confirmDel?`<div class="confirm"><span>確定刪除「${esc(d.name||"未命名路口")}」與所有設備？刪除後無法復原。</span><button class="btn danger small" type="button" id="btnDelYes">確定刪除</button><button class="btn small" type="button" id="btnDelNo">取消</button></div>`
       :`<button class="btn danger small" type="button" id="btnDel">刪除這個路口</button>`}
   </section>`;
-  fillPhotos(ed);
+  fillPhotos(ed); refreshDevDialog();
 }
 /* kani 2026-12-07: 住址搜尋 → WGS84 (OpenStreetMap Nominatim: free, no key; ≤1 search per second) */
 function addrResHtml(){ const r=state.addrRes; if(!r) return "";
@@ -2441,6 +2447,19 @@ document.addEventListener("change", e=>{ if(e.target.id==="adjTsize") adjText("s
 document.addEventListener("input", e=>{ if(e.target.id==="adjRot"){ const v=+e.target.value; adjDevs(state.draft).forEach(x=>{ x.rot=v; }); const g=$("#adjDeg"); if(g) g.textContent=v+"°"; const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); scheduleSave(); } });
 
 /* ---------- pop-up form right after a device is added ---------- */
+function devGpsRow(d,dev){
+  const off=offsetM(d,dev);
+  return `<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} 公尺）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} 公尺`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
+}
+/* kani 2026-12-11: the parts of the pop-up editor that change while it is open (定位點, 照片) */
+function dlgExtra(d,dev){ return (isGpsDev(dev)&&!IN_ARTIFACT?devGpsRow(d,dev):"")+photoRow(dev); }
+function refreshDevDialog(){
+  const dlg=$("#devDlg"); if(!dlg||!dlg.dataset.edit) return;
+  const dev=state.draft&&state.draft.devices.find(x=>x.id===dlg.dataset.id);
+  if(!dev){ try{dlg.close();}catch(e){} dlg.remove(); return; }
+  const x=dlg.querySelector("#dlgExtra"); if(x){ x.innerHTML=dlgExtra(state.draft,dev); fillPhotos(x); }
+  const h=dlg.querySelector("#dlgTitleLab"); if(h) h.textContent=devLabel(state.draft,dev);
+}
 function openDevDialog(dev,opt){
   opt=opt||{}; const edit=!!opt.edit, group=(opt.group||[dev]).filter(Boolean);
   const d=state.draft; let dlg=$("#devDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
@@ -2454,15 +2473,15 @@ function openDevDialog(dev,opt){
   dlg=document.createElement("dialog"); dlg.id="devDlg"; dlg.dataset.id=dev.id; dlg.className="dev-dlg"; if(edit) dlg.dataset.edit="1";
   const pick=edit&&group.length>1?`<div class="seg" role="group" aria-label="選擇元件" style="margin:0 0 10px;flex-wrap:wrap">${group.map(g=>`<button type="button" data-dlgswitch="${esc(g.id)}" class="${g.id===dev.id?"on":""}">${esc(devLabel(d,g))}</button>`).join("")}</div>`:"";
   dlg.innerHTML=`<form method="dialog" onsubmit="return false">
-    <h3 style="margin:0 0 4px">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`} ${edit?"編輯":"新增"}${esc(TYPES[dev.type].name)}：${esc(devLabel(d,dev))}</h3>
+    <h3 style="margin:0 0 4px">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`} ${edit?"編輯":"新增"}${esc(TYPES[dev.type].name)}：<span id="dlgTitleLab">${esc(devLabel(d,dev))}</span></h3>
     ${edit?`<p class="hint" style="margin:0 0 10px">改完會直接反映在圖上。要移動、轉向或調大小，按「微調位置／大小」。</p>${pick}`:`<p class="hint" style="margin:0 0 10px">位置：${CORNERS[dev.corner]||""}。填完按「完成」，之後也可以在設備清單裡修改。</p>`}
     <div class="grid">${fields||`<p class="hint">這個設備沒有要填的欄位。</p>`}</div>
-    ${IN_ARTIFACT||!isGpsDev(dev)?"":`<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-devgps="${esc(dev.id)}">📍 用 GPS 定位這個設備</button></div>`}
+    ${edit?`<div class="grid" id="dlgExtra" style="margin-top:10px">${dlgExtra(d,dev)}</div>`:IN_ARTIFACT||!isGpsDev(dev)?"":`<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-devgps="${esc(dev.id)}">📍 用 GPS 定位這個設備</button></div>`}
     <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" id="dlgDel">${edit?"🗑️ 刪除這個元件":"取消新增"}</button>${edit?`<button class="btn small" type="button" id="dlgAdj">🎛️ 微調位置／大小</button>`:""}<button class="btn primary" type="button" id="dlgDone">完成</button></div>
   </form>`;
   document.body.appendChild(dlg);
   dlg.addEventListener("cancel", e=>{ e.preventDefault(); $("#dlgDone").click(); });
-  dlg.showModal();
+  dlg.showModal(); if(edit) fillPhotos(dlg);
   const first=dlg.querySelector("input"); if(first && !matchMedia("(pointer:coarse)").matches) first.focus();
 }
 document.addEventListener("click", e=>{
@@ -2470,6 +2489,11 @@ document.addEventListener("click", e=>{
   const dlg=$("#devDlg"), dev=state.draft&&state.draft.devices.find(x=>x.id===(dlg&&dlg.dataset.id)); if(!dev) return;
   dev[b.dataset.dlgpick]=b.dataset.v; b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); scheduleSave();
   if(dlg.dataset.edit) refreshEditorBits();   // the drawing follows right away
+});
+document.addEventListener("click", e=>{   // kani 2026-12-11: tap a row of the 設備 list → pop-up editor
+  const b=e.target.closest("[data-devedit]"); if(!b||!state.draft) return;
+  const dv=state.draft.devices.find(x=>x.id===b.dataset.devedit); if(!dv) return;
+  state.adjSel=dv.id; openDevDialog(dv,{edit:true});
 });
 document.addEventListener("click", e=>{   // pop-up editor: switch between the symbols of one group (e.g. A1/A2 on the same pole)
   const b=e.target.closest("[data-dlgswitch]"); if(!b||!state.draft) return;
@@ -3091,6 +3115,7 @@ function photoViewer(devId,i){
       <div class="v-body" style="display:grid;place-items:center"><img id="phImg" alt="" style="max-width:100%;max-height:100%;object-fit:contain"></div>
       <div class="v-foot"><button type="button" data-ph="prev" aria-label="上一張">‹</button><button type="button" class="btn small danger" data-ph="del">刪除這張</button><button type="button" data-ph="next" aria-label="下一張">›</button></div>`;
     document.body.appendChild(v); }
+  const host=$("#devDlg"); (host&&host.open?host:document.body).appendChild(v);   // above the pop-up editor
   phv.dev=devId; phv.i=i; v.hidden=false; document.body.style.overflow="hidden"; photoShow();
 }
 async function photoShow(){
@@ -3262,7 +3287,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="88", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="89", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

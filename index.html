@@ -1014,6 +1014,7 @@ function xmapRoads(site){
 
 /* ---------- drawing layout (inches, origin bottom-left; A4 landscape) ---------- */
 const PAGE={W:11.69,H:8.27};
+const HEAD_FILL="#EEF0EE";   // kani 2026-12-11: label cells of the title block and legend header
 const OUT={x0:0.2406,x1:11.535,y0:0.111,y1:7.851};   // outer frame of 現場勘查草稿圖 template
 const FR={x0:0.2406,x1:11.535,y0:0.111,y1:6.92};      // map area under the title block
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
@@ -1053,16 +1054,17 @@ function layoutCore(site, map, refP){
   const box=(x0,y0,x1,y1,o)=>items.push(Object.assign({kind:"rect",x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h:y1-y0,fill:"#FFFFFF",stroke:INK,lw:0.75},o||{}));
   const ci=camInfo(site), c=counts(site);
   // title block (現場勘查草稿圖 template)
-  T(2.05,8.1,3.2,0.3,"編號："+(site.boxNo||site.drawNo||""),{size:16,bold:true,align:"left",name:"圖面編號"});   // kani 2026-12-05: 機箱編號; smaller and higher so it clears the title row
+  T(2.05,8.0,3.2,0.3,"編號："+(site.boxNo||site.drawNo||""),{size:16,bold:true,align:"left",name:"圖面編號"});   // kani 2026-12-05: 機箱編號; smaller and higher so it clears the title row
   T(W/2,8.02,6.5,0.4,"現場勘查草稿圖",{size:20,bold:true,name:"圖名"});
   const hc=[OUT.x0,2.324,6.08,7.834,OUT.x1], hr=[OUT.y1,7.386,6.92];
-  box(hc[0],hr[1],hc[1],hr[0],{text:"所屬單位",size:18,bold:true,name:"表頭"});
+  box(hc[0],hr[1],hc[1],hr[0],{text:"所屬單位",size:18,bold:true,fill:HEAD_FILL,name:"表頭"});
   box(hc[1],hr[1],hc[2],hr[0],Object.assign(fitText(site.dept||[site.branch,site.station].filter(Boolean).join(" "),hc[2]-hc[1],hr[0]-hr[1],16),{bold:true,name:"所屬單位"}));   // kani 2026-12-09: 圖面說明 all bold
-  box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,name:"表頭"});
+  box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,fill:HEAD_FILL,name:"表頭"});
   box(hc[3],hr[1],hc[4],hr[0],Object.assign(fitText(site.surveyor||"",hc[4]-hc[3],hr[0]-hr[1],16),{bold:true,name:"現勘人員"}));
   ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",rocDate(site.surveyDate||today())]
-    .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],Object.assign(i%2?fitText(t,hc[i+1]-hc[i],hr[1]-hr[2],16):{text:t,size:18},{bold:true,name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"})));
-  items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.2,name:"圖框"});
+    .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],Object.assign(i%2?fitText(t,hc[i+1]-hc[i],hr[1]-hr[2],16):{text:t,size:18,fill:HEAD_FILL},{bold:true,name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"})));
+  items.push({kind:"rect",x:(hc[0]+hc[4])/2,y:(hr[0]+hr[2])/2,w:hc[4]-hc[0],h:hr[0]-hr[2],fill:null,stroke:INK,lw:1.5,name:"表頭外框",lock:true});   // kani 2026-12-11: 3 line weights — frame 2.25 / table edge 1.5 / cells 0.75
+  items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.25,name:"圖框"});
   let cx=6.4, cy=3.75; const arms=armsOf(site);
   // devices with their own GPS fix are drawn at true offsets from the site point (north up)
   const offs={}; let far=0;
@@ -1191,7 +1193,7 @@ function layoutCore(site, map, refP){
     T(nx0,ny0,0.2,0.16,"N",{size:9,bold:true,color:"#1F5FD1",name:"指北"}); }   // the letter stays upright
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
-  const SYM_GAP=-0.02, BLK_GAP=0.03, POLE_D=0.26;   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
+  const SYM_GAP=-0.02, BLK_GAP=0.08, POLE_D=0.26;   // kani 2026-12-11: 0.08" between symbol groups   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
   const camW=d=>VTPL.masters[camMid(d.kind)].w, devW=d=>{ if(d.type==="label") return labelWH(d)[0]; const mid={box:"22",ifbox:"72",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"]; return VTPL.masters[r.mid].w*(r.k||1); } return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5,POLE_TXT.includes(d.type)&&String(d.text||"").trim()?Math.min(2.4,txtW(d.text.trim(),6)):0):0.5; };
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
@@ -1254,12 +1256,13 @@ function layoutCore(site, map, refP){
   const avoid=manualB.map(([bb,x,y])=>({x0:x-0.03,y0:y-0.03,x1:x+bb.w+0.03,y1:y+bb.h+0.03})).concat(boxR?[{x0:boxR.x0-0.03,y0:boxR.y0-0.03,x1:boxR.x1+0.03,y1:boxR.y1+0.03}]:[]);   // kani 2026-12-02: new symbols no longer land on top of 機箱1 / hand-placed ones
   Object.entries(zones).forEach(([k,z])=>{
     let rowX=0, rowY=0, rowH=0;
+    const RHZ=blocks[k].reduce((a,b)=>Math.max(a,b.h),0);   // kani 2026-12-11: one row height per corner, symbols stand on one line so their labels line up
     blocks[k].forEach(b=>{
       let bx, by;
       for(let t=0;t<16;t++){
-        if(rowX>0 && rowX+b.w>z.wmax){ rowY+=rowH+0.04; rowX=0; rowH=0; }
+        if(rowX>0 && rowX+b.w>z.wmax){ rowY+=Math.max(rowH,RHZ)+0.08; rowX=0; rowH=0; }
         bx = z.dx>0 ? z.ax+rowX : z.ax-rowX-b.w;
-        by = z.dy>0 ? z.ay+rowY : z.ay-rowY-b.h;
+        by = z.dy>0 ? z.ay+rowY : z.ay-rowY-RHZ;
         const hit=avoid.find(r=>bx<r.x1&&bx+b.w>r.x0&&by<r.y1&&by+b.h>r.y0); if(!hit) break;
         rowX = z.dx>0 ? Math.max(rowX+0.1, hit.x1-z.ax) : Math.max(rowX+0.1, z.ax-hit.x0); rowH=Math.max(rowH,b.h);
       }
@@ -1305,10 +1308,10 @@ function layoutCore(site, map, refP){
     // bar about 1/3 of 5 in (≤1.7 in), labelled with a round distance
     const NICE=[2,4,5,10,15,20,25,30,40,50,60,75,100,120,150,200,250,300]; let nice=NICE.filter(v=>v/mPerIn<=1.7).pop()||10;
     const len=nice/mPerIn, sx0=FR.x1-0.25-len, sy=1.15;
-    items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
-    const nTick=nice%3===0?3:nice%4===0?4:nice%5===0?5:2, fs=6;   // 0–50–100–150–200, 0–50–100–150 or 0–25–50
-    for(let k=0;k<=nTick;k++){ const f=k/nTick; items.push({kind:"vline",x:sx0+len*f,y:sy,w:0.02,h:(k===0||k===nTick)?0.1:0.07,stroke:INK,lw:1,name:"比例尺"}); if(k>0&&k<nTick) T(sx0+len*f,sy+0.12,0.4,0.14,String(Math.round(nice*f)),{size:fs,name:"比例尺"}); }
-    T(sx0,sy+0.12,0.3,0.14,"0",{size:fs,name:"比例尺"}); T(sx0+len,sy+0.12,0.6,0.14,nice+" m",{size:fs,name:"比例尺"});
+    const nTick=nice%3===0?3:nice%4===0?4:nice%5===0?5:2, fs=6, bh=0.05;   // 0–50–100–150–200, 0–50–100–150 or 0–25–50
+    for(let k=0;k<nTick;k++) items.push({kind:"rect",x:sx0+len*(k+0.5)/nTick,y:sy,w:len/nTick,h:bh,fill:k%2?"#FFFFFF":INK,stroke:INK,lw:0.75,name:"比例尺"});   // kani 2026-12-11: black/white bar
+    for(let k=1;k<nTick;k++) T(sx0+len*k/nTick,sy+0.11,0.4,0.14,String(Math.round(nice*k/nTick)),{size:fs,name:"比例尺"});
+    T(sx0,sy+0.11,0.3,0.14,"0",{size:fs,name:"比例尺"}); T(sx0+len,sy+0.11,0.6,0.14,nice+" m",{size:fs,name:"比例尺"});
   }
   // 圖例 (bottom-left, as in the template)
   // kani 2026-12-02: four rows of equal height; every symbol scaled to the same visual height and centred in its cell
@@ -1322,25 +1325,28 @@ function layoutCore(site, map, refP){
   const bbox=(mid,a)=>{ const m=VTPL.masters[mid]; a=a||0; return [Math.abs(m.w*Math.cos(a))+Math.abs(m.h*Math.sin(a)), Math.abs(m.w*Math.sin(a))+Math.abs(m.h*Math.cos(a))]; };
   const leg=legDefs.map(([mid,o,name,q])=>{ const [bw,bh]=bbox(mid,o.angle), k=o.k||(o.angle?0.9:Math.min(SYM_H/bh, SYM_W/bw)); o=Object.assign({},o); delete o.k; /* cameras: the stencil frame is much larger than the drawn symbol */ return [mScaled(mid,k,Object.assign({lock:true},o)),name,q]; });
   let ly=LB+leg.length*RH+HH;
-  [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}));
+  const legTop=ly; [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,fill:HEAD_FILL,lw:0.75,name:"圖例表",lock:true}));
   ly-=HH;
   leg.forEach(([sym,name,qty])=>{
-    box(LX[0],ly-RH,LX[1],ly,{lw:1.5,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:1.5,name:"圖例表",lock:true});
+    box(LX[0],ly-RH,LX[1],ly,{lw:0.75,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:0.75,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:0.75,name:"圖例表",lock:true});
     items.push(Object.assign(sym,{x:(LX[0]+LX[1])/2,y:ly-RH/2})); ly-=RH;
   });
+  items.push({kind:"rect",x:(LX[0]+LX[3])/2,y:(legTop+ly)/2,w:LX[3]-LX[0],h:legTop-ly,fill:null,stroke:INK,lw:1.5,name:"圖例外框",lock:true});
   // 主機／介面箱 boxes
   const ifs=(site.devices||[]).filter(d=>d.type==="ifbox"), bxs=(site.devices||[]).filter(d=>d.type==="box");
   const mainTxt=[site.address, bxs.map(d=>d.pole).filter(Boolean).map(v=>"桿 "+v).join("、")].filter(Boolean).join("　");
   const ifTxt=site.ifboxPlace||ifs.map(d=>d.place||d.label||"").filter(Boolean).join("、");
-  box(2.675,0.701,6.125,1.114,{text:"主機："+mainTxt,size:mainTxt.length>18?9:12,bold:true,align:"left",lw:0.75,name:"主機"});
-  box(2.675,0.19,6.125,0.603,{text:"介面箱："+ifTxt,size:ifTxt.length>18?9:12,bold:true,align:"left",lw:0.75,name:"介面箱"});
+  // kani 2026-12-11: 0.08" inner margin, centred top-to-bottom; long words wrap to 2 lines before shrinking
+  [[0.701,1.114,"主機：",mainTxt,"主機"],[0.19,0.603,"介面箱：",ifTxt,"介面箱"]].forEach(([y0,y1,lab,v,nm])=>{
+    const f=wrapFit(lab+(v||""),12,6.125-2.675-0.1,2,8); box(2.675,y0,6.125,y1,{text:f.text,size:f.pt,bold:true,align:"left",pad:0.08,lw:0.75,name:nm}); });
   // footer info
   const ll=(site.lat!==""&&site.lng!==""&&!isNaN(site.lat)&&!isNaN(site.lng))?[+site.lat,+site.lng]:null, twd=ll?wgsToTwd97(ll[0],ll[1]):null;
-  T(9.3,0.45,4.0,0.2,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),{size:7,color:"#5E6864",name:"座標"});
+  const FX=FR.x1-0.25-2.0, FT={size:7,color:"#5E6864",align:"right"};   // kani 2026-12-11: footer notes in one block, right edge under the scale bar
+  T(FX,0.3,4.0,0.18,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),Object.assign({name:"座標"},FT));
   if(offPage.length) T(9.3,6.3,4.0,0.2,"⚠ "+offPage.join("、")+" 在圖框外，暫放在邊緣；可把比例尺調大",{size:7,bold:true,color:RED,name:"超出圖框"});
   T(9.3,6.5,4.0,0.2,located?"★ 為 GPS 定位點，設備依座標自動標記；未定位的設備依角落示意":"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
-  T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),{size:7,color:"#5E6864",name:"路型"});
-  if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
+  T(FX,site.address?0.66:0.48,4.0,0.18,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),Object.assign({name:"路型"},FT));
+  if(site.address) T(FX,0.48,4.0,0.18,"地址："+site.address,Object.assign({name:"地址"},FT));
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY*sizeK(refBox)}}; }
   return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y)};
 }
@@ -1483,8 +1489,8 @@ function svgItems(items,ox,oy,H,S,out){
     else if(it.kind==="hline") out.push(`<line x1="${x}" y1="${Y(it.y)}" x2="${x+w}" y2="${Y(it.y)}" ${st}/>`);
     else if(it.kind==="vline") out.push(`<line x1="${ax*S}" y1="${y}" x2="${ax*S}" y2="${y+h}" ${st}/>`);
     if(it.text){
-      const fs=(it.size||9)*S/72, left=it.align==="left", tx=left?x+0.03*S:ax*S;
-      out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="${left?"start":"middle"}" dominant-baseline="central" ${it.bold?'font-weight="700"':""}>${String(it.text).includes("\n")?String(it.text).split("\n").map((ln,k,A)=>`<tspan x="${tx}" dy="${k?1.15*fs:-(A.length-1)*0.575*fs}">${esc(ln)}</tspan>`).join(""):esc(it.text)}</text>`);
+      const fs=(it.size||9)*S/72, left=it.align==="left", right=it.align==="right", pd=(it.pad!=null?it.pad:0.03)*S, tx=left?x+pd:right?x+w-pd:ax*S;
+      out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="${left?"start":right?"end":"middle"}" dominant-baseline="central" ${it.bold?'font-weight="700"':""}>${String(it.text).includes("\n")?String(it.text).split("\n").map((ln,k,A)=>`<tspan x="${tx}" dy="${k?1.15*fs:-(A.length-1)*0.575*fs}">${esc(ln)}</tspan>`).join(""):esc(it.text)}</text>`);
     }
   });
 }
@@ -1559,11 +1565,11 @@ function vShape(it, ctx){
   if(it.round) c.push(cell("Rounding",it.round,' U="IN"'));
   c.push(cell("TxtPinX",w/2,' F="Width*0.5"'),cell("TxtPinY",h/2,' F="Height*0.5"'),cell("TxtWidth",w,' F="Width*1"'),cell("TxtHeight",h,' F="Height*1"'),
     cell("TxtLocPinX",w/2,' F="TxtWidth*0.5"'),cell("TxtLocPinY",h/2,' F="TxtHeight*0.5"'),cell("TxtAngle",0),
-    cell("LeftMargin",0.02,' U="IN"'),cell("RightMargin",0.02,' U="IN"'),cell("TopMargin",0,' U="IN"'),cell("BottomMargin",0,' U="IN"'),cell("VerticalAlign",1));
+    cell("LeftMargin",it.pad!=null?it.pad:0.02,' U="IN"'),cell("RightMargin",it.pad!=null?it.pad:0.02,' U="IN"'),cell("TopMargin",0,' U="IN"'),cell("BottomMargin",0,' U="IN"'),cell("VerticalAlign",1));
   let sec="";
   if(it.text!=null && it.text!==""){
     sec+=`<Section N="Character"><Row IX="0"><Cell N="Font" V="${KAI}"/>${cell("Color",it.color||"#000000")}${cell("Style",it.bold?1:0)}${cell("Size",(it.size||9)/72,' U="PT"')}${cell("LangID",1028)}<Cell N="AsianFont" V="${KAI}"/></Row></Section>`;
-    sec+=`<Section N="Paragraph"><Row IX="0">${cell("HorzAlign",it.align==="left"?0:1)}</Row></Section>`;
+    sec+=`<Section N="Paragraph"><Row IX="0">${cell("HorzAlign",it.align==="left"?0:it.align==="right"?2:1)}</Row></Section>`;
   }
   sec+=propSection(it.props);
   const g=(nf,pts)=>`<Section N="Geometry" IX="0">${cell("NoFill",nf)}${cell("NoLine",noLine?1:0)}${cell("NoShow",0)}${cell("NoSnap",0)}${cell("NoQuickDrag",0)}`+pts.map((p,i)=>`<Row T="${i?"RelLineTo":"RelMoveTo"}" IX="${i+1}">${cell("X",p[0])}${cell("Y",p[1])}</Row>`).join("")+`</Section>`;
@@ -3197,7 +3203,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="83", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="84", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

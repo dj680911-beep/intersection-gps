@@ -214,6 +214,41 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .map-legend{display:flex;flex-wrap:wrap;gap:12px;padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--line)}
 .map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .ed-head .hist{display:flex;gap:4px}
+/* ---------- kani 2026-12-11 v85: editor in tabs + tidier look ---------- */
+:root{--r:12px}
+.card{padding:16px}
+section.card h3{font-size:17px;margin:0 0 12px}
+section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
+.tabs{display:flex;gap:4px;background:var(--chip);border-radius:12px;padding:4px}
+.tabs button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 6px;font-size:15px;font-weight:700;color:var(--muted);min-height:44px;cursor:pointer}
+.tabs button.on{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+#editor[data-tab="data"] [data-pane]:not([data-pane="data"]),
+#editor[data-tab="dev"] [data-pane]:not([data-pane="dev"]),
+#editor[data-tab="map"] [data-pane]:not([data-pane="map"]){display:none}
+@media (max-width:899px){
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:16;border-radius:0;background:var(--panel);border-top:1px solid var(--line);padding:6px max(10px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -2px 10px rgba(0,0,0,.08)}
+  .tabs button.on{background:var(--chip)}
+  .wrap.editing{padding-bottom:76px}
+  .fab,.gal-btn{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+}
+.dev summary{min-height:48px}
+.dev summary .chev{margin-left:auto;color:var(--muted);font-size:20px;line-height:1;transition:transform .15s}
+.dev[open] summary .chev{transform:rotate(90deg)}
+#sec5 details{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+#sec5 details>summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--ink);padding:4px 0}
+#sec5 details[open]>summary{margin-bottom:8px}
+#sec5 .help p{margin:0}
+@media (min-width:1200px){
+  .wrap{max-width:1640px}
+  .wrap.editing .editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:start}
+  .wrap.editing .editor>.ed-head,.wrap.editing .editor>.tabs{grid-column:1}
+  .wrap.editing .editor>.ed-head{grid-column:1/-1}
+  #editor [data-pane="map"]{display:block !important;grid-column:2;grid-row:2/span 20;position:sticky;top:76px;max-height:calc(100vh - 90px);overflow:auto}
+  #editor [data-pane]:not([data-pane="map"]){grid-column:1}
+  .tabs button[data-tab="map"]{display:none}
+  #editor[data-tab="map"] [data-pane="data"]{display:block}
+}
 </style>
 
 <header class="top">
@@ -304,11 +339,9 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 <div class="fab" id="fab" hidden>
   <nav class="fab-menu" id="fabMenu" hidden aria-label="快速跳到">
     <button type="button" data-jump="top">⬆ 回到頂端</button>
-    <button type="button" data-jump="sec1"><b>1</b>住址或定位資料</button>
-    <button type="button" data-jump="sec2"><b>2</b>路型</button>
-    <button type="button" data-jump="sec3"><b>3</b>圖面說明</button>
-    <button type="button" data-jump="sec4"><b>4</b>設備資料</button>
-    <button type="button" data-jump="sec5"><b>5</b>配置圖預覽</button>
+    <button type="button" data-jump="tab:data">📍 資料</button>
+    <button type="button" data-jump="tab:dev">🧰 設備</button>
+    <button type="button" data-jump="tab:map">🗺️ 圖面</button>
     <button type="button" data-jump="list">← 路口清單</button>
   </nav>
   <button type="button" class="fab-btn" id="fabBtn" aria-label="快速跳到" aria-expanded="false">☰</button>
@@ -679,13 +712,13 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
+  state.sel=id; state.tab="data"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
   render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
   if(state.dirty) flushSave();
   const s=normalize({surveyDate:today()});
-  state.sites.push(s); state.sel=s.id; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null;
+  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null;
   scheduleSave(); render(); window.scrollTo({top:0});
   setTimeout(()=>{ const el=document.getElementById("f-name"); el&&el.focus(); }, 50);
 }
@@ -749,13 +782,20 @@ document.addEventListener("click", async e=>{
   const j=t.dataset.jump; fabOpen(false);
   if(j==="top") return window.scrollTo({top:0,behavior:"smooth"});
   if(j==="list"){ const b=$("#btnBack"); if(b) b.click(); return window.scrollTo({top:0}); }
+  if(j.startsWith("tab:")) return setTab(j.slice(4));
   const el=document.getElementById(j); if(el) el.scrollIntoView({behavior:"smooth",block:"start"});
 });
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target.id==="f-addr"){ e.preventDefault(); addrSearch(e.target.value); } });
+/* kani 2026-12-11: the editor is split into 3 tabs (資料／設備／圖面); on wide screens the drawing stays on the right */
+const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"]];
+const wideEd=()=>matchMedia("(min-width:1200px)").matches;
+const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
+function setTab(k,scroll){ state.tab=k; const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
+document.addEventListener("click", e=>{ const b=e.target.closest&&e.target.closest(".tabs [data-tab]"); if(b) setTab(b.dataset.tab); });
 function renderEditor(){
   const ed=$("#editor"), d=state.draft;
-  $("#wrap").classList.toggle("editing", !!d);
+  $("#wrap").classList.toggle("editing", !!d); ed.dataset.tab=d?tabOf():"";
   const fab=$("#fab"); if(fab){ fab.hidden=!d; if(!d) fabOpen(false); }
   if(!d){
     ed.innerHTML=`<div class="card empty"><b>選一個路口開始</b>左邊清單點選既有路口，或按「＋ 新增路口」。每個路口可匯出 Visio 配置圖；全部路口可一次匯出總表 Excel。</div>`;
@@ -784,7 +824,7 @@ function renderEditor(){
     const off=offsetM(d,dev);
     const gpsRow=`<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} 公尺）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} 公尺`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
     const noteF=isGpsDev(dev)?gpsRow:"";
-    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary>${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}${photoIds(dev).length?" · 📷"+photoIds(dev).length:""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${fields}${noteF}${photoRow(dev)}</div></details>`;
+    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary>${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}${photoIds(dev).length?" · 📷"+photoIds(dev).length:""}</span><span class="chev" aria-hidden="true">›</span></summary><div class="body">${fields}${noteF}${photoRow(dev)}<div class="field wide" style="grid-column:1/-1;align-items:flex-end"><button type="button" class="btn small danger" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">🗑️ 移除這個設備</button></div></div></details>`;
   }).join("") : `<p class="hint">還沒有設備。在下方「配置圖預覽」按 ＋機箱／＋攝影機／＋介面箱，設備會直接放到圖上，再用手指拖到正確位置。</p>`;
 
   ed.innerHTML=`
@@ -793,8 +833,9 @@ function renderEditor(){
     <h2>${esc(d.name||"未命名路口")}</h2>
     <div class="hist"><button class="btn small" type="button" id="btnUndo" title="復原（Ctrl+Z）" aria-label="復原" ${hist.undo.length?"":"disabled"}>↩️</button><button class="btn small" type="button" id="btnRedo" title="重做（Ctrl+Y）" aria-label="重做" ${hist.redo.length?"":"disabled"}>↪️</button></div>
   </div>
+  <nav class="tabs" role="tablist" aria-label="編輯分頁">${TABS.map(([k,t])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tabOf()===k}" class="${tabOf()===k?"on":""}">${t}</button>`).join("")}</nav>
 
-  <section class="card" id="sec1"><h3><span class="step">1</span>住址或定位資料</h3>
+  <section class="card" id="sec1" data-pane="data"><h3><span class="step">1</span>住址或定位資料</h3>
     <div class="grid">
       <div class="field"><label for="f-lat">Y 北緯（WGS84）</label><input id="f-lat" class="mono" data-k="lat" inputmode="decimal" value="${esc(d.lat)}" placeholder="25.047760"></div>
       <div class="field"><label for="f-lng">X 東經（WGS84）</label><input id="f-lng" class="mono" data-k="lng" inputmode="decimal" value="${esc(d.lng)}" placeholder="121.517060"></div>
@@ -815,7 +856,7 @@ function renderEditor(){
     </div>
   </section>
 
-  <section class="card" id="sec2"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
+  <section class="card" id="sec2" data-pane="data"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
     <p class="hint" style="margin:0 0 8px">定位完成後會自動查詢周邊道路（OpenStreetMap 圖資），判斷路型、每條路的方向和路名，路口中心也會對齊實際交叉點。</p>
     <div class="row">
       <span>目前路型：<b class="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
@@ -832,26 +873,12 @@ function renderEditor(){
     </div></details>
   </section>
 
-  <section class="card" id="sec3"><h3><span class="step">3</span>圖面說明</h3>
+  <section class="card" id="sec3" data-pane="data"><h3><span class="step">3</span>圖面說明</h3>
     <div class="grid site-grid">${siteFields}</div>
     <datalist id="statusList"><option>會勘中</option><option>會勘完成</option><option>施工中</option><option>完工</option></datalist>
   </section>
 
-  <section class="card" id="sec4"><h3><span class="step">4</span>設備資料</h3>
-    <div class="devs">${devHtml}</div>
-    ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">📦 下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
-  </section>
-
-  <section class="card" id="sec5"><h3><span class="step">5</span>配置圖預覽</h3>
-    ${IN_ARTIFACT?"":`<div class="field" style="margin:0 0 8px"><label for="f-automap">國土測繪底圖（依定位與比例尺自動貼上）</label>
-      <div class="seg" role="group" aria-label="國土測繪底圖" style="align-self:flex-start">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>
-      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
-    <div class="row" style="margin-bottom:10px">
-      <label class="btn small" for="f-map">${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖底圖":"＋ 放截圖當底圖"}</label>
-      <input id="f-map" type="file" accept="image/*" hidden>
-      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel">移除截圖</button>`:""}
-      <span class="hint" style="margin:0">也可以放 Google 地圖等截圖（選填，會蓋過國土測繪底圖）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
-    </div>
+  <section class="card" id="secAdd" data-pane="dev"><h3><span class="step">＋</span>新增設備</h3>
     <!-- kani 2026-12-02: add devices right here — they drop straight onto the drawing, no corner to pick -->
     <div class="adds">
       ${TYPE_ORDER.filter(k=>!EXTRA_TYPES.includes(k)&&!EXTRA_TYPES2.includes(k)&&k!=="label"&&k!=="range"&&(SHOW_TYPES.includes(k)||c[k])).map(k=>COUNT_TYPES.includes(k)?`<div class="add sm qty"><img class="ico" src="${icoU(TYPES[k].mid)}" alt=""><b>${TYPES[k].name}</b><div class="stepper" role="group" aria-label="${TYPES[k].name} 數量"><button type="button" data-qty="${k}" data-qstep="-1" aria-label="減少" ${c[k]?"":"disabled"}>−</button><span>${c[k]||0}</span><button type="button" data-qty="${k}" data-qstep="1" aria-label="增加">＋</button></div></div>`:`<button type="button" class="add${COUNT_TYPES.includes(k)?" sm":""}" data-add="${k}">${(ICON_MID[k]||TYPES[k].mid)?`<img class="ico" src="${icoU(ICON_MID[k]||TYPES[k].mid)}" alt="">`:`<i class="sw-${k}"></i>`}<span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}／球型 ${c.ball}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
@@ -862,7 +889,15 @@ function renderEditor(){
         <div class="extras">${EXTRA_TYPES.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(ICON_MID[k]||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}${RANGE_NAMES.map(n=>`<button type="button" data-add="range" data-rk="${n}"><img src="${icoU(RANGES[n].mid)}" alt="">＋${n}<small>目前 ${(d.devices||[]).filter(x=>x.type==="range"&&x.rk===n).length}</small></button>`).join("")}<button type="button" data-add="label"><span class="txt-ico">T</span>＋文字<small>目前 ${c.label||0}</small></button>${EXTRA_TYPES2.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}</div></div>
       ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增機箱、攝影機、介面箱時用 GPS 定位（站在設備旁按）；其他元件只是圖示，直接拖到位置</label>`}
     </div>
-    <div style="height:10px"></div>
+    <p class="hint" style="margin:8px 0 0">新增的設備會直接放到配置圖上，到「🗺️ 圖面」拖到正確位置。</p>
+  </section>
+
+  <section class="card" id="sec4" data-pane="dev"><h3><span class="step">4</span>設備資料</h3>
+    <div class="devs">${devHtml}</div>
+    ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">📦 下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
+  </section>
+
+  <section class="card" id="sec5" data-pane="map"><h3><span class="step">5</span>配置圖預覽</h3>
     <div class="row" style="margin-bottom:6px;font-size:12px;color:var(--muted)"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></div>
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} 公尺</b><span class="hint">（圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大）</span></label>
@@ -877,14 +912,25 @@ function renderEditor(){
       ${state.rotOn||state.scaleOn?"":`<p class="hint" style="margin:4px 0 0">比例尺和方向預設鎖住，避免滑頁面時誤觸；要調整時先按「🔒」打開。</p>`}</div>
     <div id="panBox">${panHtml(d)}</div>
     <div id="adj">${adjHtml(d)}</div>
-    <p class="hint">放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 10 公分）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
+    <details class="basemap"><summary>🗺️ 底圖設定（國土測繪圖、截圖底圖）</summary>
+    ${IN_ARTIFACT?"":`<div class="field" style="margin:0 0 8px"><label for="f-automap">國土測繪底圖（依定位與比例尺自動貼上）</label>
+      <div class="seg" role="group" aria-label="國土測繪底圖" style="align-self:flex-start">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>
+      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
+    <div class="row" style="margin-bottom:10px">
+      <label class="btn small" for="f-map">${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖底圖":"＋ 放截圖當底圖"}</label>
+      <input id="f-map" type="file" accept="image/*" hidden>
+      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel">移除截圖</button>`:""}
+      <span class="hint" style="margin:0">也可以放 Google 地圖等截圖（選填，會蓋過國土測繪底圖）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
+    </div>
+    </details>
+    <details class="help"><summary>ⓘ 操作說明</summary><p class="hint">放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 10 公分）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。點兩下圖上的設備可以直接編輯。</p></details>
     <div class="row" style="margin-top:10px">
       <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
       <button class="btn" type="button" id="btnPng">🖼️ 另存成圖片</button>
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" data-pane="data">
     ${state.confirmDel?`<div class="confirm"><span>確定刪除「${esc(d.name||"未命名路口")}」與所有設備？刪除後無法復原。</span><button class="btn danger small" type="button" id="btnDelYes">確定刪除</button><button class="btn small" type="button" id="btnDelNo">取消</button></div>`
       :`<button class="btn danger small" type="button" id="btnDel">刪除這個路口</button>`}
   </section>`;
@@ -1014,6 +1060,7 @@ function xmapRoads(site){
 
 /* ---------- drawing layout (inches, origin bottom-left; A4 landscape) ---------- */
 const PAGE={W:11.69,H:8.27};
+const HEAD_FILL="#EEF0EE";   // kani 2026-12-11: label cells of the title block and legend header
 const OUT={x0:0.2406,x1:11.535,y0:0.111,y1:7.851};   // outer frame of 現場勘查草稿圖 template
 const FR={x0:0.2406,x1:11.535,y0:0.111,y1:6.92};      // map area under the title block
 const INK="#1C2321", RED="#D0021B", BLUE="#1F4FB0";
@@ -1053,16 +1100,17 @@ function layoutCore(site, map, refP){
   const box=(x0,y0,x1,y1,o)=>items.push(Object.assign({kind:"rect",x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h:y1-y0,fill:"#FFFFFF",stroke:INK,lw:0.75},o||{}));
   const ci=camInfo(site), c=counts(site);
   // title block (現場勘查草稿圖 template)
-  T(2.05,8.1,3.2,0.3,"編號："+(site.boxNo||site.drawNo||""),{size:16,bold:true,align:"left",name:"圖面編號"});   // kani 2026-12-05: 機箱編號; smaller and higher so it clears the title row
+  T(2.05,8.0,3.2,0.3,"編號："+(site.boxNo||site.drawNo||""),{size:16,bold:true,align:"left",name:"圖面編號"});   // kani 2026-12-05: 機箱編號; smaller and higher so it clears the title row
   T(W/2,8.02,6.5,0.4,"現場勘查草稿圖",{size:20,bold:true,name:"圖名"});
   const hc=[OUT.x0,2.324,6.08,7.834,OUT.x1], hr=[OUT.y1,7.386,6.92];
-  box(hc[0],hr[1],hc[1],hr[0],{text:"所屬單位",size:18,bold:true,name:"表頭"});
+  box(hc[0],hr[1],hc[1],hr[0],{text:"所屬單位",size:18,bold:true,fill:HEAD_FILL,name:"表頭"});
   box(hc[1],hr[1],hc[2],hr[0],Object.assign(fitText(site.dept||[site.branch,site.station].filter(Boolean).join(" "),hc[2]-hc[1],hr[0]-hr[1],16),{bold:true,name:"所屬單位"}));   // kani 2026-12-09: 圖面說明 all bold
-  box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,name:"表頭"});
+  box(hc[2],hr[1],hc[3],hr[0],{text:"現勘人員",size:18,bold:true,fill:HEAD_FILL,name:"表頭"});
   box(hc[3],hr[1],hc[4],hr[0],Object.assign(fitText(site.surveyor||"",hc[4]-hc[3],hr[0]-hr[1],16),{bold:true,name:"現勘人員"}));
   ["路口名稱",[site.district,site.name].filter(Boolean).join(""),"勘察時間",rocDate(site.surveyDate||today())]
-    .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],Object.assign(i%2?fitText(t,hc[i+1]-hc[i],hr[1]-hr[2],16):{text:t,size:18},{bold:true,name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"})));
-  items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.2,name:"圖框"});
+    .forEach((t,i)=>box(hc[i],hr[2],hc[i+1],hr[1],Object.assign(i%2?fitText(t,hc[i+1]-hc[i],hr[1]-hr[2],16):{text:t,size:18,fill:HEAD_FILL},{bold:true,name:i%2?["路口名稱","勘察時間"][i>>1]:"表頭"})));
+  items.push({kind:"rect",x:(hc[0]+hc[4])/2,y:(hr[0]+hr[2])/2,w:hc[4]-hc[0],h:hr[0]-hr[2],fill:null,stroke:INK,lw:1.5,name:"表頭外框",lock:true});   // kani 2026-12-11: 3 line weights — frame 2.25 / table edge 1.5 / cells 0.75
+  items.push({kind:"rect",x:(OUT.x0+OUT.x1)/2,y:(OUT.y0+OUT.y1)/2,w:OUT.x1-OUT.x0,h:OUT.y1-OUT.y0,fill:null,stroke:INK,lw:2.25,name:"圖框"});
   let cx=6.4, cy=3.75; const arms=armsOf(site);
   // devices with their own GPS fix are drawn at true offsets from the site point (north up)
   const offs={}; let far=0;
@@ -1191,7 +1239,7 @@ function layoutCore(site, map, refP){
     T(nx0,ny0,0.2,0.16,"N",{size:9,bold:true,color:"#1F5FD1",name:"指北"}); }   // the letter stays upright
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
-  const SYM_GAP=-0.02, BLK_GAP=0.03, POLE_D=0.26;   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
+  const SYM_GAP=-0.02, BLK_GAP=0.08, POLE_D=0.26;   // kani 2026-12-11: 0.08" between symbol groups   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
   const camW=d=>VTPL.masters[camMid(d.kind)].w, devW=d=>{ if(d.type==="label") return labelWH(d)[0]; const mid={box:"22",ifbox:"72",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"]; return VTPL.masters[r.mid].w*(r.k||1); } return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5,POLE_TXT.includes(d.type)&&String(d.text||"").trim()?Math.min(2.4,txtW(d.text.trim(),6)):0):0.5; };
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
@@ -1254,12 +1302,13 @@ function layoutCore(site, map, refP){
   const avoid=manualB.map(([bb,x,y])=>({x0:x-0.03,y0:y-0.03,x1:x+bb.w+0.03,y1:y+bb.h+0.03})).concat(boxR?[{x0:boxR.x0-0.03,y0:boxR.y0-0.03,x1:boxR.x1+0.03,y1:boxR.y1+0.03}]:[]);   // kani 2026-12-02: new symbols no longer land on top of 機箱1 / hand-placed ones
   Object.entries(zones).forEach(([k,z])=>{
     let rowX=0, rowY=0, rowH=0;
+    const RHZ=blocks[k].reduce((a,b)=>Math.max(a,b.h),0);   // kani 2026-12-11: one row height per corner, symbols stand on one line so their labels line up
     blocks[k].forEach(b=>{
       let bx, by;
       for(let t=0;t<16;t++){
-        if(rowX>0 && rowX+b.w>z.wmax){ rowY+=rowH+0.04; rowX=0; rowH=0; }
+        if(rowX>0 && rowX+b.w>z.wmax){ rowY+=Math.max(rowH,RHZ)+0.08; rowX=0; rowH=0; }
         bx = z.dx>0 ? z.ax+rowX : z.ax-rowX-b.w;
-        by = z.dy>0 ? z.ay+rowY : z.ay-rowY-b.h;
+        by = z.dy>0 ? z.ay+rowY : z.ay-rowY-RHZ;
         const hit=avoid.find(r=>bx<r.x1&&bx+b.w>r.x0&&by<r.y1&&by+b.h>r.y0); if(!hit) break;
         rowX = z.dx>0 ? Math.max(rowX+0.1, hit.x1-z.ax) : Math.max(rowX+0.1, z.ax-hit.x0); rowH=Math.max(rowH,b.h);
       }
@@ -1305,10 +1354,10 @@ function layoutCore(site, map, refP){
     // bar about 1/3 of 5 in (≤1.7 in), labelled with a round distance
     const NICE=[2,4,5,10,15,20,25,30,40,50,60,75,100,120,150,200,250,300]; let nice=NICE.filter(v=>v/mPerIn<=1.7).pop()||10;
     const len=nice/mPerIn, sx0=FR.x1-0.25-len, sy=1.15;
-    items.push({kind:"hline",x:sx0+len/2,y:sy,w:len,h:0.02,stroke:INK,lw:1.5,name:"比例尺"});
-    const nTick=nice%3===0?3:nice%4===0?4:nice%5===0?5:2, fs=6;   // 0–50–100–150–200, 0–50–100–150 or 0–25–50
-    for(let k=0;k<=nTick;k++){ const f=k/nTick; items.push({kind:"vline",x:sx0+len*f,y:sy,w:0.02,h:(k===0||k===nTick)?0.1:0.07,stroke:INK,lw:1,name:"比例尺"}); if(k>0&&k<nTick) T(sx0+len*f,sy+0.12,0.4,0.14,String(Math.round(nice*f)),{size:fs,name:"比例尺"}); }
-    T(sx0,sy+0.12,0.3,0.14,"0",{size:fs,name:"比例尺"}); T(sx0+len,sy+0.12,0.6,0.14,nice+" m",{size:fs,name:"比例尺"});
+    const nTick=nice%3===0?3:nice%4===0?4:nice%5===0?5:2, fs=6, bh=0.05;   // 0–50–100–150–200, 0–50–100–150 or 0–25–50
+    for(let k=0;k<nTick;k++) items.push({kind:"rect",x:sx0+len*(k+0.5)/nTick,y:sy,w:len/nTick,h:bh,fill:k%2?"#FFFFFF":INK,stroke:INK,lw:0.75,name:"比例尺"});   // kani 2026-12-11: black/white bar
+    for(let k=1;k<nTick;k++) T(sx0+len*k/nTick,sy+0.11,0.4,0.14,String(Math.round(nice*k/nTick)),{size:fs,name:"比例尺"});
+    T(sx0,sy+0.11,0.3,0.14,"0",{size:fs,name:"比例尺"}); T(sx0+len,sy+0.11,0.6,0.14,nice+" m",{size:fs,name:"比例尺"});
   }
   // 圖例 (bottom-left, as in the template)
   // kani 2026-12-02: four rows of equal height; every symbol scaled to the same visual height and centred in its cell
@@ -1322,25 +1371,28 @@ function layoutCore(site, map, refP){
   const bbox=(mid,a)=>{ const m=VTPL.masters[mid]; a=a||0; return [Math.abs(m.w*Math.cos(a))+Math.abs(m.h*Math.sin(a)), Math.abs(m.w*Math.sin(a))+Math.abs(m.h*Math.cos(a))]; };
   const leg=legDefs.map(([mid,o,name,q])=>{ const [bw,bh]=bbox(mid,o.angle), k=o.k||(o.angle?0.9:Math.min(SYM_H/bh, SYM_W/bw)); o=Object.assign({},o); delete o.k; /* cameras: the stencil frame is much larger than the drawn symbol */ return [mScaled(mid,k,Object.assign({lock:true},o)),name,q]; });
   let ly=LB+leg.length*RH+HH;
-  [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}));
+  const legTop=ly; [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,fill:HEAD_FILL,lw:0.75,name:"圖例表",lock:true}));
   ly-=HH;
   leg.forEach(([sym,name,qty])=>{
-    box(LX[0],ly-RH,LX[1],ly,{lw:1.5,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:1.5,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:1.5,name:"圖例表",lock:true});
+    box(LX[0],ly-RH,LX[1],ly,{lw:0.75,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:0.75,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:0.75,name:"圖例表",lock:true});
     items.push(Object.assign(sym,{x:(LX[0]+LX[1])/2,y:ly-RH/2})); ly-=RH;
   });
+  items.push({kind:"rect",x:(LX[0]+LX[3])/2,y:(legTop+ly)/2,w:LX[3]-LX[0],h:legTop-ly,fill:null,stroke:INK,lw:1.5,name:"圖例外框",lock:true});
   // 主機／介面箱 boxes
   const ifs=(site.devices||[]).filter(d=>d.type==="ifbox"), bxs=(site.devices||[]).filter(d=>d.type==="box");
   const mainTxt=[site.address, bxs.map(d=>d.pole).filter(Boolean).map(v=>"桿 "+v).join("、")].filter(Boolean).join("　");
   const ifTxt=site.ifboxPlace||ifs.map(d=>d.place||d.label||"").filter(Boolean).join("、");
-  box(2.675,0.701,6.125,1.114,{text:"主機："+mainTxt,size:mainTxt.length>18?9:12,bold:true,align:"left",lw:0.75,name:"主機"});
-  box(2.675,0.19,6.125,0.603,{text:"介面箱："+ifTxt,size:ifTxt.length>18?9:12,bold:true,align:"left",lw:0.75,name:"介面箱"});
+  // kani 2026-12-11: 0.08" inner margin, centred top-to-bottom; long words wrap to 2 lines before shrinking
+  [[0.701,1.114,"主機：",mainTxt,"主機"],[0.19,0.603,"介面箱：",ifTxt,"介面箱"]].forEach(([y0,y1,lab,v,nm])=>{
+    const f=wrapFit(lab+(v||""),12,6.125-2.675-0.1,2,8); box(2.675,y0,6.125,y1,{text:f.text,size:f.pt,bold:true,align:"left",pad:0.08,lw:0.75,name:nm}); });
   // footer info
   const ll=(site.lat!==""&&site.lng!==""&&!isNaN(site.lat)&&!isNaN(site.lng))?[+site.lat,+site.lng]:null, twd=ll?wgsToTwd97(ll[0],ll[1]):null;
-  T(9.3,0.45,4.0,0.2,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),{size:7,color:"#5E6864",name:"座標"});
+  const FX=FR.x1-0.25-2.0, FT={size:7,color:"#5E6864",align:"right"};   // kani 2026-12-11: footer notes in one block, right edge under the scale bar
+  T(FX,0.3,4.0,0.18,["WGS84 "+(ll?ll[0].toFixed(6)+", "+ll[1].toFixed(6):"—"),"TWD97 "+(twd?twd[0].toFixed(1)+", "+twd[1].toFixed(1):"—")].join("　｜　"),Object.assign({name:"座標"},FT));
   if(offPage.length) T(9.3,6.3,4.0,0.2,"⚠ "+offPage.join("、")+" 在圖框外，暫放在邊緣；可把比例尺調大",{size:7,bold:true,color:RED,name:"超出圖框"});
   T(9.3,6.5,4.0,0.2,located?"★ 為 GPS 定位點，設備依座標自動標記；未定位的設備依角落示意":"設備位置為示意，請在 Visio 中拖曳到正確位置",{size:7,color:"#5E6864",name:"說明"});
-  T(9.3,site.address?0.85:0.65,4.0,0.2,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),{size:7,color:"#5E6864",name:"路型"});
-  if(site.address) T(9.3,0.65,4.0,0.2,"地址："+site.address,{size:7,color:"#5E6864",name:"地址"});
+  T(FX,site.address?0.66:0.48,4.0,0.18,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),Object.assign({name:"路型"},FT));
+  if(site.address) T(FX,0.48,4.0,0.18,"地址："+site.address,Object.assign({name:"地址"},FT));
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY*sizeK(refBox)}}; }
   return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y)};
 }
@@ -1483,8 +1535,8 @@ function svgItems(items,ox,oy,H,S,out){
     else if(it.kind==="hline") out.push(`<line x1="${x}" y1="${Y(it.y)}" x2="${x+w}" y2="${Y(it.y)}" ${st}/>`);
     else if(it.kind==="vline") out.push(`<line x1="${ax*S}" y1="${y}" x2="${ax*S}" y2="${y+h}" ${st}/>`);
     if(it.text){
-      const fs=(it.size||9)*S/72, left=it.align==="left", tx=left?x+0.03*S:ax*S;
-      out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="${left?"start":"middle"}" dominant-baseline="central" ${it.bold?'font-weight="700"':""}>${String(it.text).includes("\n")?String(it.text).split("\n").map((ln,k,A)=>`<tspan x="${tx}" dy="${k?1.15*fs:-(A.length-1)*0.575*fs}">${esc(ln)}</tspan>`).join(""):esc(it.text)}</text>`);
+      const fs=(it.size||9)*S/72, left=it.align==="left", right=it.align==="right", pd=(it.pad!=null?it.pad:0.03)*S, tx=left?x+pd:right?x+w-pd:ax*S;
+      out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="${left?"start":right?"end":"middle"}" dominant-baseline="central" ${it.bold?'font-weight="700"':""}>${String(it.text).includes("\n")?String(it.text).split("\n").map((ln,k,A)=>`<tspan x="${tx}" dy="${k?1.15*fs:-(A.length-1)*0.575*fs}">${esc(ln)}</tspan>`).join(""):esc(it.text)}</text>`);
     }
   });
 }
@@ -1559,11 +1611,11 @@ function vShape(it, ctx){
   if(it.round) c.push(cell("Rounding",it.round,' U="IN"'));
   c.push(cell("TxtPinX",w/2,' F="Width*0.5"'),cell("TxtPinY",h/2,' F="Height*0.5"'),cell("TxtWidth",w,' F="Width*1"'),cell("TxtHeight",h,' F="Height*1"'),
     cell("TxtLocPinX",w/2,' F="TxtWidth*0.5"'),cell("TxtLocPinY",h/2,' F="TxtHeight*0.5"'),cell("TxtAngle",0),
-    cell("LeftMargin",0.02,' U="IN"'),cell("RightMargin",0.02,' U="IN"'),cell("TopMargin",0,' U="IN"'),cell("BottomMargin",0,' U="IN"'),cell("VerticalAlign",1));
+    cell("LeftMargin",it.pad!=null?it.pad:0.02,' U="IN"'),cell("RightMargin",it.pad!=null?it.pad:0.02,' U="IN"'),cell("TopMargin",0,' U="IN"'),cell("BottomMargin",0,' U="IN"'),cell("VerticalAlign",1));
   let sec="";
   if(it.text!=null && it.text!==""){
     sec+=`<Section N="Character"><Row IX="0"><Cell N="Font" V="${KAI}"/>${cell("Color",it.color||"#000000")}${cell("Style",it.bold?1:0)}${cell("Size",(it.size||9)/72,' U="PT"')}${cell("LangID",1028)}<Cell N="AsianFont" V="${KAI}"/></Row></Section>`;
-    sec+=`<Section N="Paragraph"><Row IX="0">${cell("HorzAlign",it.align==="left"?0:1)}</Row></Section>`;
+    sec+=`<Section N="Paragraph"><Row IX="0">${cell("HorzAlign",it.align==="left"?0:it.align==="right"?2:1)}</Row></Section>`;
   }
   sec+=propSection(it.props);
   const g=(nf,pts)=>`<Section N="Geometry" IX="0">${cell("NoFill",nf)}${cell("NoLine",noLine?1:0)}${cell("NoShow",0)}${cell("NoSnap",0)}${cell("NoQuickDrag",0)}`+pts.map((p,i)=>`<Row T="${i?"RelLineTo":"RelMoveTo"}" IX="${i+1}">${cell("X",p[0])}${cell("Y",p[1])}</Row>`).join("")+`</Section>`;
@@ -2440,7 +2492,7 @@ document.addEventListener("click", async e=>{
     else toast(`已加入 ${devLabel(state.draft,dev)}，可以直接拖到位置`);
     return;
   }
-  if(t.id==="dlgAdj"){ const dlg=$("#devDlg"); if(dlg){ dlg.close(); dlg.remove(); } renderEditor(); const a=$("#adj"); if(a) a.scrollIntoView({behavior:"smooth",block:"center"}); return; }
+  if(t.id==="dlgAdj"){ const dlg=$("#devDlg"); if(dlg){ dlg.close(); dlg.remove(); } if(!wideEd()) state.tab="map"; renderEditor(); const a=$("#adj"); if(a) a.scrollIntoView({behavior:"smooth",block:"center"}); return; }
   if(t.id==="dlgDel"&&$("#devDlg")&&$("#devDlg").dataset.edit&&!t.dataset.sure){ t.dataset.sure="1"; t.textContent="再按一次確認刪除"; return; }   // edit mode: two taps so a slip doesn't delete
   if(t.id==="dlgDone"||t.id==="dlgDel"){
     const dlg=$("#devDlg"), id=dlg&&dlg.dataset.id, wasEdit=!!(dlg&&dlg.dataset.edit);
@@ -3197,7 +3249,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="83", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="85", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

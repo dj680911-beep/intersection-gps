@@ -157,6 +157,20 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .extras button{font-size:12px;line-height:1.2;word-break:keep-all}
 .extras button{display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:13px;font-weight:700;color:inherit}
 .extras button i{width:16px;height:16px;display:inline-block}.extras button img{display:block}.extras small{font-size:10px;color:var(--muted);font-weight:400}
+/* kani 2026-12-11: 新增設備 cells a little smaller */
+#secAdd .adds{gap:6px}
+#secAdd .add{padding:6px 6px;min-height:40px;gap:3px}
+#secAdd .add img.ico{width:34px;height:22px}
+#secAdd .add b{font-size:13px}#secAdd .add small{font-size:10px}
+#secAdd .add.qty{padding:6px 3px;gap:3px}
+#secAdd .add.qty img.ico{width:52px;height:20px}
+#secAdd .add.qty b{font-size:12px}
+#secAdd .stepper{gap:2px}#secAdd .stepper button{width:26px;height:28px;padding:0;font-size:16px;border-radius:7px}#secAdd .stepper span{min-width:14px;font-size:14px}
+#secAdd .add.qty b{white-space:normal;overflow-wrap:anywhere;line-height:1.15}
+@media (max-width:560px){#secAdd .adds.adds .add.sm{grid-column:span 3}}
+#secAdd .extras{grid-template-columns:repeat(5,minmax(0,1fr));gap:5px}
+#secAdd .extras button{padding:5px 2px;gap:2px;font-size:11.5px}
+#secAdd .extras img{height:34px}#secAdd .extras .txt-ico{font-size:32px;line-height:34px;height:34px}
 .sw-power{background:#F79646;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.sw-net{background:#B4A7D6;border-radius:50%}
 .paper{background:#FFFFFF;border:1px solid var(--line);border-radius:6px;overflow-x:auto}
 .paper svg{display:block;width:100%;height:auto}
@@ -3334,7 +3348,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="93", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="94", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

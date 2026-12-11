@@ -47,7 +47,7 @@ button{cursor:pointer}
   #sec5 .zoombar .seg button{padding:4px 9px;min-height:28px}
   #sec5 .zoombar{row-gap:4px}
   #sec5 .mapctl .mrow{margin-top:2px}
-  #editor .ed-head{gap:6px}#editor .ed-head h2{font-size:15px;font-weight:800;line-height:1.25}   /* kani 2026-12-11: 路口名稱 smaller next to 路口清單 */
+  #editor .ed-head{gap:6px}#editor .ed-head h2{font-size:15px;font-weight:900;line-height:1.25}   /* kani 2026-12-11: 路口名稱 smaller next to 路口清單 */
   #editor .ed-head .btn.small{min-height:32px;padding:3px 8px}}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--muted)}
 .dot.ok{background:var(--ok)} .dot.busy{background:var(--signal)} .dot.err{background:var(--danger)}
@@ -81,7 +81,7 @@ button{cursor:pointer}
 .eyebrow{font-size:12px;letter-spacing:.08em;color:var(--muted);font-weight:700;margin:0 0 8px}
 .editor{display:flex;flex-direction:column;gap:16px;min-width:0}
 .ed-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.ed-head h2{margin:0;font-size:20px;font-weight:900;min-width:0;flex:1;text-wrap:balance}
+.ed-head h2{margin:0;font-size:18px;font-weight:900;min-width:0;flex:1;text-wrap:balance}
 section.card h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
 section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 6px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -3371,7 +3371,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="97", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="98", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

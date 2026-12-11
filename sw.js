@@ -7,6 +7,8 @@ self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET') return;
   // 程式本身：先用手機裡的版本（秒開、沒網路也能用），背景再抓新版存起來
+  // 測試版（/beta/）有自己的 sw.js 和資料，正式版不接手它的頁面
+  if (url.origin === location.origin && url.pathname.startsWith(new URL('beta/', self.registration.scope).pathname)) return;
   if (req.mode === 'navigate' && url.origin === location.origin) {
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);

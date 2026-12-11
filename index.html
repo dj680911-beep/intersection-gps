@@ -898,7 +898,7 @@ function renderEditor(){
   </section>
 
   <section class="card" id="sec5" data-pane="map"><h3><span class="step">5</span>配置圖預覽</h3>
-    <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<label class="btn small" for="f-map" style="min-height:32px">📷 ${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖":"截圖底圖"}</label><input id="f-map" type="file" accept="image/*" hidden>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
+    <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} 公尺</b><span class="hint">（圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大）</span></label>
@@ -1693,6 +1693,30 @@ async function pngOf(site, dpi, map){
     return await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("圖面轉圖片失敗")),"image/png"));
   }finally{ URL.revokeObjectURL(url); }
 }
+/* phones: the share sheet offers 「儲存影像」 (photo album); otherwise a normal download */
+async function savePng(name, blob){
+  const file=typeof File!=="undefined"?new File([blob],name,{type:"image/png"}):null;
+  if(!IN_ARTIFACT && file && navigator.canShare && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && navigator.canShare({files:[file]})){
+    try{ await navigator.share({files:[file],title:name}); }catch(e){ if(!e||e.name!=="AbortError") await offer(name, blob); }
+  } else await offer(name, blob);
+}
+/* kani 2026-12-11: only the base layer of the drawing (roads / NLSC map / 指北), cut to the map area — no frame, devices or legend */
+const isBaseItem=it=>{ const n=it.name||""; return n.startsWith("道路")||n==="路口"||n.startsWith("底圖")||n==="指北"; };
+async function basePngOf(site, dpi){
+  const map=await loadMap(site);
+  const m=map?{w:map.w,h:map.h,geo:map.geo,layer:map.layer,url:"data:image/jpeg;base64,"+b64(map.bytes)}:null;
+  const L=layoutSite(site,m), kind=m&&m.geo?({EMAP:"電子地圖",PHOTO2:"正射影像"}[m.layer]||"國土測繪底圖"):m?"截圖":"路形圖";
+  const items=L.items.filter(isBaseItem); if(!items.length) throw new Error("圖面上還沒有底圖");
+  const svg=`<?xml version="1.0" encoding="UTF-8"?>\n`+renderSVG(Object.assign({},L,{items}),true);
+  const url=URL.createObjectURL(new Blob([svg],{type:"image/svg+xml"}));
+  try{
+    const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("轉圖片失敗")); i.src=url; });
+    const cv=document.createElement("canvas"); cv.width=Math.round((FR.x1-FR.x0)*dpi); cv.height=Math.round((FR.y1-FR.y0)*dpi);
+    const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,cv.width,cv.height);
+    g.drawImage(img, -FR.x0*dpi, -(L.H-FR.y1)*dpi, L.W*dpi, L.H*dpi);
+    return {kind, blob:await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("轉圖片失敗")),"image/png"))};
+  }finally{ URL.revokeObjectURL(url); }
+}
 const pngName=site=>`${(site.boxNo||site.drawNo)?(site.boxNo||site.drawNo)+"_":""}${site.name||"路口"}_現場勘查草稿圖.png`;
 function svgFile(site,map){
   const m=map?{w:map.w,h:map.h,geo:map.geo,layer:map.layer,url:"data:image/jpeg;base64,"+b64(map.bytes)}:null;
@@ -1765,7 +1789,7 @@ async function buildNlscMap(site, L, layer){
   catch(e){ throw new Error("cors"); }                          // tiles not readable by web pages
   return {w:ow,h:oh,blob,url:URL.createObjectURL(blob),geo:true,layer};
 }
-function nlscMsg(code){ return code==="cors"?"國土測繪圖資不允許網頁直接擷取，請改用「＋ 放截圖當底圖」":code==="offline"?"沒有網路，暫時抓不到國土測繪底圖":"暫時抓不到國土測繪底圖（伺服器沒回應），稍後再試"; }
+function nlscMsg(code){ return code==="cors"?"國土測繪圖資不允許網頁直接擷取，請把底圖切到「關閉」改用路形圖":code==="offline"?"沒有網路，暫時抓不到國土測繪底圖":"暫時抓不到國土測繪底圖（伺服器沒回應），稍後再試"; }
 /* returns the ready map, or null while it loads (the preview refreshes itself when it arrives) */
 const nlscLast={}, nlscTimer={};
 function nlscFor(site, onReady){
@@ -2553,14 +2577,13 @@ document.addEventListener("click", async e=>{
   }
   if(t.id==="btnPng"){
     await flushSave(); t.disabled=true; const name=safeName(pngName(state.draft).replace(/\.png$/,""))+".png";
-    try{
-      const blob=await pngOf(state.draft, 200);
-      // phones: the share sheet offers 「儲存影像」 (photo album); otherwise a normal download
-      const file=typeof File!=="undefined"?new File([blob],name,{type:"image/png"}):null;
-      if(!IN_ARTIFACT && file && navigator.canShare && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && navigator.canShare({files:[file]})){
-        try{ await navigator.share({files:[file],title:name}); }catch(e){ if(!e||e.name!=="AbortError") await offer(name, blob); }
-      } else await offer(name, blob);
-    }catch(err){ toast("圖片產生失敗："+(err.message||err)); }
+    try{ await savePng(name, await pngOf(state.draft, 200)); }catch(err){ toast("圖片產生失敗："+(err.message||err)); }
+    t.disabled=false; return;
+  }
+  if(t.id==="btnMapShot"){   // kani 2026-12-11: 截圖底圖 = save the base map now on the drawing (路形圖／電子地圖／正射影像, whichever is chosen)
+    await flushSave(); t.disabled=true; toast("截圖底圖中…");
+    try{ const r=await basePngOf(state.draft, 200); await savePng(safeName(`${(state.draft.boxNo||state.draft.drawNo)?(state.draft.boxNo||state.draft.drawNo)+"_":""}${state.draft.name||"路口"}_底圖_${r.kind}`)+".png", r.blob); toast(`已截圖：${r.kind}`); }
+    catch(err){ toast("底圖截圖失敗："+(err.message||err)); }
     t.disabled=false; return;
   }
   if(t.id==="btnVsdAll"){
@@ -3239,7 +3262,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="87", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="88", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

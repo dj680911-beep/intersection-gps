@@ -898,7 +898,8 @@ function renderEditor(){
   </section>
 
   <section class="card" id="sec5" data-pane="map"><h3><span class="step">5</span>配置圖預覽</h3>
-    <div class="row" style="margin-bottom:6px;font-size:12px;color:var(--muted)"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></div>
+    <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div>${IN_ARTIFACT?"":`<span style="margin-left:8px">底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>`}<label class="btn small" for="f-map" style="min-height:32px">📷 ${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖":"截圖底圖"}</label><input id="f-map" type="file" accept="image/*" hidden>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
+    ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} 公尺</b><span class="hint">（圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大）</span></label>
       <button class="btn small${state.scaleOn?" primary":""}" type="button" id="btnScaleLock" aria-pressed="${!!state.scaleOn}">${state.scaleOn?"🔓 調整比例尺：開（按此鎖住）":"🔒 調整比例尺"}</button>
@@ -912,17 +913,6 @@ function renderEditor(){
       ${state.rotOn||state.scaleOn?"":`<p class="hint" style="margin:4px 0 0">比例尺和方向預設鎖住，避免滑頁面時誤觸；要調整時先按「🔒」打開。</p>`}</div>
     <div id="panBox">${panHtml(d)}</div>
     <div id="adj">${adjHtml(d)}</div>
-    <details class="basemap"><summary>🗺️ 底圖設定（國土測繪圖、截圖底圖）</summary>
-    ${IN_ARTIFACT?"":`<div class="field" style="margin:0 0 8px"><label for="f-automap">國土測繪底圖（依定位與比例尺自動貼上）</label>
-      <div class="seg" role="group" aria-label="國土測繪底圖" style="align-self:flex-start">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>
-      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
-    <div class="row" style="margin-bottom:10px">
-      <label class="btn small" for="f-map">${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖底圖":"＋ 放截圖當底圖"}</label>
-      <input id="f-map" type="file" accept="image/*" hidden>
-      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel">移除截圖</button>`:""}
-      <span class="hint" style="margin:0">也可以放 Google 地圖等截圖（選填，會蓋過國土測繪底圖）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
-    </div>
-    </details>
     <details class="help"><summary>ⓘ 操作說明</summary><p class="hint">放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 10 公分）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。點兩下圖上的設備可以直接編輯。</p></details>
     <div class="row" style="margin-top:10px">
       <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
@@ -3249,7 +3239,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="85", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="86", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -214,6 +214,41 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .map-legend{display:flex;flex-wrap:wrap;gap:12px;padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--line)}
 .map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .ed-head .hist{display:flex;gap:4px}
+/* ---------- kani 2026-12-11 v85: editor in tabs + tidier look ---------- */
+:root{--r:12px}
+.card{padding:16px}
+section.card h3{font-size:17px;margin:0 0 12px}
+section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
+.tabs{display:flex;gap:4px;background:var(--chip);border-radius:12px;padding:4px}
+.tabs button{flex:1;border:0;background:transparent;border-radius:9px;padding:9px 6px;font-size:15px;font-weight:700;color:var(--muted);min-height:44px;cursor:pointer}
+.tabs button.on{background:var(--panel);color:var(--accent);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+#editor[data-tab="data"] [data-pane]:not([data-pane="data"]),
+#editor[data-tab="dev"] [data-pane]:not([data-pane="dev"]),
+#editor[data-tab="map"] [data-pane]:not([data-pane="map"]){display:none}
+@media (max-width:899px){
+  .tabs{position:fixed;left:0;right:0;bottom:0;z-index:16;border-radius:0;background:var(--panel);border-top:1px solid var(--line);padding:6px max(10px,env(safe-area-inset-left,0px)) calc(6px + env(safe-area-inset-bottom,0px));box-shadow:0 -2px 10px rgba(0,0,0,.08)}
+  .tabs button.on{background:var(--chip)}
+  .wrap.editing{padding-bottom:76px}
+  .fab,.gal-btn{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+}
+.dev summary{min-height:48px}
+.dev summary .chev{margin-left:auto;color:var(--muted);font-size:20px;line-height:1;transition:transform .15s}
+.dev[open] summary .chev{transform:rotate(90deg)}
+#sec5 details{margin-top:10px;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+#sec5 details>summary{cursor:pointer;font-size:14px;font-weight:700;color:var(--ink);padding:4px 0}
+#sec5 details[open]>summary{margin-bottom:8px}
+#sec5 .help p{margin:0}
+@media (min-width:1200px){
+  .wrap{max-width:1640px}
+  .wrap.editing .editor{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:16px;align-items:start}
+  .wrap.editing .editor>.ed-head,.wrap.editing .editor>.tabs{grid-column:1}
+  .wrap.editing .editor>.ed-head{grid-column:1/-1}
+  #editor [data-pane="map"]{display:block !important;grid-column:2;grid-row:2/span 20;position:sticky;top:76px;max-height:calc(100vh - 90px);overflow:auto}
+  #editor [data-pane]:not([data-pane="map"]){grid-column:1}
+  .tabs button[data-tab="map"]{display:none}
+  #editor[data-tab="map"] [data-pane="data"]{display:block}
+}
 </style>
 
 <header class="top">
@@ -304,11 +339,9 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 <div class="fab" id="fab" hidden>
   <nav class="fab-menu" id="fabMenu" hidden aria-label="快速跳到">
     <button type="button" data-jump="top">⬆ 回到頂端</button>
-    <button type="button" data-jump="sec1"><b>1</b>住址或定位資料</button>
-    <button type="button" data-jump="sec2"><b>2</b>路型</button>
-    <button type="button" data-jump="sec3"><b>3</b>圖面說明</button>
-    <button type="button" data-jump="sec4"><b>4</b>設備資料</button>
-    <button type="button" data-jump="sec5"><b>5</b>配置圖預覽</button>
+    <button type="button" data-jump="tab:data">📍 資料</button>
+    <button type="button" data-jump="tab:dev">🧰 設備</button>
+    <button type="button" data-jump="tab:map">🗺️ 圖面</button>
     <button type="button" data-jump="list">← 路口清單</button>
   </nav>
   <button type="button" class="fab-btn" id="fabBtn" aria-label="快速跳到" aria-expanded="false">☰</button>
@@ -679,13 +712,13 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
+  state.sel=id; state.tab="data"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
   render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
   if(state.dirty) flushSave();
   const s=normalize({surveyDate:today()});
-  state.sites.push(s); state.sel=s.id; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null;
+  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null;
   scheduleSave(); render(); window.scrollTo({top:0});
   setTimeout(()=>{ const el=document.getElementById("f-name"); el&&el.focus(); }, 50);
 }
@@ -749,13 +782,20 @@ document.addEventListener("click", async e=>{
   const j=t.dataset.jump; fabOpen(false);
   if(j==="top") return window.scrollTo({top:0,behavior:"smooth"});
   if(j==="list"){ const b=$("#btnBack"); if(b) b.click(); return window.scrollTo({top:0}); }
+  if(j.startsWith("tab:")) return setTab(j.slice(4));
   const el=document.getElementById(j); if(el) el.scrollIntoView({behavior:"smooth",block:"start"});
 });
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target.id==="f-addr"){ e.preventDefault(); addrSearch(e.target.value); } });
+/* kani 2026-12-11: the editor is split into 3 tabs (資料／設備／圖面); on wide screens the drawing stays on the right */
+const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"]];
+const wideEd=()=>matchMedia("(min-width:1200px)").matches;
+const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
+function setTab(k,scroll){ state.tab=k; const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
+document.addEventListener("click", e=>{ const b=e.target.closest&&e.target.closest(".tabs [data-tab]"); if(b) setTab(b.dataset.tab); });
 function renderEditor(){
   const ed=$("#editor"), d=state.draft;
-  $("#wrap").classList.toggle("editing", !!d);
+  $("#wrap").classList.toggle("editing", !!d); ed.dataset.tab=d?tabOf():"";
   const fab=$("#fab"); if(fab){ fab.hidden=!d; if(!d) fabOpen(false); }
   if(!d){
     ed.innerHTML=`<div class="card empty"><b>選一個路口開始</b>左邊清單點選既有路口，或按「＋ 新增路口」。每個路口可匯出 Visio 配置圖；全部路口可一次匯出總表 Excel。</div>`;
@@ -784,7 +824,7 @@ function renderEditor(){
     const off=offsetM(d,dev);
     const gpsRow=`<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} 公尺）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} 公尺`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
     const noteF=isGpsDev(dev)?gpsRow:"";
-    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary>${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}${photoIds(dev).length?" · 📷"+photoIds(dev).length:""}</span><button type="button" class="btn small ghost x" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">移除</button></summary><div class="body">${fields}${noteF}${photoRow(dev)}</div></details>`;
+    return `<details class="dev" ${dev.id===state.openDev?"open":""} data-devbox="${esc(dev.id)}"><summary>${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><span class="where">${dev.type==="cam"?""+esc(dev.kind||"全景")+(dev.pole?" · 桿 "+esc(dev.pole):""):""}${hasCoord(dev)?" · ★已定位":""}${photoIds(dev).length?" · 📷"+photoIds(dev).length:""}</span><span class="chev" aria-hidden="true">›</span></summary><div class="body">${fields}${noteF}${photoRow(dev)}<div class="field wide" style="grid-column:1/-1;align-items:flex-end"><button type="button" class="btn small danger" data-del="${esc(dev.id)}" aria-label="移除 ${esc(devLabel(d,dev))}">🗑️ 移除這個設備</button></div></div></details>`;
   }).join("") : `<p class="hint">還沒有設備。在下方「配置圖預覽」按 ＋機箱／＋攝影機／＋介面箱，設備會直接放到圖上，再用手指拖到正確位置。</p>`;
 
   ed.innerHTML=`
@@ -793,8 +833,9 @@ function renderEditor(){
     <h2>${esc(d.name||"未命名路口")}</h2>
     <div class="hist"><button class="btn small" type="button" id="btnUndo" title="復原（Ctrl+Z）" aria-label="復原" ${hist.undo.length?"":"disabled"}>↩️</button><button class="btn small" type="button" id="btnRedo" title="重做（Ctrl+Y）" aria-label="重做" ${hist.redo.length?"":"disabled"}>↪️</button></div>
   </div>
+  <nav class="tabs" role="tablist" aria-label="編輯分頁">${TABS.map(([k,t])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tabOf()===k}" class="${tabOf()===k?"on":""}">${t}</button>`).join("")}</nav>
 
-  <section class="card" id="sec1"><h3><span class="step">1</span>住址或定位資料</h3>
+  <section class="card" id="sec1" data-pane="data"><h3><span class="step">1</span>住址或定位資料</h3>
     <div class="grid">
       <div class="field"><label for="f-lat">Y 北緯（WGS84）</label><input id="f-lat" class="mono" data-k="lat" inputmode="decimal" value="${esc(d.lat)}" placeholder="25.047760"></div>
       <div class="field"><label for="f-lng">X 東經（WGS84）</label><input id="f-lng" class="mono" data-k="lng" inputmode="decimal" value="${esc(d.lng)}" placeholder="121.517060"></div>
@@ -815,7 +856,7 @@ function renderEditor(){
     </div>
   </section>
 
-  <section class="card" id="sec2"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
+  <section class="card" id="sec2" data-pane="data"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
     <p class="hint" style="margin:0 0 8px">定位完成後會自動查詢周邊道路（OpenStreetMap 圖資），判斷路型、每條路的方向和路名，路口中心也會對齊實際交叉點。</p>
     <div class="row">
       <span>目前路型：<b class="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
@@ -832,26 +873,12 @@ function renderEditor(){
     </div></details>
   </section>
 
-  <section class="card" id="sec3"><h3><span class="step">3</span>圖面說明</h3>
+  <section class="card" id="sec3" data-pane="data"><h3><span class="step">3</span>圖面說明</h3>
     <div class="grid site-grid">${siteFields}</div>
     <datalist id="statusList"><option>會勘中</option><option>會勘完成</option><option>施工中</option><option>完工</option></datalist>
   </section>
 
-  <section class="card" id="sec4"><h3><span class="step">4</span>設備資料</h3>
-    <div class="devs">${devHtml}</div>
-    ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">📦 下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
-  </section>
-
-  <section class="card" id="sec5"><h3><span class="step">5</span>配置圖預覽</h3>
-    ${IN_ARTIFACT?"":`<div class="field" style="margin:0 0 8px"><label for="f-automap">國土測繪底圖（依定位與比例尺自動貼上）</label>
-      <div class="seg" role="group" aria-label="國土測繪底圖" style="align-self:flex-start">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>
-      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
-    <div class="row" style="margin-bottom:10px">
-      <label class="btn small" for="f-map">${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖底圖":"＋ 放截圖當底圖"}</label>
-      <input id="f-map" type="file" accept="image/*" hidden>
-      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel">移除截圖</button>`:""}
-      <span class="hint" style="margin:0">也可以放 Google 地圖等截圖（選填，會蓋過國土測繪底圖）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
-    </div>
+  <section class="card" id="secAdd" data-pane="dev"><h3><span class="step">＋</span>新增設備</h3>
     <!-- kani 2026-12-02: add devices right here — they drop straight onto the drawing, no corner to pick -->
     <div class="adds">
       ${TYPE_ORDER.filter(k=>!EXTRA_TYPES.includes(k)&&!EXTRA_TYPES2.includes(k)&&k!=="label"&&k!=="range"&&(SHOW_TYPES.includes(k)||c[k])).map(k=>COUNT_TYPES.includes(k)?`<div class="add sm qty"><img class="ico" src="${icoU(TYPES[k].mid)}" alt=""><b>${TYPES[k].name}</b><div class="stepper" role="group" aria-label="${TYPES[k].name} 數量"><button type="button" data-qty="${k}" data-qstep="-1" aria-label="減少" ${c[k]?"":"disabled"}>−</button><span>${c[k]||0}</span><button type="button" data-qty="${k}" data-qstep="1" aria-label="增加">＋</button></div></div>`:`<button type="button" class="add${COUNT_TYPES.includes(k)?" sm":""}" data-add="${k}">${(ICON_MID[k]||TYPES[k].mid)?`<img class="ico" src="${icoU(ICON_MID[k]||TYPES[k].mid)}" alt="">`:`<i class="sw-${k}"></i>`}<span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}／球型 ${c.ball}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
@@ -862,7 +889,15 @@ function renderEditor(){
         <div class="extras">${EXTRA_TYPES.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(ICON_MID[k]||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}${RANGE_NAMES.map(n=>`<button type="button" data-add="range" data-rk="${n}"><img src="${icoU(RANGES[n].mid)}" alt="">＋${n}<small>目前 ${(d.devices||[]).filter(x=>x.type==="range"&&x.rk===n).length}</small></button>`).join("")}<button type="button" data-add="label"><span class="txt-ico">T</span>＋文字<small>目前 ${c.label||0}</small></button>${EXTRA_TYPES2.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}</div></div>
       ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增機箱、攝影機、介面箱時用 GPS 定位（站在設備旁按）；其他元件只是圖示，直接拖到位置</label>`}
     </div>
-    <div style="height:10px"></div>
+    <p class="hint" style="margin:8px 0 0">新增的設備會直接放到配置圖上，到「🗺️ 圖面」拖到正確位置。</p>
+  </section>
+
+  <section class="card" id="sec4" data-pane="dev"><h3><span class="step">4</span>設備資料</h3>
+    <div class="devs">${devHtml}</div>
+    ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">📦 下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
+  </section>
+
+  <section class="card" id="sec5" data-pane="map"><h3><span class="step">5</span>配置圖預覽</h3>
     <div class="row" style="margin-bottom:6px;font-size:12px;color:var(--muted)"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></div>
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div class="field scale-box" style="margin:10px 0 4px"><label for="f-scale">圖面比例尺：<b id="scaleLab">${scaleOf(d)} 公尺</b><span class="hint">（圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大）</span></label>
@@ -877,14 +912,25 @@ function renderEditor(){
       ${state.rotOn||state.scaleOn?"":`<p class="hint" style="margin:4px 0 0">比例尺和方向預設鎖住，避免滑頁面時誤觸；要調整時先按「🔒」打開。</p>`}</div>
     <div id="panBox">${panHtml(d)}</div>
     <div id="adj">${adjHtml(d)}</div>
-    <p class="hint">放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 10 公分）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。</p>
+    <details class="basemap"><summary>🗺️ 底圖設定（國土測繪圖、截圖底圖）</summary>
+    ${IN_ARTIFACT?"":`<div class="field" style="margin:0 0 8px"><label for="f-automap">國土測繪底圖（依定位與比例尺自動貼上）</label>
+      <div class="seg" role="group" aria-label="國土測繪底圖" style="align-self:flex-start">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div>
+      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
+    <div class="row" style="margin-bottom:10px">
+      <label class="btn small" for="f-map">${(state.mapMem[d.id]||(d.map&&d.map.url))?"更換截圖底圖":"＋ 放截圖當底圖"}</label>
+      <input id="f-map" type="file" accept="image/*" hidden>
+      ${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel">移除截圖</button>`:""}
+      <span class="hint" style="margin:0">也可以放 Google 地圖等截圖（選填，會蓋過國土測繪底圖）${state.mapMem[d.id]?"。這張底圖只在這次開啟有效":""}</span>
+    </div>
+    </details>
+    <details class="help"><summary>ⓘ 操作說明</summary><p class="hint">放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 10 公分）和轉動方向；打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。匯出後在 Visio 裡也能再拖曳、改字。點兩下圖上的設備可以直接編輯。</p></details>
     <div class="row" style="margin-top:10px">
       <button class="btn primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
       <button class="btn" type="button" id="btnPng">🖼️ 另存成圖片</button>
     </div>
   </section>
 
-  <section class="card">
+  <section class="card" data-pane="data">
     ${state.confirmDel?`<div class="confirm"><span>確定刪除「${esc(d.name||"未命名路口")}」與所有設備？刪除後無法復原。</span><button class="btn danger small" type="button" id="btnDelYes">確定刪除</button><button class="btn small" type="button" id="btnDelNo">取消</button></div>`
       :`<button class="btn danger small" type="button" id="btnDel">刪除這個路口</button>`}
   </section>`;
@@ -2446,7 +2492,7 @@ document.addEventListener("click", async e=>{
     else toast(`已加入 ${devLabel(state.draft,dev)}，可以直接拖到位置`);
     return;
   }
-  if(t.id==="dlgAdj"){ const dlg=$("#devDlg"); if(dlg){ dlg.close(); dlg.remove(); } renderEditor(); const a=$("#adj"); if(a) a.scrollIntoView({behavior:"smooth",block:"center"}); return; }
+  if(t.id==="dlgAdj"){ const dlg=$("#devDlg"); if(dlg){ dlg.close(); dlg.remove(); } if(!wideEd()) state.tab="map"; renderEditor(); const a=$("#adj"); if(a) a.scrollIntoView({behavior:"smooth",block:"center"}); return; }
   if(t.id==="dlgDel"&&$("#devDlg")&&$("#devDlg").dataset.edit&&!t.dataset.sure){ t.dataset.sure="1"; t.textContent="再按一次確認刪除"; return; }   // edit mode: two taps so a slip doesn't delete
   if(t.id==="dlgDone"||t.id==="dlgDel"){
     const dlg=$("#devDlg"), id=dlg&&dlg.dataset.id, wasEdit=!!(dlg&&dlg.dataset.edit);
@@ -3203,7 +3249,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="84", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="85", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

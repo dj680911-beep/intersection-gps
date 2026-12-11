@@ -20,7 +20,7 @@ self.addEventListener('fetch', e => {
     return;
   }
   // 匯出用的元件、字型：下載過一次就存在手機裡（網址有固定版本號，不會變）
-  if (url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com') {
+  if (url.hostname === 'cdnjs.cloudflare.com' || url.hostname === 'fonts.googleapis.com' || url.hostname === 'fonts.gstatic.com' || (url.origin === location.origin && url.pathname.includes('/fonts/twkai/'))) {
     e.respondWith(caches.open(CACHE).then(async cache => {
       const hit = await cache.match(req); if (hit) return hit;
       const r = await fetch(req); if (r.ok || r.type === 'opaque') cache.put(req, r.clone()); return r;

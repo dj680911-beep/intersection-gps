@@ -82,6 +82,15 @@ button{cursor:pointer}
 .editor{display:flex;flex-direction:column;gap:16px;min-width:0}
 .ed-head{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .ed-head h2{margin:0;font-size:18px;font-weight:900;min-width:0;flex:1;text-wrap:balance}
+/* kani 2026-12-14 v99: 待補提示、GPS 大按鈕、其他定位方式、配件範本 */
+.todo{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:6px 0 0;font-size:13px}
+.todo b{color:var(--muted);font-weight:700}
+.todo button{border:1px solid #E8A317;background:#FFF6DD;color:#5B4300;border-radius:999px;padding:3px 10px;font:inherit;font-size:13px;cursor:pointer;min-height:30px}
+.todo .ok{color:#2E6B55;font-weight:700}
+.gps-big{font-size:17px;min-height:48px;padding:8px 18px}
+.more-loc>summary{cursor:pointer;color:var(--muted);font-size:13px;margin-top:8px}
+.kits{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.pill.auto{font-size:11px;padding:0 6px;margin-left:4px;background:#E6EEFA;color:#1E4F8F}
 section.card h3{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
 section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--ink);color:var(--bg);border-radius:4px;padding:1px 6px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
@@ -608,9 +617,21 @@ const DEV_FIELDS = {
   range: [["rk","拍攝方式","select",RANGE_NAMES]]
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
-const SHOW_SITE = ["boxNo","dept","surveyor","surveyDate","name","address","ifboxPlace"];   // kani 2026-12-05: 機箱編號 before 路口名稱 (shown as 編號 on the drawing)   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
+const SHOW_SITE = ["boxNo","dept","surveyor","surveyDate","name","district","village","address","ifboxPlace"];   // kani 2026-12-14: 行政區、里別 auto-filled from the GPS point, can be changed by hand   // kani 2026-12-05: 機箱編號 before 路口名稱 (shown as 編號 on the drawing)   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
 const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:[], cop:["grp"], g4:[], poe:[]};
 const SHOW_TYPES = ["box","cam","ifbox","ir","cop","poe","g4"];
+/* ---------- kani 2026-12-14 v99：流程精進（共用設定） ---------- */
+const LAST_KEY="intersection-last-v1", UMAP_KEY="intersection-unitmap-v1", KIT_KEY="intersection-kits-v1";   // 上一次的現勘人員／所屬單位、本機學到的里→單位、常用配件組合（只存這台裝置）
+const lsJ=(k,def)=>{ try{ const v=JSON.parse(localStorage.getItem(k)||"null"); return v==null?def:v; }catch(e){ return def; } };
+const lsPut=(k,v)=>{ try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} };
+/* 「行政區|里別」→「分局/派出所」：每週由雲端繪圖總表整理後自動更新（排程會改寫下一行兩個標記之間的內容） */
+/*UNIT_MAP_BEGIN*/const UNIT_MAP={};/*UNIT_MAP_END*/
+const AIM0={"全景":166,"車牌":253};                 // 圖示庫攝影機沒轉向時鏡頭朝的方位（度，順時針，北＝0）
+const RANGE_AXIS={"車牌範圍":90};                    // 車牌範圍（方框）跟著攝影機轉，正面對著鏡頭
+const CORNER_AIM={NE:225,NW:135,SE:315,SW:45};       // 沒定位的攝影機：依所在角落朝向路口
+const hasRot=d=>!!d&&d.rot!==undefined&&d.rot!==null&&d.rot!==""&&isFinite(+d.rot);
+const devRot=d=>hasRot(d)?+d.rot:((state.lastL&&state.lastL.autoRot&&state.lastL.autoRot[d.id])||0);
+const cleanTxt=(v,n)=>String(v==null?"":v).replace(/[\u0000-\u001f<>]/g,"").trim().slice(0,n||60);
 const SITE_FIELDS = [
   ["name","路口名稱",1],["drawNo","圖面編號"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],
   ["unit","需求單位"],["boxNo","機箱編號"],["surveyDate","勘查時間",0,"date"],["status","目前狀態"],
@@ -758,10 +779,11 @@ function openSite(id){
 }
 function newSite(){
   if(state.dirty) flushSave();
-  const s=normalize({surveyDate:today()});
-  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null;
+  const last=lsJ(LAST_KEY,{}), s=normalize({surveyDate:today(), surveyor:cleanTxt(last.surveyor,40)});   // kani 2026-12-14: 現勘人員、所屬單位 carried over from the last 路口
+  if(last.dept){ setDept(s,cleanTxt(last.dept,40)); s.autoFill={dept:1}; }
+  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null; state.geoMsg=null; state.boxHere=null;
   scheduleSave(); render(); window.scrollTo({top:0});
-  setTimeout(()=>{ const el=document.getElementById("f-name"); el&&el.focus(); }, 50);
+  if(!IN_ARTIFACT) siteGps(state.draft,true);   // kani 2026-12-14: GPS starts by itself (no keyboard popping up for 路口名稱 — it is filled from the roads)
 }
 function devLabel(site, dev){
   if(dev.type==="range"){ const inf=dev.cam&&camInfo(site).info[dev.cam]; const n=site.devices.filter(x=>x.type==="range"&&x.rk===dev.rk).indexOf(dev)+1; return (dev.rk||"範圍")+(inf?"（"+inf.code+"）":n>1?n:""); }
@@ -849,7 +871,7 @@ function renderEditor(){
       : kind==="date" ? `<input id="${id}" data-k="${k}" type="date" value="${v}"><small class="hint roc" data-roc="${k}">${v?"民國 "+rocDate(v):""}</small>`
       : kind==="number" ? `<input id="${id}" data-k="${k}" type="number" min="0" inputmode="numeric" value="${v}">`
       : `<input id="${id}" data-k="${k}" value="${v}" ${k==="status"?'list="statusList"':""} autocomplete="off">`;
-    return `<div class="field ${wide?"wide":""} ${kind==="date"?"date":""}"><label for="${id}">${label}</label>${input}</div>`;
+    return `<div class="field ${wide?"wide":""} ${kind==="date"?"date":""}"><label for="${id}">${label}${d.autoFill&&d.autoFill[k]?'<span class="pill auto">自動</span>':""}</label>${input}</div>`;
   }).join("");
   const hasLL = d.lat!=="" && d.lng!=="" && !isNaN(d.lat) && !isNaN(d.lng);
   const twd = hasLL ? wgsToTwd97(+d.lat,+d.lng) : null;
@@ -874,21 +896,26 @@ function renderEditor(){
     <h2>${esc(d.name||"未命名路口")}</h2>
     <div class="hist"><button class="btn small" type="button" id="btnUndo" title="復原（Ctrl+Z）" aria-label="復原" ${hist.undo.length?"":"disabled"}>↩️</button><button class="btn small" type="button" id="btnRedo" title="重做（Ctrl+Y）" aria-label="重做" ${hist.redo.length?"":"disabled"}>↪️</button></div>
   </div>
+  <div class="todo" id="todoBar">${todoHtml(d)}</div>
   <nav class="tabs" role="tablist" aria-label="編輯分頁">${TABS.map(([k,t])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tabOf()===k}" class="${tabOf()===k?"on":""}">${t}</button>`).join("")}</nav>
 
   <section class="card" id="sec1" data-pane="data"><h3><span class="step">1</span>住址或定位資料</h3>
-    <div class="grid">
+    ${IN_ARTIFACT?"":`<div class="row"><button class="btn primary gps-big" type="button" id="btnGps" ${state.gpsBusy?"disabled":""}>${state.gpsBusy?"📍 GPS 定位中…":"📍 GPS 定位"}</button>${hasLL?`<span class="mono" style="font-size:13px">${fmt6(d.lat)}, ${fmt6(d.lng)}</span>`:""}</div>`}
+    ${state.coordMsg?`<p class="msg ${state.coordMsg.kind}">${esc(state.coordMsg.text)}</p>`:""}
+    ${state.boxHere&&state.boxHere.site===d.id&&!d.devices.some(x=>x.type==="box")?`<div class="row" style="margin-top:6px"><button class="btn" type="button" data-boxhere>📦 機箱就在這裡（放機箱1）</button><span class="hint" style="margin:0">用剛剛的定位點，不用再等一次 GPS</span></div>`:""}
+    ${state.geoMsg&&state.geoMsg.site===d.id?`<p class="hint" style="margin:6px 0 0">ⓘ ${esc(state.geoMsg.text)}</p>`:""}
+    <details class="more-loc" id="moreLoc" ${IN_ARTIFACT||state.locMore||state.addrRes?"open":""}><summary>其他定位方式（貼上座標、住址搜尋、手動輸入經緯度）</summary>
+    <div class="grid" style="margin-top:8px">
       <div class="field"><label for="f-lat">Y 北緯（WGS84）</label><input id="f-lat" class="mono" data-k="lat" inputmode="decimal" value="${esc(d.lat)}" placeholder="25.047760"></div>
       <div class="field"><label for="f-lng">X 東經（WGS84）</label><input id="f-lng" class="mono" data-k="lng" inputmode="decimal" value="${esc(d.lng)}" placeholder="121.517060"></div>
       <div class="field wide"><label for="f-paste">貼上 Google 地圖座標、網址或 TWD97 X, Y</label>
-        <div class="row paste-row"><input id="f-paste" style="flex:1;min-width:0" placeholder="例：25.04776, 121.51706" autocomplete="off"><button class="btn" type="button" id="btnParse">套用</button><button class="btn primary" type="button" id="btnGps">📍 GPS 定位</button></div>
+        <div class="row paste-row"><input id="f-paste" style="flex:1;min-width:0" placeholder="例：25.04776, 121.51706" autocomplete="off"><button class="btn" type="button" id="btnParse">套用</button></div>
       </div>
       <div class="field wide"><label for="f-addr">住址搜尋</label>   <!-- kani 2026-12-07 -->
         <div class="row paste-row"><input id="f-addr" style="flex:1;min-width:0" placeholder="例：臺北市中正區重慶南路一段122號" autocomplete="off" maxlength="120"><button class="btn" type="button" id="btnAddr">🔍 搜尋</button></div>
         <div id="addrRes">${addrResHtml()}</div>
       </div>
-    </div>
-    ${state.coordMsg?`<p class="msg ${state.coordMsg.kind}">${esc(state.coordMsg.text)}</p>`:""}
+    </div></details>
     ${twd?`<p class="hint mono">TWD97：X ${twd[0].toFixed(1)}　Y ${twd[1].toFixed(1)}</p>`:""}
     <div class="links">
       <a href="${gmap}" target="_blank" rel="noopener">在 Google 地圖查看 ↗</a>
@@ -924,6 +951,7 @@ function renderEditor(){
     <div class="adds">
       ${TYPE_ORDER.filter(k=>!EXTRA_TYPES.includes(k)&&!EXTRA_TYPES2.includes(k)&&k!=="label"&&k!=="range"&&(SHOW_TYPES.includes(k)||c[k])).map(k=>COUNT_TYPES.includes(k)?`<div class="add sm qty"><img class="ico" src="${icoU(TYPES[k].mid)}" alt=""><b>${TYPES[k].name}</b><div class="stepper" role="group" aria-label="${TYPES[k].name} 數量"><button type="button" data-qty="${k}" data-qstep="-1" aria-label="減少" ${c[k]?"":"disabled"}>−</button><span>${c[k]||0}</span><button type="button" data-qty="${k}" data-qstep="1" aria-label="增加">＋</button></div></div>`:`<button type="button" class="add${COUNT_TYPES.includes(k)?" sm":""}" data-add="${k}">${(ICON_MID[k]||TYPES[k].mid)?`<img class="ico" src="${icoU(ICON_MID[k]||TYPES[k].mid)}" alt="">`:`<i class="sw-${k}"></i>`}<span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}／球型 ${c.ball}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
     </div>
+    ${kitHtml(d)}
     <!-- kani 2026-12-02: 拍攝方式 for new cameras + extra landmarks (中華桿、路燈桿、台電桿、民宅) -->
     <div class="add-opts">
       <div class="row"><span style="font-size:13px;font-weight:700">其他元件</span>
@@ -1021,6 +1049,7 @@ function refreshSoon(){ if(refreshRaf) return; refreshRaf=requestAnimationFrame(
 function refreshEditorBits(){
   const d=state.draft; if(!d) return;
   const h=$(".ed-head h2"); if(h) h.textContent=d.name||"未命名路口";
+  const tb=$("#todoBar"); if(tb) tb.innerHTML=todoHtml(d);
   const p=$("#paper"); if(p) p.innerHTML=paperHtml(d);
   const aj=$("#adj"); if(aj) aj.innerHTML=adjHtml(d);
   const pb=$("#panBox"); if(pb && !panDrag) pb.innerHTML=panHtml(d);
@@ -1309,7 +1338,14 @@ function layoutCore(site, map, refP){
       zones[k]={ax,ay,dx,dy,wmax:Math.max(1.0,Math.min(2.4, dx>0?FR.x1-0.15-ax:ax-(ay<3.5?4.1:FR.x0+0.15)))}; });
     blocks.SE=blocks.C.concat(blocks.SE); blocks.C=[];
   }
-  const rot=(sh,d)=>{ if(+d.rot) sh.angle=-(+d.rot)*Math.PI/180; return sh; };   // d.rot = clockwise degrees
+  // kani 2026-12-14: new cameras (aim) point at the junction until turned by hand; the auto 車牌範圍 follows its camera
+  const aimBear=d=>{ const o=offs[d.id]; if(o&&Math.hypot(o.e,o.n)>=2) return norm360(Math.atan2(-o.e,-o.n)*180/Math.PI); const c=CORNER_AIM[d.corner]; return c==null?null:c; };
+  const autoRot={}, wrap180=r=>((r%360)+540)%360-180;
+  const devRotL=d=>{ if(hasRot(d)) return +d.rot;
+    if(d.type==="cam"&&d.aim&&AIM0[d.kind||"全景"]!=null){ const b=aimBear(d); if(b!=null) return autoRot[d.id]=wrap180(b-AIM0[d.kind||"全景"]); }
+    if(d.type==="range"&&d.auto&&RANGE_AXIS[d.rk]!=null){ const c=(site.devices||[]).find(x=>x.id===d.cam), b=c&&c.aim?aimBear(c):null; if(b!=null) return autoRot[d.id]=wrap180(b-RANGE_AXIS[d.rk]); }
+    return 0; };
+  const rot=(sh,d)=>{ const r=devRotL(d); if(r) sh.angle=-r*Math.PI/180; return sh; };   // d.rot = clockwise degrees
   const place=(b,x0,y0)=>{ const st=items.length, k=b.k||1;
     const place0=(bb,x,y)=>{ const s0=items.length; place00(bb,x,y); styleTexts(items.slice(s0), b.dev||(b.devs&&b.devs[0])); };
     if(k!==1){ place0(Object.assign({},b,{w:b.w/k,h:b.h/k}),x0,y0); for(let i=st;i<items.length;i++){ const it=items[i]; it.x=x0+(it.x-x0)*k; it.y=y0+(it.y-y0)*k; scaleOne(it,k); } }   // drawn at normal size, then scaled from the block's corner
@@ -1369,7 +1405,8 @@ function layoutCore(site, map, refP){
     let x0, y0; const q=epos(d);
     if(q){ x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y)); }
     else { const cb=Object.values(blkInfo).find(v=>v.devIds.includes(d.cam)), mb=manualB.find(([bb])=>(bb.devs||[bb.dev]).some(v=>v.id===d.cam));
-      const z=zones[d.corner]||zones.NE; const c0=cb?{x:cb.x0+cb.w/2,y:cb.y0+cb.h/2}:mb?{x:mb[1]+mb[0].w/2,y:mb[2]+mb[0].h/2}:z?{x:z.ax+z.dx*(b.w/2+0.3),y:z.ay+z.dy*(b.h/2+0.3)}:{x:cx,y:cy};
+      const z=zones[d.corner]||zones.NE; let c0=cb?{x:cb.x0+cb.w/2,y:cb.y0+cb.h/2}:mb?{x:mb[1]+mb[0].w/2,y:mb[2]+mb[0].h/2}:z?{x:z.ax+z.dx*(b.w/2+0.3),y:z.ay+z.dy*(b.h/2+0.3)}:{x:cx,y:cy};
+      if(d.auto&&(cb||mb)){ const c=(site.devices||[]).find(x=>x.id===d.cam), bb=c&&c.aim?aimBear(c):null; if(bb!=null){ const f=bb*Math.PI/180, sh=Math.min(b.w,b.h)*0.42; c0={x:c0.x+Math.sin(f)*sh,y:c0.y+Math.cos(f)*sh}; } }   // kani 2026-12-14: auto range sits in front of the lens
       x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,c0.x-b.w/2)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,c0.y-b.h/2)); }
     const st=items.length; place(b,x0,y0); blkInfo[d.id].range=true; const added=items.splice(st); items.splice(devStart,0,...added);
   });
@@ -1424,7 +1461,7 @@ function layoutCore(site, map, refP){
   T(FX,site.address?0.66:0.48,4.0,0.18,"路型："+roadTypeName(site)+"（"+arms.map(a=>(a.name||compass(a.bearing))+" "+a.bearing+"°").join("、")+"）"+(ROT?"　圖面轉 "+ROT+"°":""),Object.assign({name:"路型"},FT));
   if(site.address) T(FX,0.48,4.0,0.18,"地址："+site.address,Object.assign({name:"地址"},FT));
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY*sizeK(refBox)}}; }
-  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y)};
+  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y),autoRot};
 }
 function devProps(site,d,extra){
   const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);
@@ -2329,12 +2366,151 @@ function locateDevice(site, dev, quiet){
   dev._locating=true; if(state.draft===site) renderEditor();
   gpsFix(fix=>{
     dev._locating=false; dev.lat=fix.lat; dev.lng=fix.lng; dev.acc=fix.accuracy; delete dev.pos; delete dev.llFrom; delete dev.gps0;
+    afterDevFix(site,dev);   // kani 2026-12-14
     const bx0=(site.devices||[]).find(x=>x.type==="box"); if(bx0&&bx0!==dev&&bx0.llFrom==="drag") dev.boxFix=1; else delete dev.boxFix;   // kani 2026-12-04
     const c=cornerFromOffset(offsetM(site,dev)); if(c) dev.corner=c;
     if(state.draft===site){ scheduleSave(); renderEditor(); }
     toast(`${devLabel(site,dev)} 已定位（誤差約 ${fix.accuracy} 公尺${fix.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次「📍 定位此設備」，或直接拖到正確位置":""}）`);
   }, msg=>{ dev._locating=false; if(state.draft===site) renderEditor(); if(!quiet||!IN_ARTIFACT) toast(msg); });
 }
+
+/* ---------- kani 2026-12-14 v99：流程精進 ---------- */
+const afOf=s=>{ if(!s.autoFill||typeof s.autoFill!=="object") s.autoFill={}; return s.autoFill; };   // 哪些欄位是自動填的（手改後就不再覆寫）
+const unitKey=s=>s.district&&s.village?String(s.district).trim()+"|"+String(s.village).trim():"";
+function unitFor(s){ const k=unitKey(s); if(k){ const m=lsJ(UMAP_KEY,{}); if(m[k]) return cleanTxt(m[k],40); if(UNIT_MAP[k]) return UNIT_MAP[k]; } return cleanTxt(lsJ(LAST_KEY,{}).dept,40); }
+function setDept(s,v){ s.dept=v; const m=/^\s*([^\/／]+?)\s*[\/／]\s*([^\/／]+?)\s*$/.exec(v||""); if(m){ s.branch=m[1]; s.station=m[2]; } }   // 「○○分局/○○派出所」也寫進總表的分局、所別
+function rememberLast(k,v){ const l=lsJ(LAST_KEY,{}); if(v) l[k]=v; else delete l[k]; lsPut(LAST_KEY,l); }
+function applyUnit(s){ const af=afOf(s); if(String(s.dept||"").trim()&&!af.dept) return false; const v=unitFor(s); if(!v||v===s.dept) return false; setDept(s,v); af.dept=1; return true; }
+const boxPt=s=>{ const b=(s.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); return b?{lat:b.lat,lng:b.lng}:null; };
+/* 國土測繪中心「單點坐標回傳行政區（戶政）」：免金鑰，回傳區、里 */
+async function nlscVillage(lat,lng){
+  const ctl=new AbortController(), tmr=setTimeout(()=>ctl.abort(),8000);
+  try{ const r=await fetch(`https://api.nlsc.gov.tw/other/TownVillagePointQuery1/${(+lng).toFixed(6)}/${(+lat).toFixed(6)}/4326`,{signal:ctl.signal}); if(!r.ok) throw new Error("HTTP "+r.status);
+    const t=await r.text(); if(!t.trim()) return null;
+    const x=new DOMParser().parseFromString(t,"application/xml"), g=n=>{ const e=x.getElementsByTagName(n)[0]; return e?cleanTxt(e.textContent,20):""; };
+    return g("townName")?{town:g("townName"),village:g("villageName"),code:g("villageCode")}:null; }
+  finally{ clearTimeout(tmr); }
+}
+/* OpenStreetMap 反查最近的路名和門牌（≤ 每秒 1 次，和住址搜尋共用間隔） */
+async function osmAddress(lat,lng){
+  const w=1100-(Date.now()-addrLast); if(w>0) await new Promise(r=>setTimeout(r,w)); addrLast=Date.now();
+  const ctl=new AbortController(), tmr=setTimeout(()=>ctl.abort(),8000);
+  try{ const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=zh-TW&lat=${(+lat).toFixed(6)}&lon=${(+lng).toFixed(6)}`,{headers:{"Accept":"application/json"},signal:ctl.signal}); if(!r.ok) throw new Error("HTTP "+r.status);
+    const a=((await r.json())||{}).address||{}, road=cleanTxt(a.road,30); if(!road) return "";
+    const hn=cleanTxt(a.house_number,12); return hn?road+(/號$/.test(hn)?hn:hn+"號"):road+"附近"; }
+  finally{ clearTimeout(tmr); }
+}
+let geoSeq=0;
+async function geoFill(site, pt){
+  if(!site||IN_ARTIFACT||!hasCoord(pt)) return;
+  if(navigator.onLine===false){ if(applyUnit(site)) siteFieldsChanged(site); return; }
+  const seq=++geoSeq, af=afOf(site), msgs=[]; let changed=false;
+  try{ const v=await nlscVillage(pt.lat,pt.lng); if(seq!==geoSeq) return;
+    if(v){ if(!String(site.district||"").trim()||af.district){ if(site.district!==v.town){ site.district=v.town; changed=true; } af.district=1; }
+      if(v.village&&(!String(site.village||"").trim()||af.village)){ if(site.village!==v.village){ site.village=v.village; changed=true; } af.village=1; }
+      if(v.code) site.villageCode=v.code;
+      if(!v.village) msgs.push("查不到里別，請手動填寫"); }
+    else msgs.push("這個位置查不到行政區和里別（可能在港區或海上），請手動填寫");
+  }catch(e){ if(seq!==geoSeq) return; msgs.push("連不到國土測繪中心，行政區和里別請稍後重新定位或手動填寫"); }
+  if(applyUnit(site)) changed=true;
+  if(!String(site.address||"").trim()||af.address){ try{ const a=await osmAddress(pt.lat,pt.lng); if(seq!==geoSeq) return; if(a&&a!==site.address){ site.address=a; af.address=1; changed=true; } if(a) msgs.push("主機位置是依定位推估的門牌，請現場確認"); }catch(e){} }
+  state.geoMsg=msgs.length?{site:site.id,text:msgs.join("；")}:null;
+  if(changed||msgs.length) siteFieldsChanged(site);
+}
+function siteFieldsChanged(site){
+  if(state.draft!==site) return; scheduleSave();
+  const a=document.activeElement, ed=$("#editor"), typing=a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&ed&&ed.contains(a);
+  if(!typing) return renderEditor();
+  ["dept","district","village","address","surveyor","name"].forEach(k=>{ const el=document.getElementById("f-"+k); if(el&&el!==a) el.value=site[k]||""; });   // don't pull the field out from under the user's fingers
+  refreshEditorBits();
+}
+function siteGps(site, auto){
+  if(!site||state.gpsBusy) return;                                   // kani 2026-12-09: a second tap no longer starts a second GPS watch
+  if(IN_ARTIFACT||!navigator.geolocation){ if(!auto){ state.coordMsg={kind:"err",text:NO_GPS_MSG}; renderEditor(); } return; }
+  state.gpsBusy=true; setTimeout(()=>{ state.gpsBusy=false; },12000);
+  state.coordMsg={kind:"",text:"GPS 定位中…請在空曠處稍候幾秒"}; if(state.draft===site) renderEditor();
+  gpsFix(fix=>{
+    state.gpsBusy=false; site.lat=fix.lat; site.lng=fix.lng;
+    site.devices.forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
+    state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>GPS_WARN_M?"，誤差偏大，可移到空曠處再按一次":""}`};
+    // keep the junction centre found before while the new lookup runs; drop it only if we are clearly somewhere else
+    if(hasCoord(site.center)){ const o=offsetM({lat:site.lat,lng:site.lng},site.center); if(o&&Math.hypot(o.e,o.n)>90) delete site.center; }
+    state.boxHere=site.devices.some(x=>x.type==="box")?null:{site:site.id,lat:fix.lat,lng:fix.lng,acc:fix.accuracy};   // kani 2026-12-14: one tap puts 機箱1 on this spot
+    if(state.draft===site){ scheduleSave(); renderEditor(); }
+    autoRoads(site); geoFill(site, boxPt(site)||site);
+  }, msg=>{ state.gpsBusy=false; state.coordMsg={kind:"err",text:msg}; if(state.draft===site) renderEditor(); });
+}
+/* a device just got its GPS fix: 機箱 also locates the 路口 if it has none yet; cameras added "on the same pole" while it was locating get the same spot */
+function afterDevFix(site,dev){
+  (site.devices||[]).filter(x=>x.gpsFrom===dev.id&&!hasCoord(x)).forEach(x=>{ x.lat=dev.lat; x.lng=dev.lng; if(dev.acc) x.acc=dev.acc; delete x.gpsFrom; });
+  if(dev.type!=="box") return;
+  if(!hasCoord(site)){ site.lat=dev.lat; site.lng=dev.lng; state.coordMsg={kind:"ok",text:"已用機箱的 GPS 位置當作路口定位"}; setTimeout(()=>autoRoads(site),0); }
+  if(state.boxHere&&state.boxHere.site===site.id) state.boxHere=null;
+  geoFill(site, dev);
+}
+/* 新的攝影機自動帶拍攝範圍：全景→全景範圍1、車牌→車牌範圍、球型→不加；手動加的範圍不動 */
+const CAM_RANGE={"全景":"全景範圍1","車牌":"車牌範圍"};
+function syncCamRange(site,cam){
+  if(!site||!cam||cam.type!=="cam"||!cam.aim) return;
+  const want=CAM_RANGE[cam.kind||"全景"], r=site.devices.find(x=>x.type==="range"&&x.cam===cam.id);
+  if(r&&!r.auto) return;
+  if(want&&!r) site.devices.push({id:uid(),type:"range",rk:want,cam:cam.id,corner:cam.corner||"NE",auto:1});
+  else if(want&&r) r.rk=want;
+  else if(!want&&r) site.devices.splice(site.devices.indexOf(r),1);
+}
+function onSiteField(k,v){
+  const s=state.draft; if(!s) return; const af=afOf(s);
+  if(["dept","district","village","address"].includes(k)) delete af[k];
+  if(k==="dept"){ const val=cleanTxt(v,40); setDept(s,v); const key=unitKey(s); if(key){ const m=lsJ(UMAP_KEY,{}); if(val) m[key]=val; else delete m[key]; lsPut(UMAP_KEY,m); } rememberLast("dept",val); }   // 自動學習：這個里 → 這個單位
+  if(k==="surveyor") rememberLast("surveyor",cleanTxt(v,40));
+  if(k==="district"||k==="village"){ delete s.villageCode; if(applyUnit(s)){ const el=$("#f-dept"); if(el) el.value=s.dept; } }
+  if(k==="ifboxPlace"){ const ib=s.devices.find(x=>x.type==="ifbox"); if(ib) ib.place=v; }   // 圖面說明「介面箱」＝第一個介面箱的地點
+}
+function onDevField(dev,k){
+  const s=state.draft; if(!s) return;
+  if(dev.type==="ifbox"&&k==="place"&&s.devices.find(x=>x.type==="ifbox")===dev){ s.ifboxPlace=dev.place; const el=$("#f-ifboxPlace"); if(el&&el!==document.activeElement) el.value=dev.place||""; }
+  if(dev.type==="cam"&&k==="kind") syncCamRange(s,dev);
+}
+/* 待補提示：沿用匯出前檢查的規則，點一下跳到那一欄 */
+const ISSUE_JUMP=[[/路口名稱/,"data","f-name"],[/還沒定位/,"data","sec1"],[/機箱編號/,"data","f-boxNo"],[/現勘人員/,"data","f-surveyor"],[/還沒放機箱/,"dev","secAdd"],[/架設桿/,"dev","sec4"],[/沒定位也沒拖/,"map","sec5"]];
+function todoHtml(d){ const l=siteIssues(d); if(!l.length) return `<span class="ok">✓ 資料完整</span>`;
+  return `<b>還缺：</b>${l.map(x=>{ const j=ISSUE_JUMP.find(r=>r[0].test(x))||[0,"data","sec3"]; return `<button type="button" data-jumpf="${j[1]}|${j[2]}">${esc(x)}</button>`; }).join("")}`; }
+/* 配件範本：複製上一個路口的 I.R／COP／POE／4G，或存成常用組合（最多 3 組，存這台裝置） */
+function kitOf(s){ return (s.devices||[]).filter(d=>COUNT_TYPES.includes(d.type)).map(d=>d.type==="cop"?{type:"cop",grp:copGrp(d)}:{type:d.type}); }
+const kitName=k=>COUNT_TYPES.map(t=>{ const l=k.filter(x=>x.type===t); if(!l.length) return ""; return TYPES[t].name+"×"+l.length+(t==="cop"&&l.some(x=>x.grp==="F")?"("+l.map(x=>x.grp||"E").join("")+")":""); }).filter(Boolean).join("、");
+function prevKitSite(s){ return state.sites.filter(x=>x.id!==s.id&&kitOf(x).length).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0]||null; }
+function applyKit(s,kit){
+  s.devices=s.devices.filter(d=>!COUNT_TYPES.includes(d.type));
+  const busy=c=>s.devices.filter(x=>x.corner===c&&!x.pos&&!hasCoord(x)).length;
+  kit.slice(0,40).forEach(k=>{ if(!COUNT_TYPES.includes(k&&k.type)) return; const d={id:uid(),type:k.type,qty:1,corner:["NE","NW","SE","SW"].reduce((a,c)=>busy(c)<busy(a)?c:a,"NE")}; if(k.type==="cop") d.grp=k.grp==="F"?"F":"E"; s.devices.push(d); });
+}
+function kitHtml(d){
+  const p=prevKitSite(d), kits=lsJ(KIT_KEY,[]).filter(k=>Array.isArray(k)&&k.length).slice(0,3), cur=kitOf(d);
+  if(!p&&!kits.length&&!cur.length) return "";
+  return `<div class="kits">${p?`<button type="button" class="btn small" data-kitprev="${esc(p.id)}">📋 複製上一個路口的配件（${esc(kitName(kitOf(p)))}）</button>`:""}${kits.map((k,i)=>`<button type="button" class="btn small" data-kit="${i}">⭐ ${esc(kitName(k))}</button>`).join("")}${cur.length?`<button type="button" class="btn small ghost" data-kitsave>💾 存成常用組合</button>`:""}${kits.length?`<button type="button" class="btn small ghost" data-kitclear>清除常用組合</button>`:""}</div>`;
+}
+document.addEventListener("click", e=>{
+  const t=e.target.closest&&e.target.closest("[data-kitprev],[data-kit],[data-kitsave],[data-kitclear],[data-boxhere],[data-jumpf],#dlgMore"); if(!t||!state.draft) return;
+  const s=state.draft;
+  if(t.dataset.kitprev){ const p=state.sites.find(x=>x.id===t.dataset.kitprev); if(!p) return; const k=kitOf(p); applyKit(s,k); scheduleSave(); renderEditor(); return toast("已帶入："+kitName(k)+"（不對可以按 ↩️ 復原）"); }
+  if(t.dataset.kit!==undefined){ const k=lsJ(KIT_KEY,[])[+t.dataset.kit]; if(!Array.isArray(k)) return; applyKit(s,k); scheduleSave(); renderEditor(); return toast("已帶入："+kitName(k)+"（不對可以按 ↩️ 復原）"); }
+  if(t.dataset.kitsave!==undefined){ const cur=kitOf(s), name=kitName(cur); const kits=[cur].concat(lsJ(KIT_KEY,[]).filter(k=>Array.isArray(k)&&kitName(k)!==name)).slice(0,3); lsPut(KIT_KEY,kits); renderEditor(); return toast("已存成常用組合："+name); }
+  if(t.dataset.kitclear!==undefined){ lsPut(KIT_KEY,[]); renderEditor(); return toast("已清除常用組合"); }
+  if(t.dataset.boxhere!==undefined){ const bh=state.boxHere; state.boxHere=null; if(!bh||bh.site!==s.id||s.devices.some(x=>x.type==="box")) return renderEditor();
+    const dev={id:uid(),type:"box",lat:bh.lat,lng:bh.lng,acc:bh.acc}; dev.corner=cornerFromOffset(offsetM(s,dev))||"C";
+    s.devices.push(dev); state.adjSel=dev.id; scheduleSave(); renderEditor(); openDevDialog(dev); geoFill(s,dev); return; }
+  if(t.dataset.jumpf){ const [tab,id]=t.dataset.jumpf.split("|"); setTab(tab,false); const el=document.getElementById(id);
+    if(el){ el.scrollIntoView({behavior:"smooth",block:"center"}); if(/^(INPUT|TEXTAREA)$/.test(el.tagName)) setTimeout(()=>el.focus({preventScroll:true}),350); } return; }
+  if(t.id==="dlgMore"){   // 同一支桿再加一支：沿用拍攝模式、桿號、位置和定位點
+    const dlg=$("#devDlg"), prev=dlg&&s.devices.find(x=>x.id===dlg.dataset.id); if(dlg){ try{dlg.close();}catch(err){} dlg.remove(); }
+    if(!prev) return renderEditor();
+    const cam={id:uid(),type:"cam",kind:prev.kind||"全景",pole:prev.pole||"",place:prev.place||"",corner:prev.corner||"NE",aim:1};
+    if(hasCoord(prev)){ cam.lat=prev.lat; cam.lng=prev.lng; if(prev.acc) cam.acc=prev.acc; } else if(prev._locating) cam.gpsFrom=prev.id;
+    s.devices.push(cam); syncCamRange(s,cam); state.openDev=cam.id; state.adjSel=cam.id; scheduleSave(); renderEditor();
+    toast(`已加入 ${devLabel(s,prev)}，接著填 ${devLabel(s,cam)}`); openDevDialog(cam); return;
+  }
+});
+document.addEventListener("toggle", e=>{ if(e.target&&e.target.id==="moreLoc") state.locMore=e.target.open; }, true);
 
 /* ---------- manual adjustment of device positions on the preview ---------- */
 function paperHtml(d){
@@ -2368,7 +2544,7 @@ function adjHtml(d){
   const devs=adjDevs(d);
   if(!devs.length) return "";
   const ci=camInfo(d), names=devs.map(x=>x.type==="cam"?(ci.info[x.id]||{}).code||"攝影機":devLabel(d,x)).join("、");
-  const rot=Math.round(+devs[0].rot||0), step=state.adjStep||1, moved=devs.some(x=>x.pos||+x.rot);   // (大小 has its own 原尺寸 button)
+  const rot=Math.round(devRot(devs[0])), step=state.adjStep||1, moved=devs.some(x=>x.pos||+x.rot);   // (大小 has its own 原尺寸 button)
   return `<div class="adj"><div style="flex:1 1 100%;font-size:13px">已選取：<b>${esc(names)}</b>${devs.length>1?"（同一支桿一起移動）":""}</div>
     <div class="pad" aria-label="微調位置"><span></span><button class="btn" type="button" data-nudge="0,1" aria-label="往北">↑</button><span></span>
       <button class="btn" type="button" data-nudge="-1,0" aria-label="往西">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${lenTxt(step)}</span><button class="btn" type="button" data-nudge="1,0" aria-label="往東">→</button>
@@ -2428,7 +2604,7 @@ function adjSize(v, redrawPanel){   // kani 2026-12-04
   scheduleSave(); if(redrawPanel) refreshEditorBits(); else { const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); }
 }
 function adjRotate(val, abs){
-  adjDevs(state.draft).forEach(v=>{ let r=abs?val:(+v.rot||0)+val; r=((r+180)%360+360)%360-180; v.rot=r; });
+  adjDevs(state.draft).forEach(v=>{ let r=abs?val:devRot(v)+val; r=((r+180)%360+360)%360-180; v.rot=r; });
   scheduleSave(); refreshEditorBits();
 }
 (function(){
@@ -2530,6 +2706,7 @@ const HELP_ITEMS=[
   "用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 10 公分）和轉動方向。",
   "打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。",
   "點兩下圖上的設備可以直接編輯。",
+  "新增的攝影機會自動朝向路口，並帶出拍攝範圍（全景→全景範圍1、車牌→車牌範圍）；用「微調」轉過方向後就照你轉的，按「恢復自動位置」又會自動朝向。",
   "攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。",
   "「📷 截圖底圖」會把目前選的底圖（路形圖／電子地圖／正射影像）存成圖片。",
   "比例尺＝圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大。",
@@ -2561,7 +2738,7 @@ function openDevDialog(dev,opt){
     ${edit?`<p class="hint" style="margin:0 0 10px">改完會直接反映在圖上。要移動、轉向或調大小，按「微調位置／大小」。</p>${pick}`:`<p class="hint" style="margin:0 0 10px">位置：${CORNERS[dev.corner]||""}。填完按「完成」，之後也可以在設備清單裡修改。</p>`}
     <div class="grid">${fields||`<p class="hint">這個設備沒有要填的欄位。</p>`}</div>
     ${edit?`<div class="grid" id="dlgExtra" style="margin-top:10px">${dlgExtra(d,dev)}</div>`:IN_ARTIFACT||!isGpsDev(dev)?"":`<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-devgps="${esc(dev.id)}">📍 用 GPS 定位這個設備</button></div>`}
-    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" id="dlgDel">${edit?"🗑️ 刪除這個元件":"取消新增"}</button>${edit?`<button class="btn small" type="button" id="dlgAdj">🎛️ 微調位置／大小</button>`:""}<button class="btn primary" type="button" id="dlgDone">完成</button></div>
+    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" id="dlgDel">${edit?"🗑️ 刪除這個元件":"取消新增"}</button>${edit?`<button class="btn small" type="button" id="dlgAdj">🎛️ 微調位置／大小</button>`:""}${!edit&&dev.type==="cam"?`<button class="btn small" type="button" id="dlgMore">＋ 同一支桿再加一支</button>`:""}<button class="btn primary" type="button" id="dlgDone">完成</button></div>
   </form>`;
   document.body.appendChild(dlg);
   dlg.addEventListener("cancel", e=>{ e.preventDefault(); $("#dlgDone").click(); });
@@ -2571,7 +2748,7 @@ function openDevDialog(dev,opt){
 document.addEventListener("click", e=>{
   const b=e.target.closest("[data-dlgpick]"); if(!b) return;
   const dlg=$("#devDlg"), dev=state.draft&&state.draft.devices.find(x=>x.id===(dlg&&dlg.dataset.id)); if(!dev) return;
-  dev[b.dataset.dlgpick]=b.dataset.v; b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); scheduleSave();
+  dev[b.dataset.dlgpick]=b.dataset.v; onDevField(dev,b.dataset.dlgpick); b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); scheduleSave();
   if(dlg.dataset.edit) refreshEditorBits();   // the drawing follows right away
 });
 document.addEventListener("click", e=>{   // kani 2026-12-11: tap a row of the 設備 list → pop-up editor
@@ -2606,8 +2783,9 @@ document.addEventListener("click", async e=>{
   if(t.dataset.add){
     const busy=k=>state.draft.devices.filter(x=>x.corner===k&&!x.pos&&!hasCoord(x)).length;
     const corner=["NE","NW","SE","SW"].reduce((a,k)=>busy(k)<busy(a)?k:a,"NE");   // drops onto the drawing where there is room
-    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam") dev.kind="全景";   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
-    state.draft.devices.push(dev);
+    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam"){ const lc=[...state.draft.devices].reverse().find(x=>x.type==="cam"); dev.kind=(lc&&lc.kind)||"全景"; dev.aim=1; }   /* kani 2026-12-14: same 拍攝模式 as the last camera; points at the junction */   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
+    if(dev.type==="ifbox"&&state.draft.ifboxPlace&&!state.draft.devices.some(x=>x.type==="ifbox")) dev.place=state.draft.ifboxPlace;   // kani 2026-12-14: 介面箱地點 = 圖面說明「介面箱」
+    state.draft.devices.push(dev); if(dev.type==="cam") syncCamRange(state.draft,dev);
     state.openDev=dev.id; state.adjSel=dev.id; scheduleSave(); renderEditor();
     if(isGpsDev(dev)){ openDevDialog(dev); if(state.autoGps && !IN_ARTIFACT) locateDevice(state.draft, dev, true); }
     else if(DEV_FIELDS[dev.type].some(f=>(SHOW_DEV[dev.type]||[]).includes(f[0])&&dev.type!=="range")) openDevDialog(dev);
@@ -2627,30 +2805,15 @@ document.addEventListener("click", async e=>{
   if(t.id==="btnAddr") return addrSearch($("#f-addr").value);
   if(t.dataset.addrpick!==undefined){ const r=(state.addrRes||{}).list[+t.dataset.addrpick]; if(!r) return;
     state.draft.lat=+(+r.lat).toFixed(6); state.draft.lng=+(+r.lon).toFixed(6); delete state.draft.center;
-    state.coordMsg={kind:"ok",text:`已套用住址搜尋結果：${r.label}（地址定位約到路段或門牌，建議到現場再用 GPS 確認）`}; state.addrRes=null; scheduleSave(); renderEditor(); return autoRoads(state.draft); }
+    state.coordMsg={kind:"ok",text:`已套用住址搜尋結果：${r.label}（地址定位約到路段或門牌，建議到現場再用 GPS 確認）`}; state.addrRes=null; scheduleSave(); renderEditor(); geoFill(state.draft, boxPt(state.draft)||state.draft); return autoRoads(state.draft); }
   if(t.id==="btnParse"){
     const r=parseCoords($("#f-paste").value);
     if(!r) state.coordMsg={kind:"err",text:"請先貼上座標或網址"};
     else if(r.error) state.coordMsg={kind:"err",text:r.error};
-    else { state.draft.lat=+r.lat.toFixed(6); state.draft.lng=+r.lng.toFixed(6); delete state.draft.center; state.coordMsg={kind:"ok",text:`已套用（來源：${r.from}）`}; scheduleSave(); renderEditor(); return autoRoads(state.draft); }
+    else { state.draft.lat=+r.lat.toFixed(6); state.draft.lng=+r.lng.toFixed(6); delete state.draft.center; state.coordMsg={kind:"ok",text:`已套用（來源：${r.from}）`}; scheduleSave(); renderEditor(); geoFill(state.draft, boxPt(state.draft)||state.draft); return autoRoads(state.draft); }
     return renderEditor();
   }
-  if(t.id==="btnGps"){
-    const site=state.draft;
-    if(state.gpsBusy) return;                                         // kani 2026-12-09: a second tap no longer starts a second GPS watch
-    state.gpsBusy=true; setTimeout(()=>{ state.gpsBusy=false; },12000);
-    state.coordMsg={kind:"",text:"GPS 定位中…請在空曠處稍候幾秒"}; renderEditor();
-    gpsFix(fix=>{
-      state.gpsBusy=false; site.lat=fix.lat; site.lng=fix.lng;
-      site.devices.forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
-      state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>GPS_WARN_M?"，誤差偏大，可移到空曠處再按一次":""}`};
-      // keep the junction centre found before while the new lookup runs; drop it only if we are clearly somewhere else
-      if(hasCoord(site.center)){ const o=offsetM({lat:site.lat,lng:site.lng},site.center); if(o&&Math.hypot(o.e,o.n)>90) delete site.center; }
-      if(state.draft===site){ scheduleSave(); renderEditor(); }
-      autoRoads(site);
-    }, msg=>{ state.gpsBusy=false; state.coordMsg={kind:"err",text:msg+(IN_ARTIFACT?"":"")}; renderEditor(); });
-    return;
-  }
+  if(t.id==="btnGps") return siteGps(state.draft);
   if(t.dataset.devgps){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgps); if(dev){ state.openDev=dev.id; locateDevice(state.draft,dev); } return; }
   if(t.dataset.devgpsclear){ const dev=state.draft.devices.find(d=>d.id===t.dataset.devgpsclear); if(dev){ delete dev.lat; delete dev.lng; delete dev.acc; delete dev.llFrom; delete dev.gps0; delete dev.boxFix; scheduleSave(); renderEditor(); } return; }
   if(t.id==="btnCopy"){
@@ -2730,12 +2893,13 @@ document.addEventListener("input", e=>{
   const k=el.dataset.k; if(!k) return;
   if(el.dataset.dev){
     const dev=state.draft.devices.find(d=>d.id===el.dataset.dev); if(!dev) return;
-    dev[k]=el.value; state.openDev=dev.id; scheduleSave();
+    dev[k]=el.value; onDevField(dev,k); state.openDev=dev.id; scheduleSave();
     if(el.tagName==="SELECT") renderEditor(); else refreshEditorBits();
     return;
   }
   if(k==="lat"||k==="lng"){ const v=el.value.trim(); state.draft[k]= v===""?"":(isNaN(+v)?v:+v); }
   else state.draft[k]=el.value;
+  onSiteField(k,el.value);
   { const r=document.querySelector(`[data-roc="${k}"]`); if(r) r.textContent=el.value?"民國 "+rocDate(el.value):""; }
   scheduleSave(); refreshEditorBits();
 });
@@ -3371,7 +3535,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="98", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="99", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

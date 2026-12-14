@@ -1952,6 +1952,9 @@ async function visioFile(sites, base){
 
 /* ---------- Excel (繪圖總表 format) ---------- */
 function joinVals(devs,k,fallback){ const v=devs.map(d=>d[k]||fallback||""); return v.some(Boolean)?v.join("\n"):""; }
+/* kani 2026-12-14: 所屬單位「○○分局/○○派出所」（或「○○分局○○派出所」）拆成分局、所別 */
+function splitDept(v){ const t=String(v||"").replace(/\s+/g," ").trim(); let m=/^([^\/／]+?)\s*[\/／]\s*([^\/／]+?)$/.exec(t); if(m) return [m[1].trim(),m[2].trim()];
+  m=/^(.+?分局)\s*(.+?(?:派出所|分駐所|駐在所))$/.exec(t); return m?[m[1],m[2]]:null; }
 function siteRows(sites, mode){
   const rows=[], details=[];
   sites.forEach((s,si)=>{
@@ -1960,7 +1963,7 @@ function siteRows(sites, mode){
     const box=by("box"), cam=ci.ordered, ifb=by("ifbox"), pw=by("power"), net=by("net"), c=counts(s);
     const base=new Array(HEADERS.length).fill(null);
     const set=(col,v)=>{ if(v!==""&&v!=null) base[COL[col]]=v; };
-    set("A",s.boxNo); set("B",s.branch); set("C",s.station); set("D",s.district); set("E",s.village); set("F",s.name);
+    const sd=splitDept(s.dept); set("A",s.boxNo); set("B",sd?sd[0]:s.branch); set("C",sd?sd[1]:s.station);   /* kani 2026-12-14: 總表分局、所別 come from 所屬單位「○○分局/○○派出所」 */ set("D",s.district); set("E",s.village); set("F",s.name);
     set("G",joinVals(box,"pole")); set("H",s.address); set("I",joinVals(box,"size")); set("J",box.length);
     const bl=box.find(hasCoord)||(hasCoord(s)?s:null);   // K Y北緯 / L x東經 = 機箱定位；機箱沒單獨定位時用路口的 GPS 定位點
     if(bl){ set("K",+(+bl.lat).toFixed(6)); set("L",+(+bl.lng).toFixed(6)); }

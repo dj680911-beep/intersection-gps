@@ -128,7 +128,11 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .mono{font-family:var(--f-mono)}
 .hint{font-size:12px;color:var(--muted);margin:6px 0 0}
 .msg{font-size:13px;margin:8px 0 0;padding:8px 10px;border-radius:7px;background:var(--chip)}
-.msg.err{color:var(--danger)} .msg.ok{color:var(--ok)}
+.msg.err{color:var(--danger)} .msg.ok{color:var(--ok)} .msg.warn{color:#b45309;background:#fef3c7}
+.dup{margin:8px 0 0;padding:8px 10px;border-radius:7px;background:#fef3c7;font-size:13px}.dup .row{gap:6px;margin-top:6px;flex-wrap:wrap}
+.prog{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px}.prog th,.prog td{padding:3px 4px;border-bottom:1px solid var(--line,#e5e7eb);text-align:right}.prog th:first-child,.prog td:first-child{text-align:left}
+.prog .bar{display:inline-block;height:6px;border-radius:3px;background:var(--ok);vertical-align:middle}
+.bx-list{max-height:50vh;overflow:auto;margin:8px 0;padding:0;list-style:none}.bx-list li{padding:4px 0;border-bottom:1px solid #eee}.bx-list label{display:flex;gap:8px;align-items:center;font-size:14px}
 .links{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .links a{color:var(--accent);font-size:13px;font-weight:500}
 /* corner picker */
@@ -316,6 +320,7 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
       <button class="btn primary span2" id="btnNew" type="button">＋ 新增路口</button>
       <button class="btn" id="btnXlsx" type="button">匯出總表 Excel</button>
       <button class="btn" id="btnVsdAll" type="button">全部配置圖</button>
+      <button class="btn span2" id="btnBatch" type="button">📦 選取路口匯出（PNG／Visio）</button>
       <button class="btn span2" id="btnMap" type="button">🗺️ 全部路口地圖</button>
       <button class="btn span2" id="btnUpload" type="button">☁️ 一鍵上傳到雲端資料夾</button>
     </div>
@@ -329,6 +334,7 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
     <div class="card">
       <p class="eyebrow">統計</p>
       <div class="stats" id="stats"></div>
+      <div id="prog"></div>
       <div class="row" style="margin-top:10px;font-size:12px;color:var(--muted)">
         <span>總表每一列：</span>
         <div class="seg" role="group" aria-label="總表列的單位">
@@ -630,6 +636,7 @@ const AIM0={"全景":166,"車牌":253};                 // 圖示庫攝影機沒
 const RANGE_AXIS={"車牌範圍":90};                    // 車牌範圍（方框）跟著攝影機轉，正面對著鏡頭
 const CORNER_AIM={NE:225,NW:135,SE:315,SW:45};       // 沒定位的攝影機：依所在角落朝向路口
 const hasRot=d=>!!d&&d.rot!==undefined&&d.rot!==null&&d.rot!==""&&isFinite(+d.rot);
+const hasHdg=d=>!!d&&d.hdg!==undefined&&d.hdg!==null&&d.hdg!==""&&isFinite(+d.hdg);
 const devRot=d=>hasRot(d)?+d.rot:((state.lastL&&state.lastL.autoRot&&state.lastL.autoRot[d.id])||0);
 const cleanTxt=(v,n)=>String(v==null?"":v).replace(/[\u0000-\u001f<>]/g,"").trim().slice(0,n||60);
 const SITE_FIELDS = [
@@ -754,7 +761,20 @@ function renderStats(){
   state.sites.forEach(s=>{ const c=counts(s); TYPE_ORDER.forEach(k=>t[k]=(t[k]||0)+(c[k]||0)); });
   const cells=[["路口",t.sites],["機箱",t.box],["攝影機",t.cam],["介面箱",t.ifbox]].concat(COUNT_TYPES.map(k=>[TYPES[k].name,t[k]||0])).concat(t.power?[["電力點",t.power]]:[],t.net?[["網路點",t.net]]:[]);
   $("#stats").innerHTML=cells.map(([k,v])=>`<div class="stat"><b>${v}</b><span>${k}</span></div>`).join("");
+  renderProgress();
 }
+/* kani 2026-12-14：各分局完成進度（完成＝沒有待補資料） */
+const branchOf=s=>{ const m=splitDept(s.dept); return (m&&m[0])||String(s.branch||"").trim()||"未填分局"; };
+function renderProgress(){
+  const el=$("#prog"); if(!el) return; if(!state.sites.length){ el.innerHTML=""; return; }
+  const g={}; state.sites.forEach(s=>{ const b=branchOf(s), r=g[b]||(g[b]={n:0,ok:0,cam:0}); r.n++; if(!siteIssues(s).length) r.ok++; r.cam+=counts(s).cam||0; });
+  const rows=Object.entries(g).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0],"zh-Hant")), tot=rows.reduce((a,[,r])=>({n:a.n+r.n,ok:a.ok+r.ok,cam:a.cam+r.cam}),{n:0,ok:0,cam:0});
+  const tr=(k,r,b)=>`<tr${b?' style="font-weight:700"':""}><td>${esc(k)}</td><td>${r.n}</td><td>${r.ok}</td><td><span class="bar" style="width:${Math.round(40*r.ok/Math.max(1,r.n))}px"></span> ${Math.round(100*r.ok/Math.max(1,r.n))}%</td><td>${r.cam}</td></tr>`;
+  el.innerHTML=`<details ${state.progOpen?"open":""} id="progD"><summary class="hint" style="cursor:pointer;margin:8px 0 0">📈 各分局完成進度（完成 ${tot.ok}/${tot.n}）</summary>
+    <table class="prog"><tr><th>分局</th><th>路口</th><th>完成</th><th>完成率</th><th>攝影機</th></tr>${rows.map(([k,r])=>tr(k,r)).join("")}${rows.length>1?tr("合計",tot,1):""}</table>
+    <p class="hint" style="margin:4px 0 0;font-size:11px">完成＝路口沒有「還缺」的資料；點路口清單上方的篩選「待補資料」可找出未完成的。</p></details>`;
+}
+document.addEventListener("toggle",e=>{ if(e.target&&e.target.id==="progD") state.progOpen=e.target.open; },true);
 function renderList(){
   renderStats();
   const q=state.q.trim().toLowerCase();
@@ -774,14 +794,14 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.tab="data"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null;
+  state.sel=id; state.tab="data"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null; state.dupNear=null; warmGps();
   render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
   if(state.dirty) flushSave();
   const last=lsJ(LAST_KEY,{}), s=normalize({surveyDate:today(), surveyor:cleanTxt(last.surveyor,40)});   // kani 2026-12-14: 現勘人員、所屬單位 carried over from the last 路口
   if(last.dept){ setDept(s,cleanTxt(last.dept,40)); s.autoFill={dept:1}; }
-  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null; state.geoMsg=null; state.boxHere=null;
+  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null; state.geoMsg=null; state.boxHere=null; state.dupNear=null;
   scheduleSave(); render(); window.scrollTo({top:0});
   if(!IN_ARTIFACT) siteGps(state.draft,true);   // kani 2026-12-14: GPS starts by itself (no keyboard popping up for 路口名稱 — it is filled from the roads)
 }
@@ -901,7 +921,8 @@ function renderEditor(){
 
   <section class="card" id="sec1" data-pane="data"><h3><span class="step">1</span>住址或定位資料</h3>
     ${IN_ARTIFACT?"":`<div class="row"><button class="btn primary gps-big" type="button" id="btnGps" ${state.gpsBusy?"disabled":""}>${state.gpsBusy?"📍 GPS 定位中…":"📍 GPS 定位"}</button>${hasLL?`<span class="mono" style="font-size:13px">${fmt6(d.lat)}, ${fmt6(d.lng)}</span>`:""}</div>`}
-    ${state.coordMsg?`<p class="msg ${state.coordMsg.kind}">${esc(state.coordMsg.text)}</p>`:""}
+    ${state.coordMsg?`<p class="msg ${state.coordMsg.kind}">${esc(state.coordMsg.text)}${state.coordMsg.retry&&!state.gpsBusy?` <button class="btn small" type="button" data-regps>🔄 再定位一次</button>`:""}</p>`:""}
+    ${dupHtml(d)}
     ${state.boxHere&&state.boxHere.site===d.id&&!d.devices.some(x=>x.type==="box")?`<div class="row" style="margin-top:6px"><button class="btn" type="button" data-boxhere>📦 機箱就在這裡（放機箱1）</button><span class="hint" style="margin:0">用剛剛的定位點，不用再等一次 GPS</span></div>`:""}
     ${state.geoMsg&&state.geoMsg.site===d.id?`<p class="hint" style="margin:6px 0 0">ⓘ ${esc(state.geoMsg.text)}</p>`:""}
     <details class="more-loc" id="moreLoc" ${IN_ARTIFACT||state.locMore||state.addrRes?"open":""}><summary>其他定位方式（貼上座標、住址搜尋、手動輸入經緯度）</summary>
@@ -952,6 +973,7 @@ function renderEditor(){
       ${TYPE_ORDER.filter(k=>!EXTRA_TYPES.includes(k)&&!EXTRA_TYPES2.includes(k)&&k!=="label"&&k!=="range"&&(SHOW_TYPES.includes(k)||c[k])).map(k=>COUNT_TYPES.includes(k)?`<div class="add sm qty"><img class="ico" src="${icoU(TYPES[k].mid)}" alt=""><b>${TYPES[k].name}</b><div class="stepper" role="group" aria-label="${TYPES[k].name} 數量"><button type="button" data-qty="${k}" data-qstep="-1" aria-label="減少" ${c[k]?"":"disabled"}>−</button><span>${c[k]||0}</span><button type="button" data-qty="${k}" data-qstep="1" aria-label="增加">＋</button></div></div>`:`<button type="button" class="add${COUNT_TYPES.includes(k)?" sm":""}" data-add="${k}">${(ICON_MID[k]||TYPES[k].mid)?`<img class="ico" src="${icoU(ICON_MID[k]||TYPES[k].mid)}" alt="">`:`<i class="sw-${k}"></i>`}<span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}／球型 ${c.ball}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
     </div>
     ${kitHtml(d)}
+    ${IN_ARTIFACT?"":`<div class="row" style="margin-top:8px;gap:6px;align-items:center"><label class="btn">📷 拍設備照片（自動配對）<input type="file" accept="image/*" capture="environment" data-photoauto hidden></label><span class="hint" style="margin:0">站在桿下或機箱旁拍，照片會依 GPS 掛到最近的設備</span></div>`}
     <!-- kani 2026-12-02: 拍攝方式 for new cameras + extra landmarks (中華桿、路燈桿、台電桿、民宅) -->
     <div class="add-opts">
       <div class="row"><span style="font-size:13px;font-weight:700">其他元件</span>
@@ -1341,9 +1363,11 @@ function layoutCore(site, map, refP){
   // kani 2026-12-14: new cameras (aim) point at the junction until turned by hand; the auto 車牌範圍 follows its camera
   const aimBear=d=>{ const o=offs[d.id]; if(o&&Math.hypot(o.e,o.n)>=2) return norm360(Math.atan2(-o.e,-o.n)*180/Math.PI); const c=CORNER_AIM[d.corner]; return c==null?null:c; };
   const autoRot={}, wrap180=r=>((r%360)+540)%360-180;
+  const camBear=c=>!c?null:hasHdg(c)?+c.hdg:c.aim?aimBear(c):null;   // kani 2026-12-14：手機指北方向優先於自動朝路口
   const devRotL=d=>{ if(hasRot(d)) return +d.rot;
+    if(d.type==="cam"&&hasHdg(d)&&AIM0[d.kind||"全景"]!=null) return autoRot[d.id]=wrap180(+d.hdg-AIM0[d.kind||"全景"]);
     if(d.type==="cam"&&d.aim&&AIM0[d.kind||"全景"]!=null){ const b=aimBear(d); if(b!=null) return autoRot[d.id]=wrap180(b-AIM0[d.kind||"全景"]); }
-    if(d.type==="range"&&d.auto&&RANGE_AXIS[d.rk]!=null){ const c=(site.devices||[]).find(x=>x.id===d.cam), b=c&&c.aim?aimBear(c):null; if(b!=null) return autoRot[d.id]=wrap180(b-RANGE_AXIS[d.rk]); }
+    if(d.type==="range"&&d.auto&&RANGE_AXIS[d.rk]!=null){ const c=(site.devices||[]).find(x=>x.id===d.cam), b=camBear(c); if(b!=null) return autoRot[d.id]=wrap180(b-RANGE_AXIS[d.rk]); }
     return 0; };
   const rot=(sh,d)=>{ const r=devRotL(d); if(r) sh.angle=-r*Math.PI/180; return sh; };   // d.rot = clockwise degrees
   const place=(b,x0,y0)=>{ const st=items.length, k=b.k||1;
@@ -1950,6 +1974,44 @@ async function visioFile(sites, base){
   return {filename:safeName(base)+".zip", data:await z.generateAsync({type:"blob", compression:"DEFLATE"})};
 }
 
+/* kani 2026-12-14：勾選多個路口一次匯出 PNG（多張打包 zip）或 Visio（一檔多頁） */
+function openBatch(){
+  if(!state.sites.length) return toast("還沒有路口可以匯出");
+  const q=state.q.trim().toLowerCase(), shown=filterSites(state.sites.filter(s=>!q||[s.name,s.district,s.village,s.boxNo,s.address].join(" ").toLowerCase().includes(q)));
+  let dlg=$("#bxDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
+  dlg=document.createElement("dialog"); dlg.id="bxDlg"; dlg.className="dev-dlg";
+  dlg.innerHTML=`<h3 style="margin:0 0 4px">📦 選取路口匯出</h3><p class="hint" style="margin:0">預設勾選目前清單顯示的 ${shown.length} 個路口（跟著搜尋與篩選）。</p>
+    <div class="row" style="gap:6px;margin-top:6px"><button class="btn small" type="button" data-bx="all">全選</button><button class="btn small" type="button" data-bx="none">全不選</button></div>
+    <ul class="bx-list">${state.sites.map(s=>`<li><label><input type="checkbox" value="${esc(s.id)}" ${shown.includes(s)?"checked":""}> ${esc(s.name||"未命名路口")} <small class="hint" style="margin:0">${esc([s.boxNo,s.district,s.village].filter(Boolean).join(" "))}</small></label></li>`).join("")}</ul>
+    <div class="seg" role="group" aria-label="格式"><button type="button" data-bxf="png" class="on">PNG 圖片</button><button type="button" data-bxf="vsd">Visio</button><button type="button" data-bxf="both">兩種都要</button></div>
+    <div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn small" type="button" data-bx="close">取消</button><button class="btn primary" type="button" data-bx="go">匯出 <span id="bxN"></span></button></div>`;
+  document.body.appendChild(dlg);
+  let fmt="png"; const sel=()=>[...dlg.querySelectorAll("input[type=checkbox]:checked")].map(i=>i.value), upd=()=>{ $("#bxN").textContent=`（${sel().length} 個）`; }; upd();
+  dlg.addEventListener("change",upd);
+  dlg.addEventListener("click", async e=>{ const b=e.target.closest("button"); if(!b) return;
+    if(b.dataset.bxf){ fmt=b.dataset.bxf; dlg.querySelectorAll("[data-bxf]").forEach(x=>x.classList.toggle("on",x===b)); return; }
+    const a=b.dataset.bx; if(a==="all"||a==="none"){ dlg.querySelectorAll("input[type=checkbox]").forEach(i=>i.checked=a==="all"); return upd(); }
+    if(a==="close"){ try{dlg.close();}catch(e){} return dlg.remove(); }
+    if(a==="go"){ const ids=sel(), sites=state.sites.filter(s=>ids.includes(s.id)); if(!sites.length) return toast("請至少勾一個路口");
+      b.disabled=true; b.textContent="匯出中…";
+      try{ await flushSave(); await batchExport(sites,fmt,(i,n)=>{ b.textContent=`匯出中 ${i}/${n}…`; }); try{dlg.close();}catch(e){} dlg.remove(); }
+      catch(err){ toast("匯出失敗："+(err.message||err)); b.disabled=false; b.textContent="匯出"; } } });
+  dlg.addEventListener("cancel", e=>{ e.preventDefault(); try{dlg.close();}catch(e2){} dlg.remove(); });
+  dlg.showModal();
+}
+async function batchExport(sites, fmt, prog){
+  const ts=stamp(), out=[];
+  if(fmt!=="png"){ const f=await visioFile(sites, `現場勘查草稿圖_${sites.length}個路口_${ts}`); out.push(f); }
+  if(fmt!=="vsd"){
+    if(sites.length===1&&fmt==="png"){ const s=sites[0]; return savePng(safeName(pngName(s)), await pngOf(s,200)); }
+    await needZip(); const z=new JSZip(), used={};
+    for(let i=0;i<sites.length;i++){ prog&&prog(i+1,sites.length); const s=sites[i]; let nm=safeName(pngName(s).replace(/\.png$/,"")); if(used[nm]) nm+="_"+(++used[nm]); else used[nm]=1; z.file(nm+".png", await pngOf(s,200)); }
+    out.push({filename:`配置圖PNG_${sites.length}個路口_${ts}.zip`, data:await z.generateAsync({type:"blob"})});
+  }
+  for(const f of out) await offer(f.filename, f.data);
+  toast(`✓ 已匯出 ${sites.length} 個路口`);
+}
+
 /* ---------- Excel (繪圖總表 format) ---------- */
 function joinVals(devs,k,fallback){ const v=devs.map(d=>d[k]||fallback||""); return v.some(Boolean)?v.join("\n"):""; }
 /* kani 2026-12-14: 所屬單位「○○分局/○○派出所」（或「○○分局○○派出所」）拆成分局、所別 */
@@ -2361,7 +2423,7 @@ function gpsFix(onFix, onErr){
     const spread=Math.max(0,...keep.map(g=>Math.hypot((g.lat-lat)*111320,(g.lng-lng)*111320*Math.cos(lat*Math.PI/180))));
     return {lat:+lat.toFixed(6), lng:+lng.toFixed(6), accuracy:Math.round(Math.max(best/Math.sqrt(keep.length),spread,1)), n:keep.length, raw:Math.round(best)};
   };
-  const finish=()=>{ if(done) return; done=true; if(wid!==null) navigator.geolocation.clearWatch(wid); clearTimeout(tmr); if(got.length) onFix(result()); else onErr("暫時抓不到 GPS 訊號，請移到空曠處再試一次。"); };
+  const finish=()=>{ if(done) return; done=true; if(wid!==null) navigator.geolocation.clearWatch(wid); clearTimeout(tmr); if(!got.length){ const t=Date.now(); gpsWarm.got.filter(g=>t-g.t<=30000).forEach(g=>got.push({lat:g.lat,lng:g.lng,acc:g.acc})); }   /* 新讀數沒來時，用 30 秒內暖機的讀數 */ if(got.length) onFix(result()); else onErr("暫時抓不到 GPS 訊號，請移到空曠處再試一次。"); };
   const tmr=setTimeout(finish, 8000);                                // kani 2026-12-14: 上限 10→8 秒
   const check=()=>{
     const fine=got.filter(g=>g.acc<=6).length, good=got.filter(g=>g.acc<=10).length, ok=got.filter(g=>g.acc<=GPS_WARN_M).length, dt=Date.now()-t0;
@@ -2399,6 +2461,66 @@ function locateDevice(site, dev, quiet){
     toast(`${devLabel(site,dev)} 已定位（誤差約 ${fix.accuracy} 公尺${fix.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次「📍 定位此設備」，或直接拖到正確位置":""}）`);
   }, msg=>{ dev._locating=false; if(state.draft===site) renderEditor(); if(!quiet||!IN_ARTIFACT) toast(msg); });
 }
+
+/* ---------- kani 2026-12-14 v104：羅盤朝向、附近重複路口、拍照配對 ---------- */
+/* 手機指北方向（度，北＝0、順時針）。ask＝可跳出 iPhone 的權限詢問（要在按鈕點擊時呼叫） */
+async function compassHeading(ask, ms){
+  if(typeof DeviceOrientationEvent==="undefined") throw new Error("這支手機或瀏覽器不支援方向感測");
+  let denied=false; if(ask&&typeof DeviceOrientationEvent.requestPermission==="function"){ let r; try{ r=await DeviceOrientationEvent.requestPermission(); }catch(e){ r="denied"; } denied=r!=="granted"; }   // 被拒時仍試著讀（有些瀏覽器不需要權限）
+  const ev="ondeviceorientationabsolute" in window?"deviceorientationabsolute":"deviceorientation";
+  return new Promise((ok,no)=>{ const xs=[];
+    const h=e=>{ let v=null; if(e.webkitCompassHeading!=null&&isFinite(e.webkitCompassHeading)) v=+e.webkitCompassHeading; else if((ev==="deviceorientationabsolute"||e.absolute)&&e.alpha!=null) v=360-e.alpha;
+      if(v==null||!isFinite(v)) return; const sa=(screen.orientation&&+screen.orientation.angle)||+window.orientation||0; xs.push(norm360(v+sa)); };
+    window.addEventListener(ev,h);
+    setTimeout(()=>{ window.removeEventListener(ev,h); if(!xs.length) return no(new Error(denied?"沒有方向感測權限（iPhone：設定 › App › Safari › 動作與方向取用，打開後重新整理）":"讀不到指北方向，請確認手機的指南針可以用（可先打開地圖 App 校正）"));
+      let sx=0,sy=0; xs.forEach(v=>{ sx+=Math.sin(v*Math.PI/180); sy+=Math.cos(v*Math.PI/180); }); ok(norm360(Math.round(Math.atan2(sx,sy)*180/Math.PI))); }, ms||1200); });
+}
+async function setCompass(ids){
+  const d=state.draft; if(!d) return; const cams=d.devices.filter(x=>x.type==="cam"&&ids.includes(x.id)); if(!cams.length) return;
+  toast("🧭 手機上緣對準鏡頭要拍的方向，拿穩 1 秒…");
+  try{ const h=await compassHeading(true,1200); if(state.draft!==d) return;
+    cams.forEach(c=>{ c.hdg=h; delete c.rot; d.devices.forEach(r=>{ if(r.type==="range"&&r.auto&&r.cam===c.id) delete r.rot; }); });
+    scheduleSave(); refreshEditorBits(); refreshDevDialog(); toast(`已設定鏡頭方向 ${h}°（${["北","東北","東","東南","南","西南","西","西北"][Math.round(h/45)%8]}）`); }
+  catch(e){ toast(e.message||"讀不到方向"); }
+}
+/* 附近 100 公尺內已建檔的路口（避免重複建檔） */
+const DUP_M=100;
+function nearSites(site){
+  if(!hasCoord(site)) return [];
+  return state.sites.filter(x=>x.id!==site.id&&hasCoord(x)).map(x=>({id:x.id,name:x.name||"未命名路口",m:Math.round(distM(+site.lat,+site.lng,+x.lat,+x.lng))})).filter(x=>x.m<=DUP_M).sort((a,b)=>a.m-b.m).slice(0,3);
+}
+const siteBlank=s=>!String(s.name||"").trim()&&!String(s.boxNo||"").trim()&&!(s.devices||[]).length;
+function dupHtml(d){
+  const u=state.dupNear; if(!u||u.site!==d.id||!u.list.length) return "";
+  return `<div class="dup">⚠ 附近 ${DUP_M} 公尺內已經有建檔的路口，是不是同一個？<div class="row">${u.list.map(x=>`<button class="btn small" type="button" data-dupopen="${esc(x.id)}">開啟「${esc(x.name)}」（約 ${x.m} 公尺）</button>`).join("")}<button class="btn small ghost" type="button" data-dupno>不是，繼續建新的</button></div>${siteBlank(d)?`<p class="hint" style="margin:4px 0 0">這筆新的還沒填資料，開啟舊的時會自動刪掉這筆空白的。</p>`:""}</div>`;
+}
+/* 拍照：用現在的 GPS 找最近的設備（30 公尺內）掛上去；有指北方向也一起記 */
+const PHOTO_NEAR_M=30;
+function recentFix(ms){ const now=Date.now(), xs=gpsWarm.got.filter(g=>now-g.t<=ms); if(!xs.length) return null; const b=xs.reduce((a,g)=>g.acc<a.acc?g:a); return {lat:b.lat,lng:b.lng,accuracy:Math.round(b.acc)}; }
+const fixNow=()=>{ const r=recentFix(15000); if(r) return Promise.resolve(r); return new Promise((ok,no)=>gpsFix(ok,m=>no(new Error(m)))); };
+async function photoAuto(files){
+  const d=state.draft; if(!d||!files||!files.length) return;
+  toast("📷 照片處理中，正在比對位置…");
+  let fix=null, hdg=null; try{ fix=await fixNow(); }catch(e){}
+  try{ hdg=await compassHeading(false,500); }catch(e){}
+  if(state.draft!==d) return;
+  let dev=null, m=null;
+  if(fix){ d.devices.filter(x=>isGpsDev(x)&&hasCoord(x)).forEach(x=>{ const k=distM(fix.lat,fix.lng,+x.lat,+x.lng); if(k<=PHOTO_NEAR_M&&(m==null||k<m)){ m=k; dev=x; } }); }
+  if(!dev){ toast(fix?`${PHOTO_NEAR_M} 公尺內沒有已定位的設備，請到設備明細按「＋照片」手動加入`:"抓不到 GPS，請到設備明細按「＋照片」手動加入"); return; }
+  let n=0;
+  for(const f of files){ try{ const b=await shrinkPhoto(f), id="ph_"+uid(); await photoPut(id,b); dev.photos=photoIds(dev).concat([id]);
+    const meta=dev.photoMeta&&typeof dev.photoMeta==="object"?dev.photoMeta:(dev.photoMeta={}); meta[id]={lat:fix.lat,lng:fix.lng,acc:fix.accuracy,t:Date.now()}; if(hdg!=null) meta[id].hdg=hdg; n++; }catch(e){ toast(e.message||"照片加入失敗"); } }
+  if(n){ scheduleSave(); renderEditor(); toast(`已把 ${n} 張照片掛到「${devLabel(d,dev)}」（距離約 ${Math.round(m)} 公尺）`); }
+}
+document.addEventListener("change", e=>{ const t=e.target; if(t&&t.dataset&&t.dataset.photoauto!==undefined){ photoAuto([...(t.files||[])]); t.value=""; } });
+document.addEventListener("click", e=>{
+  const t=e.target.closest&&e.target.closest("[data-compass],[data-dupopen],[data-dupno],[data-regps]"); if(!t||!state.draft) return;
+  if(t.dataset.compass!==undefined) return setCompass(t.dataset.compass.split(","));
+  if(t.dataset.regps!==undefined) return siteGps(state.draft);
+  if(t.dataset.dupno!==undefined){ state.dupNear=null; return renderEditor(); }
+  if(t.dataset.dupopen){ const cur=state.draft, blank=siteBlank(cur), to=t.dataset.dupopen; state.dupNear=null;
+    if(blank){ deleteSite(cur.id).then(()=>openSite(to)); } else openSite(to); }
+});
 
 /* ---------- kani 2026-12-14 v99：流程精進 ---------- */
 const afOf=s=>{ if(!s.autoFill||typeof s.autoFill!=="object") s.autoFill={}; return s.autoFill; };   // 哪些欄位是自動填的（手改後就不再覆寫）
@@ -2457,9 +2579,11 @@ function siteGps(site, auto){
   state.gpsBusy=true; setTimeout(()=>{ state.gpsBusy=false; },12000);
   state.coordMsg={kind:"",text:"GPS 定位中…請在空曠處稍候幾秒"}; if(state.draft===site) renderEditor();
   gpsFix(fix=>{
-    state.gpsBusy=false; site.lat=fix.lat; site.lng=fix.lng;
+    state.gpsBusy=false; site.lat=fix.lat; site.lng=fix.lng; site.gpsAcc=fix.accuracy;
     site.devices.forEach(d=>{ const c=cornerFromOffset(offsetM(site,d)); if(c) d.corner=c; });
-    state.coordMsg={kind:"ok",text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${fix.accuracy>GPS_WARN_M?"，誤差偏大，可移到空曠處再按一次":""}`};
+    const big=fix.accuracy>GPS_WARN_M;
+    state.coordMsg={kind:big?"warn":"ok",retry:big?1:0,text:`已用 GPS 定位（誤差約 ${fix.accuracy} 公尺）${big?"，⚠ 誤差偏大，建議移到空曠處再定位一次":""}`};
+    state.dupNear={site:site.id,list:nearSites(site)};   // kani 2026-12-14：附近已有建檔的路口就提醒
     // keep the junction centre found before while the new lookup runs; drop it only if we are clearly somewhere else
     if(hasCoord(site.center)){ const o=offsetM({lat:site.lat,lng:site.lng},site.center); if(o&&Math.hypot(o.e,o.n)>90) delete site.center; }
     state.boxHere=site.devices.some(x=>x.type==="box")?null:{site:site.id,lat:fix.lat,lng:fix.lng,acc:fix.accuracy};   // kani 2026-12-14: one tap puts 機箱1 on this spot
@@ -2471,7 +2595,7 @@ function siteGps(site, auto){
 function afterDevFix(site,dev){
   (site.devices||[]).filter(x=>x.gpsFrom===dev.id&&!hasCoord(x)).forEach(x=>{ x.lat=dev.lat; x.lng=dev.lng; if(dev.acc) x.acc=dev.acc; delete x.gpsFrom; });
   if(dev.type!=="box") return;
-  if(!hasCoord(site)){ site.lat=dev.lat; site.lng=dev.lng; state.coordMsg={kind:"ok",text:"已用機箱的 GPS 位置當作路口定位"}; setTimeout(()=>autoRoads(site),0); }
+  if(!hasCoord(site)){ site.lat=dev.lat; site.lng=dev.lng; if(dev.acc) site.gpsAcc=dev.acc; state.coordMsg={kind:"ok",text:"已用機箱的 GPS 位置當作路口定位"}; state.dupNear={site:site.id,list:nearSites(site)}; setTimeout(()=>autoRoads(site),0); }
   if(state.boxHere&&state.boxHere.site===site.id) state.boxHere=null;
   geoFill(site, dev);
 }
@@ -2499,7 +2623,7 @@ function onDevField(dev,k){
   if(dev.type==="cam"&&k==="kind") syncCamRange(s,dev);
 }
 /* 待補提示：沿用匯出前檢查的規則，點一下跳到那一欄 */
-const ISSUE_JUMP=[[/路口名稱/,"data","f-name"],[/還沒定位/,"data","sec1"],[/機箱編號/,"data","f-boxNo"],[/現勘人員/,"data","f-surveyor"],[/還沒放機箱/,"dev","secAdd"],[/架設桿/,"dev","sec4"],[/沒定位也沒拖/,"map","sec5"]];
+const ISSUE_JUMP=[[/路口名稱/,"data","f-name"],[/還沒定位/,"data","sec1"],[/機箱編號/,"data","f-boxNo"],[/現勘人員/,"data","f-surveyor"],[/還沒放機箱/,"dev","secAdd"],[/架設桿/,"dev","sec4"],[/沒定位也沒拖/,"map","sec5"],[/路口定位誤差/,"data","sec1"],[/設備定位誤差/,"dev","sec4"]];
 function todoHtml(d){ const l=siteIssues(d); if(!l.length) return `<span class="ok">✓ 資料完整</span>`;
   return `<b>還缺：</b>${l.map(x=>{ const j=ISSUE_JUMP.find(r=>r[0].test(x))||[0,"data","sec3"]; return `<button type="button" data-jumpf="${j[1]}|${j[2]}">${esc(x)}</button>`; }).join("")}`; }
 /* 配件範本：複製上一個路口的 I.R／COP／POE／4G，或存成常用組合（最多 3 組，存這台裝置） */
@@ -2571,7 +2695,7 @@ function adjHtml(d){
   const devs=adjDevs(d);
   if(!devs.length) return "";
   const ci=camInfo(d), names=devs.map(x=>x.type==="cam"?(ci.info[x.id]||{}).code||"攝影機":devLabel(d,x)).join("、");
-  const rot=Math.round(devRot(devs[0])), step=state.adjStep||1, moved=devs.some(x=>x.pos||+x.rot);   // (大小 has its own 原尺寸 button)
+  const rot=Math.round(devRot(devs[0])), step=state.adjStep||1, moved=devs.some(x=>x.pos||+x.rot||hasHdg(x));   // (大小 has its own 原尺寸 button)
   return `<div class="adj"><div style="flex:1 1 100%;font-size:13px">已選取：<b>${esc(names)}</b>${devs.length>1?"（同一支桿一起移動）":""}</div>
     <div class="pad" aria-label="微調位置"><span></span><button class="btn" type="button" data-nudge="0,1" aria-label="往北">↑</button><span></span>
       <button class="btn" type="button" data-nudge="-1,0" aria-label="往西">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${lenTxt(step)}</span><button class="btn" type="button" data-nudge="1,0" aria-label="往東">→</button>
@@ -2580,6 +2704,7 @@ function adjHtml(d){
       <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5].map(v=>`<button type="button" data-step="${v}" class="${step===v?"on":""}">${lenTxt(v)}</button>`).join("")}</div>
       <div class="row" style="gap:4px"><button class="btn small" type="button" data-rot="-15">⟲15°</button><button class="btn small" type="button" data-rot="-5">⟲5°</button><b id="adjDeg" style="min-width:44px;text-align:center">${rot}°</b><button class="btn small" type="button" data-rot="5">⟳5°</button><button class="btn small" type="button" data-rot="15">⟳15°</button></div>
       <input type="range" min="-180" max="180" step="1" value="${rot}" id="adjRot" aria-label="轉動角度">
+      ${!IN_ARTIFACT&&devs.some(x=>x.type==="cam")?`<div class="row" style="gap:4px;align-items:center"><button class="btn small" type="button" data-compass="${esc(devs.filter(x=>x.type==="cam").map(x=>x.id).join(","))}">🧭 手機對準鏡頭方向</button>${devs.some(x=>hasHdg(x))?`<span class="hint" style="margin:0">已用手機方向 ${Math.round(devs.find(x=>hasHdg(x)).hdg)}°</span>`:""}</div>`:""}
       <div class="row" style="gap:4px;align-items:center"><span style="font-size:13px">大小</span><button class="btn small" type="button" data-size="-0.1" aria-label="縮小">－</button><b id="adjSize" style="min-width:48px;text-align:center">${Math.round(sizeK(devs[0])*100)}%</b><button class="btn small" type="button" data-size="0.1" aria-label="放大">＋</button>${sizeK(devs[0])!==1?`<button class="btn small ghost" type="button" data-size="reset">原尺寸</button>`:""}</div>
       <input type="range" min="${SIZE_MIN*100}" max="${SIZE_MAX*100}" step="5" value="${Math.round(sizeK(devs[0])*100)}" id="adjSizeR" aria-label="圖示大小（%）">
       <div class="row" style="gap:4px"><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>
@@ -2705,7 +2830,7 @@ document.addEventListener("click", e=>{
   if(t.dataset.pan){ const [ux,uy]=t.dataset.pan.split(",").map(Number), st=state.panStep||1, o=state.draft.mapOff||{}; return setMapOff((+o.e||0)+ux*st,(+o.n||0)+uy*st); }
   if(t.dataset.maprot&&!state.rotOn) return;
   if(t.dataset.maprot) return setMapRot(t.dataset.maprot==="reset"?0:rotOf(state.draft)+(+t.dataset.maprot));
-  if(t.id==="adjReset"){ adjDevs(state.draft).forEach(v=>{ delete v.pos; delete v.rot; if(v.llFrom==="drag"){ if(v.gps0){ v.lat=v.gps0.lat; v.lng=v.gps0.lng; v.acc=v.gps0.acc; } else { v.lat=""; v.lng=""; } delete v.llFrom; delete v.gps0; } }); scheduleSave(); refreshEditorBits(); return; }
+  if(t.id==="adjReset"){ adjDevs(state.draft).forEach(v=>{ delete v.pos; delete v.rot; delete v.hdg; if(v.llFrom==="drag"){ if(v.gps0){ v.lat=v.gps0.lat; v.lng=v.gps0.lng; v.acc=v.gps0.acc; } else { v.lat=""; v.lng=""; } delete v.llFrom; delete v.gps0; } }); scheduleSave(); refreshEditorBits(); return; }
   if(t.id==="adjDone"){ state.adjSel=null; refreshEditorBits(); }
 });
 document.addEventListener("input", e=>{ if(e.target.id==="adjSizeR") return adjSize(+e.target.value/100, false);
@@ -2719,7 +2844,7 @@ function devGpsRow(d,dev){
   return `<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} 公尺）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} 公尺`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
 }
 /* kani 2026-12-11: the parts of the pop-up editor that change while it is open (定位點, 照片) */
-function dlgExtra(d,dev){ return (isGpsDev(dev)&&!IN_ARTIFACT?devGpsRow(d,dev):"")+photoRow(dev); }
+function dlgExtra(d,dev){ return (isGpsDev(dev)&&!IN_ARTIFACT?devGpsRow(d,dev):"")+(dev.type==="cam"&&!IN_ARTIFACT?`<div class="field wide" style="grid-column:1/-1"><label>鏡頭方向</label><div class="row" style="gap:6px;align-items:center"><button class="btn small" type="button" data-compass="${esc(dev.id)}">🧭 手機對準鏡頭方向</button><span class="hint" style="margin:0">${hasHdg(dev)?`已設定 ${Math.round(dev.hdg)}°（北＝0°，順時針）`:hasRot(dev)?"手動轉過角度":dev.aim?"自動朝向路口中心":"未設定"}</span></div></div>`:"")+photoRow(dev); }
 function refreshDevDialog(){
   const dlg=$("#devDlg"); if(!dlg||!dlg.dataset.edit) return;
   const dev=state.draft&&state.draft.devices.find(x=>x.id===dlg.dataset.id);
@@ -2734,6 +2859,10 @@ const HELP_ITEMS=[
   "打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。",
   "點兩下圖上的設備可以直接編輯。",
   "新增的攝影機會自動朝向路口，並帶出拍攝範圍（全景→全景範圍1、車牌→車牌範圍）；用「微調」轉過方向後就照你轉的，按「恢復自動位置」又會自動朝向。",
+  "攝影機方向也可以用手機定：選取攝影機（或點兩下打開）→「🧭 手機對準鏡頭方向」，站在桿下把手機上緣對準鏡頭要拍的方向拿穩 1 秒。iPhone 第一次會問「動作與方向」權限。",
+  "在「設備」分頁按「📷 拍設備照片（自動配對）」，照片會依現在的 GPS 掛到 30 公尺內最近的已定位設備。",
+  "新增路口定位後，如果 100 公尺內已經有建檔的路口會提醒，可以直接開啟舊的，避免重複建檔。",
+  "沒有網路時按「一鍵上傳」會先排隊，恢復連線後自動上傳。清單的「📦 選取路口匯出」可以一次匯出多個路口的 PNG 或 Visio。",
   "攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。",
   "「📷 截圖底圖」會把目前選的底圖（路形圖／電子地圖／正射影像）存成圖片。",
   "比例尺＝圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大。",
@@ -2837,7 +2966,7 @@ document.addEventListener("click", async e=>{
     const r=parseCoords($("#f-paste").value);
     if(!r) state.coordMsg={kind:"err",text:"請先貼上座標或網址"};
     else if(r.error) state.coordMsg={kind:"err",text:r.error};
-    else { state.draft.lat=+r.lat.toFixed(6); state.draft.lng=+r.lng.toFixed(6); delete state.draft.center; state.coordMsg={kind:"ok",text:`已套用（來源：${r.from}）`}; scheduleSave(); renderEditor(); geoFill(state.draft, boxPt(state.draft)||state.draft); return autoRoads(state.draft); }
+    else { state.draft.lat=+r.lat.toFixed(6); state.draft.lng=+r.lng.toFixed(6); delete state.draft.center; delete state.draft.gpsAcc; state.coordMsg={kind:"ok",text:`已套用（來源：${r.from}）`}; scheduleSave(); renderEditor(); geoFill(state.draft, boxPt(state.draft)||state.draft); return autoRoads(state.draft); }
     return renderEditor();
   }
   if(t.id==="btnGps") return siteGps(state.draft);
@@ -2884,6 +3013,7 @@ document.addEventListener("click", async e=>{
     catch(err){ toast("底圖截圖失敗："+(err.message||err)); }
     t.disabled=false; return;
   }
+  if(t.id==="btnBatch") return openBatch();
   if(t.id==="btnVsdAll"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以匯出");
     if(!await preflight(state.sites,"匯出")) return;
@@ -3217,10 +3347,17 @@ function driveErr(e){
   return (e&&e.message)||"暫時連不到 Google Drive"+(c?"（"+c+"）":"");
 }
 let uploading=false;
-async function oneClickUpload(btn){
+/* kani 2026-12-14：沒網路時先排隊，恢復連線自動上傳（手機版） */
+const UPQ_KEY="intersection-upq-v1";
+function upQueue(){ lsPut(UPQ_KEY,{t:Date.now()}); state.upMsg={ok:false,text:"📶 目前沒有網路：已排入待上傳，恢復連線後會自動上傳（不用一直開著這頁，下次打開有網路時也會補傳）"}; renderUpMsg(); toast("沒有網路，已排入待上傳"); }
+function upRetry(){ if(IN_ARTIFACT||uploading||navigator.onLine===false||!lsJ(UPQ_KEY,null)||!gasCfg().url) return; oneClickUpload(null,true); }
+window.addEventListener("online",()=>setTimeout(upRetry,2000));
+window.addEventListener("load",()=>setTimeout(upRetry,4000));
+async function oneClickUpload(btn, auto){
   if(uploading) return; await flushSave();
   if(!state.sites.length) return toast("還沒有路口可以上傳");
-  if(!await preflight(state.sites,"上傳")) return;
+  if(!IN_ARTIFACT && navigator.onLine===false && gasCfg().url) return upQueue();
+  if(!auto && !await preflight(state.sites,"上傳")) return;
   if(!IN_ARTIFACT && !gasCfg().url){
     const set=$("#cloudSet"); if(set){ set.hidden=false; set.open=true; set.scrollIntoView({behavior:"smooth",block:"center"}); }
     return toast("手機版要先設定一次 Apps Script（下方「設定雲端總表」），之後一鍵上傳就會存進雲端資料夾");
@@ -3250,9 +3387,11 @@ async function oneClickUpload(btn){
     }
     state.sites.forEach(s=>queueCloud(s.id)); pushCloud();          // the 繪圖總表 in the same folder is refreshed too
     toast(`✓ 已上傳 ${done} 個檔案到你的雲端資料夾`);
-    state.upMsg={ok:true,text:`✓ ${new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})} 已上傳：${files.map(f=>f.name).join("、")}`};
+    try{ localStorage.removeItem(UPQ_KEY); }catch(e){}
+    state.upMsg={ok:true,text:`✓ ${new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})} ${auto?"（恢復連線自動補傳）":""}已上傳：${files.map(f=>f.name).join("、")}`};
   }catch(e){
     const msg=IN_ARTIFACT?driveErr(e):(e.message||String(e));
+    if(!IN_ARTIFACT && navigator.onLine===false){ uploading=false; if(btn){ btn.disabled=false; btn.textContent="☁️ 一鍵上傳"; } return upQueue(); }
     if(!IN_ARTIFACT){ const set=$("#cloudSet"); if(set){ set.hidden=false; } }
     state.upMsg={ok:false,text:`上傳失敗${done?`（已傳 ${done}/${files.length} 個）`:""}：${msg}`}; toast("上傳失敗");
   }
@@ -3508,6 +3647,8 @@ function siteIssues(s){
   if(!devs.some(d=>d.type==="box")) out.push("還沒放機箱");
   const noPole=devs.filter(d=>d.type==="cam"&&!String(d.pole||"").trim()).length; if(noPole) out.push(`${noPole} 支攝影機沒填架設桿`);
   const noGps=devs.filter(d=>isGpsDev(d)&&!hasCoord(d)&&!d.pos).length; if(noGps) out.push(`${noGps} 個設備沒定位也沒拖到位置`);
+  if(hasCoord(s)&&+s.gpsAcc>GPS_WARN_M) out.push(`路口定位誤差約 ${Math.round(s.gpsAcc)} 公尺`);   // kani 2026-12-14：誤差太大提醒重定位
+  const badAcc=devs.filter(d=>isGpsDev(d)&&hasCoord(d)&&d.llFrom!=="drag"&&!d.pos&&+d.acc>GPS_WARN_M).length; if(badAcc) out.push(`${badAcc} 個設備定位誤差偏大`);
   return out;
 }
 function preflight(sites, what){
@@ -3562,7 +3703,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="103", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="104", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

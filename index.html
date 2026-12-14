@@ -1915,6 +1915,9 @@ async function visioFile(sites, base){
 
 /* ---------- Excel (繪圖總表 format) ---------- */
 function joinVals(devs,k,fallback){ const v=devs.map(d=>d[k]||fallback||""); return v.some(Boolean)?v.join("\n"):""; }
+/* kani 2026-12-14: 所屬單位「○○分局/○○派出所」（或「○○分局○○派出所」）拆成分局、所別 */
+function splitDept(v){ const t=String(v||"").replace(/\s+/g," ").trim(); let m=/^([^\/／]+?)\s*[\/／]\s*([^\/／]+?)$/.exec(t); if(m) return [m[1].trim(),m[2].trim()];
+  m=/^(.+?分局)\s*(.+?(?:派出所|分駐所|駐在所))$/.exec(t); return m?[m[1],m[2]]:null; }
 function siteRows(sites, mode){
   const rows=[], details=[];
   sites.forEach((s,si)=>{
@@ -1923,7 +1926,7 @@ function siteRows(sites, mode){
     const box=by("box"), cam=ci.ordered, ifb=by("ifbox"), pw=by("power"), net=by("net"), c=counts(s);
     const base=new Array(HEADERS.length).fill(null);
     const set=(col,v)=>{ if(v!==""&&v!=null) base[COL[col]]=v; };
-    set("A",s.boxNo); set("B",s.branch); set("C",s.station); set("D",s.district); set("E",s.village); set("F",s.name);
+    const sd=splitDept(s.dept); set("A",s.boxNo); set("B",sd?sd[0]:s.branch); set("C",sd?sd[1]:s.station);   /* kani 2026-12-14: 總表分局、所別 come from 所屬單位「○○分局/○○派出所」 */ set("D",s.district); set("E",s.village); set("F",s.name);
     set("G",joinVals(box,"pole")); set("H",s.address); set("I",joinVals(box,"size")); set("J",box.length);
     const bl=box.find(hasCoord)||(hasCoord(s)?s:null);   // K Y北緯 / L x東經 = 機箱定位；機箱沒單獨定位時用路口的 GPS 定位點
     if(bl){ set("K",+(+bl.lat).toFixed(6)); set("L",+(+bl.lng).toFixed(6)); }
@@ -3371,7 +3374,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="98", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="99", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

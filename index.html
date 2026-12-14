@@ -2381,7 +2381,7 @@ function locateDevice(site, dev, quiet){
 const afOf=s=>{ if(!s.autoFill||typeof s.autoFill!=="object") s.autoFill={}; return s.autoFill; };   // 哪些欄位是自動填的（手改後就不再覆寫）
 const unitKey=s=>s.district&&s.village?String(s.district).trim()+"|"+String(s.village).trim():"";
 function unitFor(s){ const k=unitKey(s); if(k){ const m=lsJ(UMAP_KEY,{}); if(m[k]) return cleanTxt(m[k],40); if(UNIT_MAP[k]) return UNIT_MAP[k]; } return cleanTxt(lsJ(LAST_KEY,{}).dept,40); }
-function setDept(s,v){ s.dept=v; const m=/^\s*([^\/／]+?)\s*[\/／]\s*([^\/／]+?)\s*$/.exec(v||""); if(m){ s.branch=m[1]; s.station=m[2]; } }   // 「○○分局/○○派出所」也寫進總表的分局、所別
+function setDept(s,v){ s.dept=v; const m=splitDept(v); if(m){ s.branch=m[0]; s.station=m[1]; } }   // 「○○分局/○○派出所」也寫進總表的分局、所別
 function rememberLast(k,v){ const l=lsJ(LAST_KEY,{}); if(v) l[k]=v; else delete l[k]; lsPut(LAST_KEY,l); }
 function applyUnit(s){ const af=afOf(s); if(String(s.dept||"").trim()&&!af.dept) return false; const v=unitFor(s); if(!v||v===s.dept) return false; setDept(s,v); af.dept=1; return true; }
 const boxPt=s=>{ const b=(s.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); return b?{lat:b.lat,lng:b.lng}:null; };
@@ -3538,7 +3538,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="99", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="100", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

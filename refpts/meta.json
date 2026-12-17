@@ -1,0 +1,16 @@
+{
+ "updated": "2026-12-17",
+ "counts": {
+  "台電電桿": 478666,
+  "新北市路燈": 280895,
+  "臺北市路燈": 145919
+ },
+ "tiles": 3876,
+ "grid_m": 1000,
+ "license": "政府資料開放授權條款-第1版",
+ "sources": {
+  "台電電桿": "https://service.taipower.com.tw/data/opendata/apply/file/d077006/all.csv",
+  "新北市路燈": "https://data.ntpc.gov.tw/api/datasets/39149fe0-85ab-4e6c-99e5-60657d44895f/csv/file",
+  "臺北市路燈": "https://tppkl.blob.core.windows.net/blobfs/TaipeiLight.csv"
+ }
+}

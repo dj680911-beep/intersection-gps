@@ -1137,6 +1137,7 @@ function camInfo(site){
   cams.forEach(d=>{ const k=d.pole&&d.pole.trim()?"p:"+d.pole.trim():"c:"+(d.corner||"NE"); if(!groups[k]){ groups[k]=[]; keys.push(k); } groups[k].push(d); });
   const info={}, ordered=[]; let seq=0;
   keys.forEach((k,gi)=>groups[k].forEach((d,ci)=>{ seq++; info[d.id]={seq, auto:letterOf(gi)+(ci+1), code:(d.code&&d.code.trim())||letterOf(gi)+(ci+1), group:k}; ordered.push(d); }));
+  cams.forEach((d,i)=>{ info[d.id].no=(d.code&&d.code.trim())||String(i+1); });   // kani 2026-12-17：圖上攝影機依新增順序編 1、2、3…（自訂編號優先）
   return {info, ordered, groups, keys};
 }
 
@@ -1690,7 +1691,7 @@ function devShape(site,d,x,y,w,h,label){
     return {kind:"group",x,y,w:W,h:m.h,name:label,props:pr,children:[mShape(t.mid,m.w/2,m.h/2),{kind:"text",x:m.w+0.03+tw/2,y:m.h/2,w:tw,h:m.h,text:"("+g+")",size:9,bold:false,color:"#FF0000",align:"center",name:"群組"}]}; }
   if(t.plain){ const q=qtyOf(d), pr=[["設備種類",t.name]].concat(COUNT_TYPES.includes(d.type)?[["數量",q]]:[],d.place?[["位置說明",d.place]]:[]);
     return q>1?mLabeled(t.mid,"×"+q,{x,y,name:label,props:pr}):mShape(t.mid,x,y,{name:label,props:pr}); }
-  if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?inf.code:" ",size:9,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
+  if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?(inf.no||inf.code):" ",size:12,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
   if(d.type==="house"){   // kani 2026-12-03: 民宅's words sit inside its dashed box (shrunk to fit)
     const lab=String(d.place||"").trim(), m=VTPL.masters[t.mid], f=lab?wrapFit(lab,8,m.w-0.1,Math.max(1,Math.floor((m.h-0.08)/(8*LAB_LH))),4.5):{text:"",pt:8};   // kani 2026-12-10: wrap first, then shrink
     return mShape(t.mid,x,y,{text:f.text||" ",size:f.pt,fontPt:f.pt,name:label,props:devProps(site,d,[["標示",label]])}); }
@@ -1703,9 +1704,10 @@ function devShape(site,d,x,y,w,h,label){
 const camMid=k=>k==="車牌"?"29":k==="球型"?"61":"28";
 function camShape(site,d,inf,x,y,scale){
   const s=scale||1, kind=d.kind||"全景", mid=camMid(kind), m=VTPL.masters[mid];
+  const tag=inf.code&&!(d.id&&(site.devices||[]).some(r=>r.type==="range"&&r.cam===d.id))?(inf.no||inf.code):"";   // kani 2026-12-17：有拍攝範圍時編號寫在範圍裡，鏡頭旁小字拿掉
   const mw=m.w*s, mh=m.h*s, W=Math.max(0.42*s,mw), Hh=mh+(inf.code?0.18*s:0);
   const kids=[mShape(mid,W/2,mh/2,{w:mw,h:mh,name:"鏡頭-"+kind})];
-  if(inf.code) kids.push({kind:"text",x:W/2,y:mh+0.09*s,w:W,h:0.18*s,text:inf.code,size:8,bold:true,color:BLUE,align:"center",name:"編號"});
+  if(tag) kids.push({kind:"text",x:W/2,y:mh+0.09*s,w:W,h:0.18*s,text:tag,size:8,bold:true,color:BLUE,align:"center",name:"編號"});
   const props=d.type?devProps(site,d,[["攝影機編號",inf.code],["序號",inf.seq]]):null;
   return {kind:"group",x,y,w:W,h:Hh,children:kids,name:inf.code?("攝影機-"+inf.code):"圖例-攝影機",props};
 }

@@ -2716,7 +2716,7 @@ function fieldPaneHtml(d){
   const shotLi=([key,lab])=>{ const s=fx.shots[key]||{}, n=(s.urls||[]).length, cam=key!=="gen";
     return `<li><span class="fx-k">${esc(lab)}${cam?`<small>${s.hdg!=null?"🧭 "+hdgTxt(s.hdg):"未定方向（先朝路口）"}</small>`:""}</span><span class="fx-v">${(s.urls||[]).map(u=>`<span class="ph"><img src="${esc(u)}" alt=""></span>`).join("")}${gps?`<label class="btn small" data-fxshotbtn="${esc(key)}">📷${cam?" 拍照定方向":" 拍照"}<input type="file" accept="image/*" capture="environment" data-fxshot="${esc(key)}" hidden></label>`:""}<label class="btn small ghost">🖼️<input type="file" accept="image/*" multiple data-fxshot="${esc(key)}" data-nohdg hidden></label>${n?`<button type="button" class="btn small ghost" data-fxshotclr="${esc(key)}" aria-label="清除照片">✕</button>`:""}</span></li>`; };
   return `<section class="card" id="secField" data-pane="field"><h3><span class="step">＋</span>現場新增附掛位置</h3>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button type="button" class="btn small ghost" data-fxtpl>📥 下載清單範本</button><label class="btn small">📤 匯入清單（Excel）<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-fximport hidden></label><span class="hint" style="margin:0">一列一個設備（攝影機一支一列），同編號合成一個位置</span></div>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button type="button" class="btn small ghost" data-fxtpl>📥 下載清單範本</button><label class="btn small">📤 匯入清單（Excel）<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-fximport hidden></label><span class="hint" style="margin:0">攝影機一支一列（其他設備數量填同一列），同編號合成一個位置</span></div>
     <ol class="fx-list">
       <li><label class="fx-k" for="fx-mount">① 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>
       <li><label class="fx-k" for="fx-no">② 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號，或門牌／名稱（必填）"></span></li>
@@ -3882,23 +3882,26 @@ const IMP_SITE=[["name","路口名稱*"],["dept","所屬單位"],["surveyor","�
   ["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],["boxNo","機箱編號"],["drawNo","圖面編號"],["lat","Y北緯"],["lng","x東經"],["note","備註"]];
 const IMP_FX=[["site","路口名稱*"],["dept","所屬單位"],["surveyor","現勘人員"],["surveyDate","勘查時間"],["mount","附掛位置種類*"],["no","編號*"],["pano","全景攝影機"],["plate","車牌攝影機"],["ball","球型攝影機"],["box","主機"],["ifbox","介面箱"],["ir","I.R"],["cop","COP"],["poe","POE SWITCH"],["g4","4G"],["lat","Y北緯"],["lng","x東經"],["addr","地址"],["place","相關敘述"],["hdg","鏡頭方向(度)"]];
 /* kani 2026-12-18「攝影機試算表是一隻一列」：清單改成一列一個設備（攝影機一支一列），同路口＋同編號的列合成一個附掛位置；舊的「數量欄」格式照樣能匯入 */
-const IMP_FX_ROW=[["site","路口名稱*"],["dept","所屬單位"],["surveyor","現勘人員"],["surveyDate","勘查時間"],["mount","附掛位置種類*"],["no","編號*"],["dtype","設備類型*"],["qty","數量"],["hdg","鏡頭方向(度)"],["lat","Y北緯"],["lng","x東經"],["addr","地址"],["place","相關敘述"]];
-const IMP_FX_ALL=IMP_FX.concat(IMP_FX_ROW.filter(([k])=>!IMP_FX.some(c=>c[0]===k)));
+// kani 2026-12-18「主要是攝影機一列一隻，其他設備可以並進去」：一列＝一支攝影機（攝影機類型＋方向），主機／介面箱／I.R…數量填在同一列
+const IMP_FX_ROW=[["site","路口名稱*"],["dept","所屬單位"],["surveyor","現勘人員"],["surveyDate","勘查時間"],["mount","附掛位置種類*"],["no","編號*"],["cam","攝影機類型"],["hdg","鏡頭方向(度)"],["box","主機"],["ifbox","介面箱"],["ir","I.R"],["cop","COP"],["poe","POE SWITCH"],["g4","4G"],["lat","Y北緯"],["lng","x東經"],["addr","地址"],["place","相關敘述"]];
+const IMP_FX_OLD=[["dtype","設備類型"],["qty","數量"]];   // 12/18 早一版範本（一列一個設備）也能讀
+const IMP_FX_ALL=IMP_FX.concat(IMP_FX_ROW,IMP_FX_OLD).filter((c,i,a)=>a.findIndex(x=>x[0]===c[0])===i);
 const FX_DTYPE={"全景":"pano","全景攝影機":"pano","全景鏡頭":"pano","車牌":"plate","車牌攝影機":"plate","車牌鏡頭":"plate","車道":"plate","球型":"ball","球型攝影機":"ball","球機":"ball","主機":"box","機箱":"box","主機（機箱）":"box","介面箱":"ifbox","I.R":"ir","IR":"ir","紅外線":"ir","COP":"cop","POE":"poe","POESWITCH":"poe","4G":"g4"};
 const fxDtype=v=>{ const t=String(v||"").replace(/\s+/g,"").toUpperCase().replace("(","（").replace(")","）"); return FX_DTYPE[t]||FX_DTYPE[String(v||"").replace(/\s+/g,"")]||""; };
-function fxMergeRows(rows){
-  const out=[], bad=[], grp=new Map();
+function fxMergeRows(rows){   // 同路口＋同編號的列合成一個附掛位置；攝影機依列順序各自帶方向，其他設備數量相加
+  const out=[], bad=[], grp=new Map(), CAMK=["pano","plate","ball"], SHARED=["site","dept","surveyor","surveyDate","mount","no","lat","lng","addr","place"];
   rows.forEach((o,i)=>{
-    if(!String(o.dtype||"").trim()){ out.push(o); return; }   // 舊格式（數量欄）照舊
-    const k=fxDtype(o.dtype); if(!k){ bad.push(`第 ${i+2} 列：設備類型「${cleanTxt(o.dtype,20)}」看不懂`); return; }
     const key=cleanTxt(o.site,60)+"|"+cleanTxt(o.no,30);
-    let g=grp.get(key); if(!g){ g={_cams:{pano:[],plate:[],ball:[]}}; IMP_FX_ROW.forEach(([c])=>{ if(!["dtype","qty","hdg"].includes(c)) g[c]=o[c]||""; }); grp.set(key,g); out.push(g); }
-    IMP_FX_ROW.forEach(([c])=>{ if(!["dtype","qty","hdg"].includes(c)&&!String(g[c]||"").trim()&&o[c]) g[c]=o[c]; });
-    const n=Math.max(1,Math.min(FX_MAXQ,parseInt(o.qty,10)||1));
-    if(g._cams[k]){ const h=parseFloat(o.hdg); for(let j=0;j<n;j++) g._cams[k].push(isFinite(h)?norm360(Math.round(h)):null); g[k]=g._cams[k].length; }
-    else g[k]=Math.min(FX_MAXQ,(parseInt(g[k],10)||0)+n);
+    let g=grp.get(key); if(!g){ g={_c:{pano:[],plate:[],ball:[]}}; grp.set(key,g); out.push(g); }
+    SHARED.forEach(c=>{ if(!String(g[c]||"").trim()&&o[c]) g[c]=o[c]; });
+    const hs=String(o.hdg||"").split(/[,，、\s]+/).filter(Boolean).map(v=>parseFloat(v)).map(v=>isFinite(v)?norm360(Math.round(v)):null);
+    const add=(k,n)=>{ n=Math.max(0,Math.min(FX_MAXQ,n)); if(!n) return; if(g._c[k]){ for(let j=0;j<n;j++) g._c[k].push(hs.length?hs.shift():null); } else g[k]=Math.min(FX_MAXQ,(parseInt(g[k],10)||0)+n); };
+    let ok=true;
+    if(String(o.cam||"").trim()){ const k=fxDtype(o.cam); if(CAMK.includes(k)) add(k,1); else { bad.push(`第 ${i+2} 列：攝影機類型「${cleanTxt(o.cam,20)}」看不懂（全景／車牌／球型）`); ok=false; } }
+    if(String(o.dtype||"").trim()){ const k=fxDtype(o.dtype); if(k) add(k,parseInt(o.qty,10)||1); else { bad.push(`第 ${i+2} 列：設備類型「${cleanTxt(o.dtype,20)}」看不懂`); ok=false; } }
+    FX_DEVS.forEach(([k])=>{ const n=parseInt(o[k],10); if(n>0) add(k,n); });   // 主機、介面箱、I.R…（舊範本的全景／車牌／球型數量欄也走這裡）
   });
-  out.forEach(g=>{ if(g._cams){ g.hdgArr=[...g._cams.pano,...g._cams.plate,...g._cams.ball]; delete g._cams; } });
+  out.forEach(g=>{ CAMK.forEach(k=>{ if(g._c[k].length) g[k]=g._c[k].length; }); g.hdgArr=[...g._c.pano,...g._c.plate,...g._c.ball]; delete g._c; });
   return {rows:out,bad};
 }
 /* 「附掛位置」一列 → 設備（規則同 ✏️ 自動畫：附掛種類、編號、數量、座標、地址、敘述、門牌民宅方格、鏡頭方向） */
@@ -3963,25 +3966,23 @@ async function buildImportTemplate(){
 }
 /* kani 2026-12-17：自動畫匯入清單＝一張工作表、多欄位（說明放在標題列的註解，範例列匯入時略過） */
 const FX_NOTE={site:"必填。同一個路口每列都填一樣的名稱；在「✏️ 自動畫」分頁匯入時會加到目前開著的路口。",dept:"可空白，只要填第一列。路口原本沒填才會帶入。",surveyor:"可空白，只要填第一列。",surveyDate:"可空白。民國 115/12/02 或西元 2026-12-02 都可以。",
-  mount:"必填，下拉選：" ,no:"必填。桿號或門牌（例：P-1、78號）。",pano:"數量，0 或空白＝沒有（上限 "+FX_MAXQ+"）。",dtype:"必填，下拉選：全景／車牌／球型攝影機、主機、介面箱、I.R、COP、POE SWITCH、4G。攝影機一支一列；同一個路口＋同一個編號的列會合成一個附掛位置。",qty:"可空白＝1。I.R、COP 這類可以一列填數量；攝影機建議一支一列（填數量就是同方向多支）。",lat:"WGS84 小數，例：25.041500。可空白。",lng:"WGS84 小數，例：121.543600。可空白。",addr:"可空白。同編號只要填一列（座標也是）。",
-  place:"可空白。寫門牌＋前／旁／對面（例：65號前中華桿），圖上會多一個寫「65號」的民宅方格。同編號只要填一列。",hdg:"這支攝影機的方向：北＝0、東＝90、南＝180、西＝270。空白＝自動朝向道路。"};
-function fxSheet(wb,name){   // kani 2026-12-18：一列一個設備（攝影機一支一列），同編號＝同一個附掛位置
+  mount:"必填，下拉選：" ,no:"必填。桿號或門牌（例：P-1、78號）。",pano:"數量，0 或空白＝沒有（上限 "+FX_MAXQ+"）。",cam:"下拉選 全景／車牌／球型。一列一支攝影機；同一個路口＋同一個編號的列會合成一個附掛位置。這個位置沒有攝影機就空白。",devq:"數量（0 或空白＝沒有）。跟這支攝影機同一列填就好；同編號各列的數量會加總。",lat:"WGS84 小數，例：25.041500。可空白。",lng:"WGS84 小數，例：121.543600。可空白。",addr:"可空白。同編號只要填一列（座標也是）。",
+  place:"可空白。寫門牌＋前／旁／對面（例：65號前中華桿），圖上會多一個寫「65號」的民宅方格。同編號只要填一列。",hdg:"這一列攝影機的方向：北＝0、東＝90、南＝180、西＝270。空白＝自動朝向道路。"};
+function fxSheet(wb,name){   // kani 2026-12-18：攝影機一支一列，其他設備數量填在同一列；同編號＝同一個附掛位置
   const C=IMP_FX_ROW, ws=wb.addWorksheet(name); ws.addRow(C.map(c=>c[1])); const h=ws.getRow(1); h.font={bold:true}; h.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7E1CD"}};
-  ws.columns.forEach((c,i)=>{ c.width=[24,16,10,12,14,10,14,6,12,12,12,26,22][i]||12; }); ws.views=[{state:"frozen",ySplit:1,xSplit:1}];
-  C.forEach(([k],i)=>{ const n=k==="mount"?FX_NOTE.mount+MOUNTS.join("／"):FX_NOTE[k]; if(n) h.getCell(i+1).note=n; });
-  const col=k=>C.findIndex(c=>c[0]===k)+1, S=EXAMPLE_MARK+"中正路／民生路", P1={site:S,mount:"中華桿",no:"P-1",lat:25.1283,lng:121.7419,addr:"基隆市仁愛區中正路65號",place:"65號前中華桿"};
-  [Object.assign({dept:"○○分局 ○○派出所",surveyor:"王小明",surveyDate:today(),dtype:"全景攝影機",hdg:45},P1),
-   Object.assign({},P1,{dtype:"全景攝影機",hdg:200}),
-   Object.assign({},P1,{dtype:"車牌攝影機",hdg:300}),
-   {site:S,mount:"民宅",no:"78號",dtype:"主機",lat:25.12845,lng:121.7421,addr:"基隆市仁愛區中正路78號"},
-   {site:S,mount:"民宅",no:"78號",dtype:"I.R",qty:2},
-   {site:S,mount:"路燈桿",no:"L-3",dtype:"車牌攝影機",hdg:120,lat:25.12815,lng:121.74172,place:"30號對面路燈桿"},
-   {site:S,mount:"路燈桿",no:"L-3",dtype:"介面箱"}]
+  ws.columns.forEach((c,i)=>{ c.width=[24,16,10,12,14,10,12,12,6,7,6,6,10,5,12,12,26,22][i]||12; }); ws.views=[{state:"frozen",ySplit:1,xSplit:1}];
+  C.forEach(([k],i)=>{ const n=k==="mount"?FX_NOTE.mount+MOUNTS.join("／"):FX_NOTE[k]||(FX_DEVS.some(x=>x[0]===k)?FX_NOTE.devq:""); if(n) h.getCell(i+1).note=n; });
+  const col=k=>C.findIndex(c=>c[0]===k)+1, S=EXAMPLE_MARK+"中正路／民生路", P1={site:S,mount:"中華桿",no:"P-1"};
+  [Object.assign({dept:"○○分局 ○○派出所",surveyor:"王小明",surveyDate:today(),cam:"全景",hdg:45,ir:1,lat:25.1283,lng:121.7419,addr:"基隆市仁愛區中正路65號",place:"65號前中華桿"},P1),
+   Object.assign({cam:"全景",hdg:200,ir:1},P1),
+   Object.assign({cam:"車牌",hdg:300,poe:1},P1),
+   {site:S,mount:"民宅",no:"78號",box:1,g4:1,lat:25.12845,lng:121.7421,addr:"基隆市仁愛區中正路78號"},
+   {site:S,mount:"路燈桿",no:"L-3",cam:"車牌",hdg:120,ifbox:1,lat:25.12815,lng:121.74172,place:"30號對面路燈桿"}]
    .forEach(o=>{ const r=ws.addRow([]); Object.entries(o).forEach(([k,v])=>{ r.getCell(col(k)).value=v; }); });
-  const types=FX_DEVS.map(x=>x[1]==="主機（機箱）"?"主機":x[1]);
+  const q=FX_DEVS.filter(x=>x[2]!=="cam").map(x=>col(x[0]));
   for(let r=2;r<=500;r++){ ws.getCell(r,col("mount")).dataValidation={type:"list",allowBlank:true,formulae:['"'+MOUNTS.join(",")+'"']};
-    ws.getCell(r,col("dtype")).dataValidation={type:"list",allowBlank:true,formulae:['"'+types.join(",")+'"']};
-    ws.getCell(r,col("qty")).dataValidation={type:"whole",operator:"between",allowBlank:true,formulae:[1,FX_MAXQ]}; }
+    ws.getCell(r,col("cam")).dataValidation={type:"list",allowBlank:true,formulae:['"全景,車牌,球型"']};
+    q.forEach(c=>{ ws.getCell(r,c).dataValidation={type:"whole",operator:"between",allowBlank:true,formulae:[0,FX_MAXQ]}; }); }
   return ws;
 }
 async function buildFxTemplate(){ await needXlsx(); const wb=new ExcelJS.Workbook(); wb.creator="路口設備紀錄"; fxSheet(wb,"自動畫清單"); return wb.xlsx.writeBuffer(); }

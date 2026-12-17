@@ -643,7 +643,7 @@ const TYPES = {
 const TYPE_ORDER = ["box","cam","ifbox","power","net","cht","lamp","tpc","lead","sig","ladder","house","dome","ir","cop","poe","g4","label","range"];
 const EXTRA_TYPES = ["cht","lamp","tpc","lead","house","net"],   /* kani 2026-12-09: 網路點 (stencil master 24) in 其他元件 */ EXTRA_TYPES2 = ["sig","ladder"], COUNT_TYPES = ["ir","cop","poe","g4"];   // 其他元件: first row(s), then ranges + 文字, then these
 /* kani 2026-12-02: 拍攝方式 = one of the stencil's three range shapes; the camera lens follows it */
-const RANGES = {"車牌範圍":{mid:"31",kind:"車牌",k:0.5},"全景範圍1":{mid:"26",kind:"全景"},"全景範圍2":{mid:"27",kind:"全景",k:1.35},"車牌範圍(圓)":{mid:"26",kind:"車牌",k:0.62}};   /* kani 2026-12-17：拍攝範圍放在道路上，圓形/橢圓都可以 → 車牌自動範圍改小圓（數字看得到） */   /* kani 2026-12-09: 全景範圍2 drawn 1.35× (closer to 全景範圍1) */
+const RANGES = {"車牌範圍":{mid:"31",kind:"車牌",k:0.5},"全景範圍1":{mid:"26",kind:"全景"},"全景範圍2":{mid:"27",kind:"全景",k:1.35}};   /* kani 2026-12-09: 全景範圍2 drawn 1.35× (closer to 全景範圍1) */
 const RANGE_NAMES = Object.keys(RANGES);
 /* kani 2026-12-02: only 機箱、攝影機、介面箱 are located / keep coordinates; the rest are just symbols to place */
 const GPS_TYPES = ["box","cam","ifbox"];
@@ -755,7 +755,7 @@ function setSync(kind, text){ $("#syncDot").className="dot "+kind; $("#syncText"
 
 function normalize(s){
   const r=normalize0(s);
-  (r.devices||[]).forEach(d=>{ if(d&&d.type==="range"&&d.auto&&d.rk==="車牌範圍") d.rk="車牌範圍(圓)"; });   // kani 2026-12-17：自動車牌範圍改圓形
+  (r.devices||[]).forEach(d=>{ if(d&&d.type==="range"&&d.rk==="車牌範圍(圓)") d.rk="車牌範圍"; });   // kani 2026-12-17：車牌範圍維持正方形（測試版短暫用過的圓形改回）
   // kani 2026-12-10: I.R／COP／POE SWITCH／4G — one symbol per unit now; old 「數量 N」 becomes N symbols (copies set beside the first)
   if(Array.isArray(r.devices)&&r.devices.some(d=>d&&COUNT_TYPES.includes(d.type)&&(parseInt(d.qty,10)||1)>1)){
     r.devices=r.devices.flatMap(d=>{ const n=d&&COUNT_TYPES.includes(d.type)?Math.min(50,Math.max(1,parseInt(d.qty,10)||1)):1; if(n===1) return [d];
@@ -1290,15 +1290,16 @@ function layoutCore(site, map, refP){
   const rcx0=rcx, rcy0=rcy, MO=mapOffIn(site,mPerIn); rcx+=MO.x; rcy+=MO.y;   // kani 2026-12-04: 拖底圖 — roads + NLSC map slide, devices stay
   const ocx=cx, ocy=cy; cx=rcx; cy=rcy;                      // road drawing below works around the turned junction
   // kani 2026-12-17：自動擺放的元件要在道路兩側 → 先算出路面多邊形（頁面座標，和畫出來的道路同寬），元件落在路面就推到最近的路邊
-  const roadPg=[];
+  const roadPg=[], roadSeg=[];
   if(geomWays&&geomWays.length){ const bt0=wgsToTwd97(+geomBase(site).lat,+geomBase(site).lng);
     const toP=([la,lo])=>{ const t=wgsToTwd97(la,lo), o=rotEN({e:t[0]-bt0[0],n:t[1]-bt0[1]},ROT); return [cx+o.e/mPerIn, cy+o.n/mPerIn]; };
-    geomWays.forEach(w=>{ const lw=Math.max(0.04,w.w/mPerIn)+ROAD_EXTRA_IN; roadPolys(simplifyLine(w.p.map(toP),0.004),lw/2).forEach(pg=>roadPg.push(pg)); }); }
+    geomWays.forEach(w=>{ const lw=Math.max(0.04,w.w/mPerIn)+ROAD_EXTRA_IN; const pp=simplifyLine(w.p.map(toP),0.004); for(let i=1;i<pp.length;i++) roadSeg.push([pp[i-1],pp[i]]); roadPolys(pp,lw/2).forEach(pg=>roadPg.push(pg)); }); }
   else arms.forEach(a=>{ const th=(a.bearing+ROT)*Math.PI/180, dx=Math.sin(th), dy=Math.cos(th), px=-dy, py=dx, h=hwOf(a);
-    roadPg.push([[cx+px*h,cy+py*h],[cx+dx*60+px*h,cy+dy*60+py*h],[cx+dx*60-px*h,cy+dy*60-py*h],[cx-px*h,cy-py*h]]); });
+    roadSeg.push([[cx,cy],[cx+dx*60,cy+dy*60]]); roadPg.push([[cx+px*h,cy+py*h],[cx+dx*60+px*h,cy+dy*60+py*h],[cx+dx*60-px*h,cy+dy*60-py*h],[cx-px*h,cy-py*h]]); });
   if(arms.length&&!(geomWays&&geomWays.length)){ const c=[]; for(let k=0;k<24;k++){ const t=k/24*2*Math.PI; c.push([cx+hw*Math.cos(t),cy+hw*Math.sin(t)]); } roadPg.push(c); }
   const roadBB=roadPg.map(pg=>{ const xs=pg.map(q=>q[0]), ys=pg.map(q=>q[1]); return [Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]; });
   const inRoad=(x,y)=>roadPg.some((pg,k)=>{ const b=roadBB[k]; if(x<b[0]||x>b[2]||y<b[1]||y>b[3]) return false; let c=false; for(let i=0,j=pg.length-1;i<pg.length;j=i++){ const [xi,yi]=pg[i],[xj,yj]=pg[j]; if(((yi>y)!==(yj>y))&&(x<(xj-xi)*(y-yi)/(yj-yi)+xi)) c=!c; } return c; });
+  const roadDir=(x,y)=>{ let best=null, bd=1e9; roadSeg.forEach(([a,c])=>{ const vx=c[0]-a[0], vy=c[1]-a[1], L2=vx*vx+vy*vy; if(L2<1e-9) return; const t=Math.max(0,Math.min(1,((x-a[0])*vx+(y-a[1])*vy)/L2)), d=Math.hypot(a[0]+vx*t-x,a[1]+vy*t-y); if(d<bd){ bd=d; best=Math.atan2(vy,vx); } }); return best; };   // 最近道路的走向（弧度，逆時針）
   const roadHit=(x,y,w,h)=>{ if(!roadPg.length) return false; const nx=Math.max(3,Math.ceil(w/0.1)+1), ny=Math.max(3,Math.ceil(h/0.1)+1);
     for(let i=0;i<nx;i++) for(let j=0;j<ny;j++) if(inRoad(x+0.03+(w-0.06)*i/(nx-1), y+0.03+(h-0.06)*j/(ny-1))) return true; return false; };
   const offRoad=(x,y,w,h,busy)=>{ if(!roadHit(x,y,w,h)&&!(busy&&busy(x,y))) return [x,y];   // 找最近、不在路面也不壓到別的元件的位置（最多 1.6 吋）
@@ -1432,13 +1433,18 @@ function layoutCore(site, map, refP){
   // kani 2026-12-14: new cameras (aim) point at the junction until turned by hand; the auto 車牌範圍 follows its camera
   const aimBear=d=>{ const o=offs[d.id]; if(o&&Math.hypot(o.e,o.n)>=2) return norm360(Math.atan2(-o.e,-o.n)*180/Math.PI); const c=CORNER_AIM[d.corner]; return c==null?null:c; };
   const autoRot={}, wrap180=r=>((r%360)+540)%360-180;
-  const camBear=c=>!c?null:hasHdg(c)?+c.hdg:c.aim?aimBear(c):null;   // kani 2026-12-14：手機指北方向優先於自動朝路口
+  const camAdj={};   // kani 2026-12-17：鏡頭自動朝向道路 — 照片方向（或自動朝路口）沒有路時，轉到最接近、看得到道路的方向
+  const rayRoad=(x,y,bear)=>{ const f=bear*Math.PI/180, ux=Math.sin(f), uy=Math.cos(f); for(let t=0.05;t<=3.5;t+=0.04) if(inRoad(x+ux*t,y+uy*t)) return true; return false; };
+  const roadAim=(x,y,b0)=>{ if(!roadPg.length||rayRoad(x,y,b0)) return b0; for(let k=5;k<=180;k+=5) for(const sg of [1,-1]){ const b=norm360(b0+sg*k); if(rayRoad(x,y,b)) return b; } return b0; };
+  const camBear=c=>!c?null:camAdj[c.id]!=null?camAdj[c.id]:hasHdg(c)?+c.hdg:c.aim?aimBear(c):null;   // kani 2026-12-14：手機指北方向優先於自動朝路口
   const devRotL=d=>{ if(hasRot(d)) return +d.rot;
+    if(d.type==="cam"&&camAdj[d.id]!=null&&AIM0[d.kind||"全景"]!=null) return autoRot[d.id]=wrap180(camAdj[d.id]-AIM0[d.kind||"全景"]);
     if(d.type==="cam"&&hasHdg(d)&&AIM0[d.kind||"全景"]!=null) return autoRot[d.id]=wrap180(+d.hdg-AIM0[d.kind||"全景"]);
     if(d.type==="cam"&&d.aim&&AIM0[d.kind||"全景"]!=null){ const b=aimBear(d); if(b!=null) return autoRot[d.id]=wrap180(b-AIM0[d.kind||"全景"]); }
     if(d.type==="range"&&d.auto&&RANGE_AXIS[d.rk]!=null){ const c=(site.devices||[]).find(x=>x.id===d.cam), b=camBear(c); if(b!=null) return autoRot[d.id]=wrap180(b-RANGE_AXIS[d.rk]); }
     return 0; };
-  const rot=(sh,d)=>{ const r=devRotL(d); if(r) sh.angle=-r*Math.PI/180; return sh; };   // d.rot = clockwise degrees
+  const rot=(sh,d)=>{ if(d.type==="cam"&&!hasRot(d)&&roadPg.length&&isFinite(sh.x)){ const b0=camBear(d); if(b0!=null){ const b1=roadAim(sh.x,sh.y,b0); if(b1!==b0) camAdj[d.id]=b1; } }
+    const r=devRotL(d); if(r){ sh.angle=-r*Math.PI/180; (sh.children||[]).forEach(k=>{ if(k.name==="編號") k.angle=r*Math.PI/180; }); } return sh; };   // 鏡頭裡的編號保持正立   // d.rot = clockwise degrees
   const place=(b,x0,y0)=>{ const st=items.length, k=b.k||1;
     const place0=(bb,x,y)=>{ const s0=items.length; place00(bb,x,y); styleTexts(items.slice(s0), b.dev||(b.devs&&b.devs[0])); };
     if(k!==1){ place0(Object.assign({},b,{w:b.w/k,h:b.h/k}),x0,y0); for(let i=st;i<items.length;i++){ const it=items[i]; it.x=x0+(it.x-x0)*k; it.y=y0+(it.y-y0)*k; scaleOne(it,k); } }   // drawn at normal size, then scaled from the block's corner
@@ -1502,16 +1508,18 @@ function layoutCore(site, map, refP){
   // 拍攝範圍: centred on its camera unless dragged; inserted under everything else
   ranges.forEach(d=>{
     const rr=RANGES[d.rk]||RANGES["全景範圍1"], m=VTPL.masters[rr.mid], b={kind:"dev",key:d.id,dev:d,w:m.w*(rr.k||1),h:m.h*(rr.k||1),range:true}; sizeB(b);   /* kani 2026-12-02: 車牌範圍 at half size */
-    let x0, y0; const q=epos(d);
+    let x0, y0, onRd=false; const q=epos(d);
     if(q){ x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y)); }
     else { const cb=Object.values(blkInfo).find(v=>v.devIds.includes(d.cam)), mb=manualB.find(([bb])=>(bb.devs||[bb.dev]).some(v=>v.id===d.cam));
       const z=zones[d.corner]||zones.NE; let c0=cb?{x:cb.x0+cb.w/2,y:cb.y0+cb.h/2}:mb?{x:mb[1]+mb[0].w/2,y:mb[2]+mb[0].h/2}:z?{x:z.ax+z.dx*(b.w/2+0.3),y:z.ay+z.dy*(b.h/2+0.3)}:{x:cx,y:cy};
       if(d.auto&&(cb||mb)){ const c=(site.devices||[]).find(x=>x.id===d.cam), bb=c?camBear(c):null; if(bb!=null){ const f=bb*Math.PI/180, ux=Math.sin(f), uy=Math.cos(f);
         // kani 2026-12-17：拍攝範圍放在道路上 → 沿鏡頭方向找到道路，範圍中心放在那段路面的中間（3.5 吋內找不到路才用舊做法：貼在鏡頭前）
         let t1=-1, t2=-1; if(roadPg.length) for(let t=0.05;t<=3.5;t+=0.04){ const on=inRoad(c0.x+ux*t,c0.y+uy*t); if(on&&t1<0) t1=t; if(t1>=0){ if(on) t2=t; else break; } }
-        const sh=t1>=0?(t1+t2)/2:Math.min(b.w,b.h)*0.42; c0={x:c0.x+ux*sh,y:c0.y+uy*sh}; } }   // kani 2026-12-14: auto range sits in front of the lens
+        const sh=t1>=0?(t1+t2)/2:Math.min(b.w,b.h)*0.42; c0={x:c0.x+ux*sh,y:c0.y+uy*sh}; onRd=t1>=0; } }   // kani 2026-12-14: auto range sits in front of the lens
       x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,c0.x-b.w/2)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,c0.y-b.h/2)); }
-    const st=items.length; place(b,x0,y0); blkInfo[d.id].range=true; const added=items.splice(st); items.splice(devStart,0,...added);
+    const st=items.length; place(b,x0,y0); blkInfo[d.id].range=true; const added=items.splice(st);
+    if(onRd&&(RANGES[d.rk]||{}).kind!=="車牌"){ const it=added.find(i=>i.kind==="master"), a=it&&roadDir(it.x,it.y); if(it&&a!=null){ const L=it.w*1.3, S2=it.h*0.62; let an=a; if(an>Math.PI/2) an-=Math.PI; if(an<-Math.PI/2) an+=Math.PI; it.w=L; it.h=S2; it.angle=an; if(it.text&&String(it.text).trim()){ added.push({kind:"text",x:it.x,y:it.y,w:0.5,h:0.24,text:it.text,size:it.size||12,color:INK,align:"center",name:"範圍編號",blk:it.blk}); it.text=" "; } } }   // kani 2026-12-17（範例圖）：路上的範圍畫成順著道路的橢圓，編號在中間
+    items.splice(devStart,0,...added);
   });
   manualB.forEach(([b,x,y])=>{
     place(b,x,y);
@@ -1695,7 +1703,7 @@ function devShape(site,d,x,y,w,h,label){
     return {kind:"group",x,y,w:W,h:m.h,name:label,props:pr,children:[mShape(t.mid,m.w/2,m.h/2),{kind:"text",x:m.w+0.03+tw/2,y:m.h/2,w:tw,h:m.h,text:"("+g+")",size:9,bold:false,color:"#FF0000",align:"center",name:"群組"}]}; }
   if(t.plain){ const q=qtyOf(d), pr=[["設備種類",t.name]].concat(COUNT_TYPES.includes(d.type)?[["數量",q]]:[],d.place?[["位置說明",d.place]]:[]);
     return q>1?mLabeled(t.mid,"×"+q,{x,y,name:label,props:pr}):mShape(t.mid,x,y,{name:label,props:pr}); }
-  if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?(inf.no||inf.code):" ",size:12,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
+  if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"], inf=d.cam&&camInfo(site).info[d.cam]; const m=VTPL.masters[r.mid]; return mShape(r.mid,x,y,{w:m.w*(r.k||1),h:m.h*(r.k||1),text:inf?(inf.no||inf.code):" ",size:r.kind==="車牌"?9:12,name:label,props:[["設備種類",d.rk||"拍攝範圍"]]}); }
   if(d.type==="house"){   // kani 2026-12-03: 民宅's words sit inside its dashed box (shrunk to fit)
     const lab=String(d.place||"").trim(), m=VTPL.masters[t.mid], f=lab?wrapFit(lab,8,m.w-0.1,Math.max(1,Math.floor((m.h-0.08)/(8*LAB_LH))),4.5):{text:"",pt:8};   // kani 2026-12-10: wrap first, then shrink
     return mShape(t.mid,x,y,{text:f.text||" ",size:f.pt,fontPt:f.pt,name:label,props:devProps(site,d,[["標示",label]])}); }
@@ -1706,12 +1714,13 @@ function devShape(site,d,x,y,w,h,label){
 }
 /* camera = group: body with sequence number + lens (circle = 全景, triangle = 車道) + code label above */
 const camMid=k=>k==="車牌"?"29":k==="球型"?"61":"28";
+const CAM_TAG_AT={"28":[0.43,0.66],"29":[0.62,0.59]};   // 編號在鏡頭本體裡的位置（佔 master 寬高的比例，左下為 0,0）
 function camShape(site,d,inf,x,y,scale){
   const s=scale||1, kind=d.kind||"全景", mid=camMid(kind), m=VTPL.masters[mid];
-  const tag=inf.code&&!(d.id&&(site.devices||[]).some(r=>r.type==="range"&&r.cam===d.id))?(inf.no||inf.code):"";   // kani 2026-12-17：有拍攝範圍時編號寫在範圍裡，鏡頭旁小字拿掉
+  const tag=inf.code?(inf.no||inf.code):"";   // kani 2026-12-17（範例圖）：編號寫在鏡頭本體裡＋拍攝範圍中間；原本鏡頭下方 A1 小字拿掉
   const mw=m.w*s, mh=m.h*s, W=Math.max(0.42*s,mw), Hh=mh+(inf.code?0.18*s:0);
   const kids=[mShape(mid,W/2,mh/2,{w:mw,h:mh,name:"鏡頭-"+kind})];
-  if(tag) kids.push({kind:"text",x:W/2,y:mh+0.09*s,w:W,h:0.18*s,text:tag,size:8,bold:true,color:BLUE,align:"center",name:"編號"});
+  if(tag){ const o=CAM_TAG_AT[mid]||[0.5,0.5]; kids.push({kind:"text",x:W/2-mw/2+mw*o[0],y:mh*o[1],w:0.2*s,h:0.14*s,text:tag,size:6.5,bold:true,color:INK,align:"center",name:"編號"}); }
   const props=d.type?devProps(site,d,[["攝影機編號",inf.code],["序號",inf.seq]]):null;
   return {kind:"group",x,y,w:W,h:Hh,children:kids,name:inf.code?("攝影機-"+inf.code):"圖例-攝影機",props};
 }
@@ -1728,7 +1737,7 @@ function svgItems(items,ox,oy,H,S,out){
     if(it.blk){ out.push(`<g data-blk="${esc(it.blk)}">`); svgItems([Object.assign({},it,{blk:null})],ox,oy,H,S,out); out.push("</g>"); return; }
     if(it.angle){ out.push(`<g transform="rotate(${(-it.angle*180/Math.PI).toFixed(3)} ${ax*S} ${Y(it.y)})">`); svgItems([Object.assign({},it,{angle:0,x:ax,y:it.y+oy})],0,0,H,S,out); out.push("</g>"); return; }
     if(it.kind==="group"){ svgItems(it.children, ax-it.w/2, it.y+oy-it.h/2, H, S, out); return; }
-    if(it.kind==="master"){ const P=VTPL.png[it.master], m=VTPL.masters[it.master]; const ss=P?P.s*S*Math.max(w/(m.w*S)||1,h/(m.h*S)||1):0; out.push(P?`<image href="${P.u}" x="${x+w/2-ss/2}" y="${y+h/2-ss/2}" width="${ss}" height="${ss}"/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#DDE" stroke="${INK}" stroke-width="1"/>`);
+    if(it.kind==="master"){ const P=VTPL.png[it.master], m=VTPL.masters[it.master]; const sx=w/(m.w*S)||1, sy=h/(m.h*S)||1, uni=Math.abs(sx-sy)<0.02, ss=P?P.s*S*Math.max(sx,sy):0, iw=P?(uni?ss:P.s*S*sx):0, ih=P?(uni?ss:P.s*S*sy):0; out.push(P?`<image href="${P.u}" x="${x+w/2-iw/2}" y="${y+h/2-ih/2}" width="${iw}" height="${ih}"${uni?"":' preserveAspectRatio="none"'}/>`:`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#DDE" stroke="${INK}" stroke-width="1"/>`);
       const pg=it.glyph||POLE_GLYPH[it.master]; if(pg){ const k=it.w/m.w; out.push(`<text x="${ax*S}" y="${Y(it.y+POLE_TXT_DY*it.h/m.h)}" font-size="${POLE_PT*k*S/72}" font-weight="700" fill="#000000" text-anchor="middle" dominant-baseline="central">${pg}</text>`); }
       if(it.text&&String(it.text).trim()){ const fs=(it.size||9)*S/72, tx=ax*S, A=String(it.text).split("\n");
         out.push(`<text x="${tx}" y="${Y(it.y)}" font-size="${fs}" fill="${it.color||INK}" text-anchor="middle" dominant-baseline="central">${A.length>1?A.map((ln,k)=>`<tspan x="${tx}" dy="${k?1.15*fs:-(A.length-1)*0.575*fs}">${esc(ln)}</tspan>`).join(""):esc(it.text)}</text>`); } return; }
@@ -2891,7 +2900,7 @@ function afterDevFix(site,dev){
   geoFill(site, dev);
 }
 /* 新的攝影機自動帶拍攝範圍：全景→全景範圍1、車牌→車牌範圍、球型→不加；手動加的範圍不動 */
-const CAM_RANGE={"全景":"全景範圍1","車牌":"車牌範圍(圓)"};
+const CAM_RANGE={"全景":"全景範圍1","車牌":"車牌範圍"};   // kani 2026-12-17：車牌範圍維持正方形
 function syncCamRange(site,cam){
   if(!site||!cam||cam.type!=="cam"||!cam.aim) return;
   const want=CAM_RANGE[cam.kind||"全景"], r=site.devices.find(x=>x.type==="range"&&x.cam===cam.id);

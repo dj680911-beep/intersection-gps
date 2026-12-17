@@ -284,6 +284,16 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
 .fx-shot small{display:block;color:var(--muted);font-size:12px}
 .fx-shot .photos{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .fx-shot .ph img{width:56px;height:56px;object-fit:cover;border-radius:6px}
+.fx-list{list-style:none;margin:0;padding:0}
+.fx-list>li{display:flex;align-items:center;gap:8px;padding:7px 0;border-bottom:1px solid var(--line)}
+.fx-list .fx-k{flex:0 0 7.6em;font-size:14px;font-weight:700}
+.fx-list .fx-k small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.fx-list .fx-v{flex:1;display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:0}
+.fx-list .fx-v input,.fx-list .fx-v select{flex:1;min-width:120px}
+.fx-sub{margin-left:1.2em}
+.fx-sub>li{border-bottom:1px dashed var(--line)}
+.fx-sub .ph img{width:44px;height:44px;object-fit:cover;border-radius:6px}
+.fx-fix{font-size:13px;flex:1;min-width:120px}
 .fx-g{border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:8px}
 .fx-g small{color:var(--muted)}
 .fx-g select{font-size:13px;padding:2px 4px}
@@ -2570,7 +2580,7 @@ const hdgTxt=h=>`${h}°（${["北","東北","東","東南","南","西南","西",
 function fxGroups(d){ const m=new Map(); (d.devices||[]).forEach(x=>{ const p=String(x.pole||"").trim(); if(!p||x.type==="range") return; if(!m.has(p)) m.set(p,[]); m.get(p).push(x); }); return [...m.entries()]; }
 function fieldPaneHtml(d){
   const fx=fxOf(d), gps=!IN_ARTIFACT;
-  const fixTxt=fx.fix?`✅ ${fmt6(fx.fix.lat)}, ${fmt6(fx.fix.lng)}${fx.fix.acc?`（誤差約 ${fx.fix.acc} 公尺）`:""}${fx.fix.src==="addr"?"（住址推估，建議現場再用 GPS）":fx.fix.src==="paste"?"（貼上的座標）":"（GPS）"}`:fx.locating?"定位中…":"尚未定位";
+  const fixTxt=fx.fix?`✅ ${fmt6(fx.fix.lat)}, ${fmt6(fx.fix.lng)}${fx.fix.acc?` ±${fx.fix.acc}m`:""}${fx.fix.src==="addr"?"（地址推估）":fx.fix.src==="paste"?"（貼上）":"（GPS）"}`:fx.locating?"定位中…":"尚未定位";
   const qRow=([k,lab,type])=>{ const n=fxQ(fx,k), mid=type==="cam"?camMid(k==="plate"?"車牌":k==="ball"?"球型":"全景"):(ICON_MID[type]||(TYPES[type]||{}).mid);
     return `<div class="add sm qty">${mid?`<img class="ico" src="${icoU(mid)}" alt="">`:""}<b>${esc(lab)}</b><div class="stepper" role="group" aria-label="${esc(lab)} 數量"><button type="button" data-fxq="${k}" data-s="-1" aria-label="減少" ${n?"":"disabled"}>−</button><span>${n}</span><button type="button" data-fxq="${k}" data-s="1" aria-label="增加" ${n>=FX_MAXQ?"disabled":""}>＋</button></div></div>`; };
   const shotRow=([key,lab])=>{ const s=fx.shots[key]||{}, n=(s.urls||[]).length, cam=key!=="gen";
@@ -2585,32 +2595,30 @@ function fieldPaneHtml(d){
       <small>${Object.entries(cnt).map(([k,v])=>esc(k)+"×"+v).join("、")}｜${loc.length?(located?"📍 已定位":"⚠ 還沒定位"):"（圖示元件，不需定位）"}｜📷 ${photos} 張</small>
       <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap">${gps&&loc.length?`<button type="button" class="btn small" data-fxggps="${esc(no)}">📍 ${located?"重新定位":"定位"}這個位置</button>`:""}
       ${gps?cams.map(c=>`<label class="btn small ghost" data-fxcambtn="${esc(c.id)}">🧭📷 ${esc(devLabel(d,c))}${hasHdg(c)?" "+Math.round(+c.hdg)+"°":""}<input type="file" accept="image/*" capture="environment" data-fxcamshot="${esc(c.id)}" hidden></label>`).join(""):""}</div></div>`; }).join("");
+  const devRows=FX_DEVS.filter(([k])=>fxQ(fx,k)>0).map(([k,lab])=>`<li><span class="fx-k">${esc(lab)}</span><span class="fx-v"><span class="stepper" role="group" aria-label="${esc(lab)} 數量"><button type="button" data-fxq="${k}" data-s="-1" aria-label="減少">−</button><span>${fxQ(fx,k)}</span><button type="button" data-fxq="${k}" data-s="1" aria-label="增加" ${fxQ(fx,k)>=FX_MAXQ?"disabled":""}>＋</button></span><button type="button" class="btn small ghost" data-fxq="${k}" data-s="-99" aria-label="移除">✕</button></span></li>`).join("");
+  const shotLi=([key,lab])=>{ const s=fx.shots[key]||{}, n=(s.urls||[]).length, cam=key!=="gen";
+    return `<li><span class="fx-k">${esc(lab)}${cam?`<small>${s.hdg!=null?"🧭 "+hdgTxt(s.hdg):"未定方向（先朝路口）"}</small>`:""}</span><span class="fx-v">${(s.urls||[]).map(u=>`<span class="ph"><img src="${esc(u)}" alt=""></span>`).join("")}${gps?`<label class="btn small" data-fxshotbtn="${esc(key)}">📷${cam?" 拍照定方向":" 拍照"}<input type="file" accept="image/*" capture="environment" data-fxshot="${esc(key)}" hidden></label>`:""}<label class="btn small ghost">🖼️<input type="file" accept="image/*" multiple data-fxshot="${esc(key)}" data-nohdg hidden></label>${n?`<button type="button" class="btn small ghost" data-fxshotclr="${esc(key)}" aria-label="清除照片">✕</button>`:""}</span></li>`; };
   return `<section class="card" id="secField" data-pane="field"><h3><span class="step">＋</span>現場新增附掛位置</h3>
-    <p class="hint" style="margin:0 0 10px">一個附掛位置（一支桿、一面外牆…）填一次：設備會一起加到圖面，定位和照片也一起掛上。</p>
-    <div class="grid">
-      <div class="field wide" style="grid-column:1/-1"><label>① 附掛位置種類</label><div class="seg" role="group" aria-label="附掛種類" style="flex-wrap:wrap">${MOUNTS.map(m=>`<button type="button" data-fxmount="${esc(m)}" class="${fx.mount===m?"on":""}">${MOUNT_MID[m]?`<img src="${icoU(MOUNT_MID[m]+(MOUNT_GLYPH[m]?"|"+MOUNT_GLYPH[m]:""))}" alt="" style="height:16px;vertical-align:middle">`:""}${esc(m)}</button>`).join("")}</div></div>
-      <div class="field"><label for="fx-no">② 編號（必填）</label><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號，或門牌／名稱"></div>
-    </div>
-    <div style="margin-top:10px"><label style="font-size:13px;font-weight:700">③ 安裝設備 ④ 數量</label><div class="adds" style="margin-top:6px">${FX_DEVS.map(qRow).join("")}</div></div>
-    <div style="margin-top:10px"><label style="font-size:13px;font-weight:700">⑤ 定位（座標、地址、相關敘述）</label>
-      <p class="hint" style="margin:4px 0">座標：${esc(fixTxt)}${fx.fix?` <button type="button" class="btn small ghost" data-fxfixclr>清除</button>`:""}</p>
-      <div class="row" style="gap:6px;flex-wrap:wrap">${gps?`<button type="button" class="btn small primary" data-fxgps ${fx.locating?"disabled":""}>📍 用現在的 GPS</button>`:""}</div>
-      <div class="row" style="gap:6px;margin-top:6px"><input data-fx="paste" value="${esc(fx.paste)}" maxlength="300" placeholder="貼上座標或 Google 地圖網址" style="flex:1;min-width:160px" aria-label="貼上座標"><button type="button" class="btn small" data-fxpaste>📋 套用</button></div>
-      <div class="grid" style="margin-top:8px">
-        <div class="field wide" style="grid-column:1/-1"><label for="fx-addr">地址</label><div class="row" style="gap:6px"><input id="fx-addr" data-fx="addr" value="${esc(fx.addr)}" maxlength="100" autocomplete="off" placeholder="GPS 定位後會自動帶入推估門牌，可修改" style="flex:1;min-width:160px"><button type="button" class="btn small" data-fxaddr>🔍 用地址找座標</button></div></div>
-        <div id="fxAddrRes" style="grid-column:1/-1">${addrResHtml("fxAddrRes")}</div>
-        <div class="field wide" style="grid-column:1/-1"><label for="fx-place">相關敘述</label><input id="fx-place" data-fx="place" value="${esc(fx.place)}" maxlength="100" autocomplete="off" placeholder="例：中正路100號旁路燈桿（空白會自動用「地址＋旁＋種類」）"></div>
-      </div>
-      ${fx.fix?"":`<div class="row" style="gap:6px;margin-top:6px;align-items:center"><label for="fx-corner" style="font-size:13px">沒定位時先放在</label><select id="fx-corner" data-fx="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${fx.corner===k?"selected":""}>${v}</option>`).join("")}</select></div>`}
-    </div>
-    <div style="margin-top:10px"><label style="font-size:13px;font-weight:700">⑥ 拍照</label>
-      <p class="hint" style="margin:4px 0">拍攝影機照片時，手機上緣對準鏡頭要拍的方向再按「📷 拍照定方向」；攝影機圖示和拍攝範圍（全景／車牌）會跟著轉到這個方向。</p>
-      ${fxShotKeys(fx).map(shotRow).join("")}
-    </div>
+    <ol class="fx-list">
+      <li><label class="fx-k" for="fx-mount">① 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>
+      <li><label class="fx-k" for="fx-no">② 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號，或門牌／名稱（必填）"></span></li>
+      <li><label class="fx-k" for="fx-addsel">③ 安裝設備</label><span class="fx-v"><select id="fx-addsel">${FX_DEVS.map(([k,lab])=>`<option value="${k}">${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small primary" data-fxaddsel>＋ 加入</button></span></li>
+    </ol>
+    ${devRows?`<ul class="fx-list fx-sub">${devRows}</ul>`:`<p class="hint" style="margin:2px 0 0 4px">從下拉選設備按「＋ 加入」，數量可再用 −／＋ 調整。</p>`}
+    <ol class="fx-list" start="4">
+      <li><span class="fx-k">④ 座標</span><span class="fx-v"><span class="fx-fix">${esc(fixTxt)}</span>${gps?`<button type="button" class="btn small primary" data-fxgps ${fx.locating?"disabled":""}>📍 GPS</button>`:""}${fx.fix?`<button type="button" class="btn small ghost" data-fxfixclr aria-label="清除座標">✕</button>`:""}</span></li>
+      <li><label class="fx-k" for="fx-paste">　 貼座標</label><span class="fx-v"><input id="fx-paste" data-fx="paste" value="${esc(fx.paste)}" maxlength="300" placeholder="座標或 Google 地圖網址"><button type="button" class="btn small" data-fxpaste>套用</button></span></li>
+      <li><label class="fx-k" for="fx-addr">　 地址</label><span class="fx-v"><input id="fx-addr" data-fx="addr" value="${esc(fx.addr)}" maxlength="100" autocomplete="off" placeholder="GPS 後自動帶推估門牌"><button type="button" class="btn small" data-fxaddr title="用地址找座標">🔍</button></span></li>
+      <li style="display:block;padding-top:0"><div id="fxAddrRes">${addrResHtml("fxAddrRes")}</div></li>
+      <li><label class="fx-k" for="fx-place">　 相關敘述</label><span class="fx-v"><input id="fx-place" data-fx="place" value="${esc(fx.place)}" maxlength="100" autocomplete="off" placeholder="例：中正路100號旁路燈桿（空白自動產生）"></span></li>
+      ${fx.fix?"":`<li><label class="fx-k" for="fx-corner">　 沒定位時放</label><span class="fx-v"><select id="fx-corner" data-fx="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${fx.corner===k?"selected":""}>${v}</option>`).join("")}</select></span></li>`}
+      <li style="display:block"><span class="fx-k">⑤ 拍照</span><p class="hint" style="margin:2px 0 0">拍攝影機時手機上緣對準鏡頭方向再按，攝影機和拍攝範圍會轉到那個方向。</p></li>
+    </ol>
+    <ul class="fx-list fx-sub">${fxShotKeys(fx).map(shotLi).join("")}</ul>
     ${fx.msg?`<p class="msg ${fx.msg.kind}" style="margin:8px 0 0">${esc(fx.msg.text)}</p>`:""}
-    <div class="row" style="margin-top:12px;gap:6px;justify-content:space-between"><button type="button" class="btn small ghost" data-fxreset>清空重填</button><button type="button" class="btn primary" data-fxadd ${fx.adding?"disabled":""}>${fx.adding?"加入中…":"✅ 加入圖面"}</button></div>
+    <div class="row" style="margin-top:12px;gap:6px;justify-content:space-between"><button type="button" class="btn small ghost" data-fxreset>清空重填</button><button type="button" class="btn primary" data-fxadd ${fx.adding?"disabled":""}>${fx.adding?"加入中…":"✅ 加入清單"}</button></div>
   </section>
-  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">📏 比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：依設備位置全部放進圖框）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn small primary" data-fxgo style="margin-left:auto">🗺️ 看圖面／下載 Visio</button></div></section>
+  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">📏 比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：按生成圖面時依設備位置調整）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn primary" data-fxgo style="margin-left:auto">🗺️ 生成圖面</button></div></section>
   <section class="card" id="secField2" data-pane="field"><h3><span class="step">📋</span>已建立的附掛位置</h3>
     ${groups||`<p class="hint" style="margin:0">還沒有。設備填了「桿號／編號」就會出現在這裡。</p>`}
   </section>`;
@@ -2627,6 +2635,15 @@ function fxAutoScale(d){
   (d.devices||[]).filter(isGpsDev).forEach(x=>{ const o=offsetM(d,x); if(o) far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
   const want=Math.min(SCALE_MAX,Math.max(FX_SCALE_MIN,Math.ceil(far*5*1.2/SCALE_STEP)*SCALE_STEP));
   if(want!==scaleOf(d)){ d.scaleM=want; return want; } return null;
+}
+/* kani 2026-12-17：全部填完按「🗺️ 生成圖面」一次做完：主機帶入區里門牌、查路型、比例尺自動，然後切到圖面 */
+function fxGenerate(d){
+  if(!d) return;
+  if(!hasCoord(d)){ const f=(d.devices||[]).find(x=>isGpsDev(x)&&hasCoord(x)); if(f){ d.lat=f.lat; d.lng=f.lng; if(f.acc) d.gpsAcc=f.acc; delete d.center; } }
+  if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在④座標按 GPS 或貼座標"); setTab("map"); return; }
+  const bx=(d.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx); else geoFill(d,d);
+  const sc=fxAutoScale(d); scheduleSave(); renderEditor(); setTab("map");
+  toast(`生成圖面中：查路型${sc?`、比例尺 ${sc} 公尺`:""}…`); autoRoads(d);
 }
 function fxRender(){ const y=window.scrollY; renderEditor(); window.scrollTo({top:y}); }
 async function fxSavePhotos(dev, files, meta){
@@ -2656,12 +2673,11 @@ async function fxAdd(){
   const firstLoc=devs.find(hasCoord); const cor=firstLoc?cornerFromOffset(offsetM(d,firstLoc)):null;
   devs.forEach(dv=>{ if(cor) dv.corner=cor; if(dv.type==="cam") syncCamRange(d,dv); });
   (d.devices||[]).forEach(r=>{ if(r.type==="range"&&r.auto&&devs.some(c=>c.id===r.cam)) r.corner=(devs.find(c=>c.id===r.cam)||{}).corner||r.corner; });
-  const bx=devs.find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx);
-  if(siteNew){ if(!bx) geoFill(d,d); state.coordMsg={kind:"ok",text:"已用第一個附掛位置的定位當作路口定位，自動查路型"}; setTimeout(()=>autoRoads(d),0); }   // 路口還沒定位：用這次的座標當路口點，並自動查路型
-  const sc=fxAutoScale(d);
+  if(siteNew) state.coordMsg={kind:"ok",text:"已用第一個附掛位置的定位當作路口定位；按「🗺️ 生成圖面」時查路型"};
+  const sc=null;   // kani 2026-12-17：填完再按「生成圖面」才查路型、調比例尺（不再每加一筆就跑）
   scheduleSave(); state.fx=fxNew(d.id,fx); state.fxAddrRes=null; fxRender();
   const nShots=Object.values(shots).reduce((a,x)=>a+((x&&x.files)||[]).length,0);
-  toast(`已加入「${no}」${devs.length} 個設備${nShots?"，照片存檔中…":""}${old?"（同編號已存在，一起歸在這個位置）":""}${fix?"":"；還沒定位，圖上先放在"+(CORNERS[fx.corner]||"東北角")}${sc?`；比例尺自動調為 ${sc} 公尺`:""}`);
+  toast(`已加入清單「${no}」${devs.length} 個設備${nShots?"，照片存檔中…":""}${old?"（同編號已存在，一起歸在這個位置）":""}${fix?"":"；還沒定位，圖上先放在"+(CORNERS[fx.corner]||"東北角")}${sc?`；比例尺自動調為 ${sc} 公尺`:""}`);
   if(!nShots){ fxDrop({shots}); return; }
   const main=devs.find(x=>x.type==="cam")||devs.find(x=>x.type==="box")||devs.find(x=>x.type==="ifbox")||devs[0];
   const meta=fix?{lat:fix.lat,lng:fix.lng,acc:fix.acc||null}:null; let np=0;
@@ -2677,9 +2693,9 @@ function fxLocateGroup(no){
   const d=state.draft; if(!d) return; const list=(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&isGpsDev(x)); if(!list.length) return;
   toast("📍 定位中…");
   gpsFix(f=>{ if(state.draft!==d) return; list.forEach(x=>{ x.lat=f.lat; x.lng=f.lng; x.acc=f.accuracy; delete x.pos; delete x.llFrom; delete x.gps0; });
-    const bx=list.find(x=>x.type==="box"); if(bx) afterDevFix(d,bx); else if(!hasCoord(d)){ d.lat=f.lat; d.lng=f.lng; d.gpsAcc=f.accuracy; delete d.center; geoFill(d,d); setTimeout(()=>autoRoads(d),0); }
+    if(!hasCoord(d)){ d.lat=f.lat; d.lng=f.lng; d.gpsAcc=f.accuracy; delete d.center; }
     const c=cornerFromOffset(offsetM(d,list[0])); if(c) (d.devices||[]).forEach(x=>{ if(String(x.pole||"").trim()===no||list.some(cm=>cm.id===x.cam)) x.corner=c; });
-    const sc=fxAutoScale(d); scheduleSave(); fxRender(); toast(`${sc?`比例尺自動調為 ${sc} 公尺；`:""}「${no}」已定位（誤差約 ${f.accuracy} 公尺${f.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次，或到圖面拖到正確位置":""}）`); },
+    scheduleSave(); fxRender(); toast(`「${no}」已定位（誤差約 ${f.accuracy} 公尺${f.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次，或到圖面拖到正確位置":""}）`); },
     m=>toast(m+"；可以到圖面直接拖到正確位置"));
 }
 /* 拍照前（按下按鈕那一刻）先讀指北方向：iPhone 的方向權限必須在點擊時詢問 */
@@ -2703,8 +2719,9 @@ document.addEventListener("change", async e=>{
     if(h!=null) fxAim(d,cam,h); scheduleSave(); fxRender(); toast(h!=null?`已設定「${devLabel(d,cam)}」方向 ${hdgTxt(h)}${n?"，照片已存":""}`:"讀不到指北方向，照片已存；方向可以到圖面再轉"); return; }
 });
 document.addEventListener("click", e=>{
-  const t=e.target.closest&&e.target.closest("[data-fxmount],[data-fxq],[data-fxgps],[data-fxpaste],[data-fxaddr],[data-fxpick],[data-fxfixclr],[data-fxreset],[data-fxadd],[data-fxggps],[data-fxshotclr],[data-fxautoscale],[data-fxgo]"); if(!t||!state.draft) return;
+  const t=e.target.closest&&e.target.closest("[data-fxmount],[data-fxaddsel],[data-fxq],[data-fxgps],[data-fxpaste],[data-fxaddr],[data-fxpick],[data-fxfixclr],[data-fxreset],[data-fxadd],[data-fxggps],[data-fxshotclr],[data-fxautoscale],[data-fxgo]"); if(!t||!state.draft) return;
   const d=state.draft, fx=fxOf(d);
+  if(t.dataset.fxaddsel!==undefined){ const sel=$("#fx-addsel"), k=sel&&sel.value; if(!FX_DEVS.some(x=>x[0]===k)) return; fx.qty[k]=Math.min(FX_MAXQ,fxQ(fx,k)+1); return fxRender(); }
   if(t.dataset.fxmount!==undefined){ fx.mount=fx.mount===t.dataset.fxmount?"":t.dataset.fxmount; return fxRender(); }
   if(t.dataset.fxq){ const k=t.dataset.fxq; fx.qty[k]=Math.max(0,Math.min(FX_MAXQ,fxQ(fx,k)+(+t.dataset.s||0))); Object.keys(fx.shots).forEach(s=>{ const [sk,i]=s.split(":"); if(sk===k&&+i>=fx.qty[k]){ fxDrop({shots:{x:fx.shots[s]}}); delete fx.shots[s]; } }); return fxRender(); }
   if(t.dataset.fxgps!==undefined){ if(fx.locating) return; fx.locating=true; fxRender();
@@ -2719,7 +2736,7 @@ document.addEventListener("click", e=>{
   if(t.dataset.fxadd!==undefined) return fxAdd();
   if(t.dataset.fxggps) return fxLocateGroup(t.dataset.fxggps);
   if(t.dataset.fxautoscale!==undefined){ delete d.scaleManual; const sc=fxAutoScale(d); scheduleSave(); fxRender(); return toast(`比例尺改回自動：${scaleOf(d)} 公尺${sc?"":"（不用變）"}`); }
-  if(t.dataset.fxgo!==undefined){ setTab("map"); return; }
+  if(t.dataset.fxgo!==undefined) return fxGenerate(d);
 });
 
 document.addEventListener("click", e=>{

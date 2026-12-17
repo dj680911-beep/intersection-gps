@@ -643,7 +643,7 @@ const TYPES = {
 const TYPE_ORDER = ["box","cam","ifbox","power","net","cht","lamp","tpc","lead","sig","ladder","house","dome","ir","cop","poe","g4","label","range"];
 const EXTRA_TYPES = ["cht","lamp","tpc","lead","house","net"],   /* kani 2026-12-09: 網路點 (stencil master 24) in 其他元件 */ EXTRA_TYPES2 = ["sig","ladder"], COUNT_TYPES = ["ir","cop","poe","g4"];   // 其他元件: first row(s), then ranges + 文字, then these
 /* kani 2026-12-02: 拍攝方式 = one of the stencil's three range shapes; the camera lens follows it */
-const RANGES = {"車牌範圍":{mid:"31",kind:"車牌",k:0.5},"全景範圍1":{mid:"26",kind:"全景"},"全景範圍2":{mid:"27",kind:"全景",k:1.35}};   /* kani 2026-12-09: 全景範圍2 drawn 1.35× (closer to 全景範圍1) */
+const RANGES = {"車牌範圍":{mid:"31",kind:"車牌",k:0.5},"全景範圍1":{mid:"26",kind:"全景"},"全景範圍2":{mid:"27",kind:"全景",k:1.35},"車牌範圍(圓)":{mid:"26",kind:"車牌",k:0.62}};   /* kani 2026-12-17：拍攝範圍放在道路上，圓形/橢圓都可以 → 車牌自動範圍改小圓（數字看得到） */   /* kani 2026-12-09: 全景範圍2 drawn 1.35× (closer to 全景範圍1) */
 const RANGE_NAMES = Object.keys(RANGES);
 /* kani 2026-12-02: only 機箱、攝影機、介面箱 are located / keep coordinates; the rest are just symbols to place */
 const GPS_TYPES = ["box","cam","ifbox"];
@@ -755,6 +755,7 @@ function setSync(kind, text){ $("#syncDot").className="dot "+kind; $("#syncText"
 
 function normalize(s){
   const r=normalize0(s);
+  (r.devices||[]).forEach(d=>{ if(d&&d.type==="range"&&d.auto&&d.rk==="車牌範圍") d.rk="車牌範圍(圓)"; });   // kani 2026-12-17：自動車牌範圍改圓形
   // kani 2026-12-10: I.R／COP／POE SWITCH／4G — one symbol per unit now; old 「數量 N」 becomes N symbols (copies set beside the first)
   if(Array.isArray(r.devices)&&r.devices.some(d=>d&&COUNT_TYPES.includes(d.type)&&(parseInt(d.qty,10)||1)>1)){
     r.devices=r.devices.flatMap(d=>{ const n=d&&COUNT_TYPES.includes(d.type)?Math.min(50,Math.max(1,parseInt(d.qty,10)||1)):1; if(n===1) return [d];
@@ -1505,7 +1506,10 @@ function layoutCore(site, map, refP){
     if(q){ x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,q.x+S.x)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,q.y+S.y)); }
     else { const cb=Object.values(blkInfo).find(v=>v.devIds.includes(d.cam)), mb=manualB.find(([bb])=>(bb.devs||[bb.dev]).some(v=>v.id===d.cam));
       const z=zones[d.corner]||zones.NE; let c0=cb?{x:cb.x0+cb.w/2,y:cb.y0+cb.h/2}:mb?{x:mb[1]+mb[0].w/2,y:mb[2]+mb[0].h/2}:z?{x:z.ax+z.dx*(b.w/2+0.3),y:z.ay+z.dy*(b.h/2+0.3)}:{x:cx,y:cy};
-      if(d.auto&&(cb||mb)){ const c=(site.devices||[]).find(x=>x.id===d.cam), bb=c?camBear(c):null; if(bb!=null){ const f=bb*Math.PI/180, sh=Math.min(b.w,b.h)*0.42; c0={x:c0.x+Math.sin(f)*sh,y:c0.y+Math.cos(f)*sh}; } }   // kani 2026-12-14: auto range sits in front of the lens
+      if(d.auto&&(cb||mb)){ const c=(site.devices||[]).find(x=>x.id===d.cam), bb=c?camBear(c):null; if(bb!=null){ const f=bb*Math.PI/180, ux=Math.sin(f), uy=Math.cos(f);
+        // kani 2026-12-17：拍攝範圍放在道路上 → 沿鏡頭方向找到道路，範圍中心放在那段路面的中間（3.5 吋內找不到路才用舊做法：貼在鏡頭前）
+        let t1=-1, t2=-1; if(roadPg.length) for(let t=0.05;t<=3.5;t+=0.04){ const on=inRoad(c0.x+ux*t,c0.y+uy*t); if(on&&t1<0) t1=t; if(t1>=0){ if(on) t2=t; else break; } }
+        const sh=t1>=0?(t1+t2)/2:Math.min(b.w,b.h)*0.42; c0={x:c0.x+ux*sh,y:c0.y+uy*sh}; } }   // kani 2026-12-14: auto range sits in front of the lens
       x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,c0.x-b.w/2)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,c0.y-b.h/2)); }
     const st=items.length; place(b,x0,y0); blkInfo[d.id].range=true; const added=items.splice(st); items.splice(devStart,0,...added);
   });
@@ -2887,7 +2891,7 @@ function afterDevFix(site,dev){
   geoFill(site, dev);
 }
 /* 新的攝影機自動帶拍攝範圍：全景→全景範圍1、車牌→車牌範圍、球型→不加；手動加的範圍不動 */
-const CAM_RANGE={"全景":"全景範圍1","車牌":"車牌範圍"};
+const CAM_RANGE={"全景":"全景範圍1","車牌":"車牌範圍(圓)"};
 function syncCamRange(site,cam){
   if(!site||!cam||cam.type!=="cam"||!cam.aim) return;
   const want=CAM_RANGE[cam.kind||"全景"], r=site.devices.find(x=>x.type==="range"&&x.cam===cam.id);

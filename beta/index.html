@@ -2607,6 +2607,7 @@ function fieldPaneHtml(d){
     ${fx.msg?`<p class="msg ${fx.msg.kind}" style="margin:8px 0 0">${esc(fx.msg.text)}</p>`:""}
     <div class="row" style="margin-top:12px;gap:6px;justify-content:space-between"><button type="button" class="btn small ghost" data-fxreset>清空重填</button><button type="button" class="btn primary" data-fxadd ${fx.adding?"disabled":""}>${fx.adding?"加入中…":"✅ 加入圖面"}</button></div>
   </section>
+  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">📏 比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：依設備位置全部放進圖框）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn small primary" data-fxgo style="margin-left:auto">🗺️ 看圖面／下載 Visio</button></div></section>
   <section class="card" id="secField2" data-pane="field"><h3><span class="step">📋</span>已建立的附掛位置</h3>
     ${groups||`<p class="hint" style="margin:0">還沒有。設備填了「桿號／編號」就會出現在這裡。</p>`}
   </section>`;
@@ -2614,6 +2615,16 @@ function fieldPaneHtml(d){
 /* 有座標、地址空白時，自動帶入推估門牌（同一個 Nominatim 查詢，失敗就讓使用者自己填） */
 async function fxAutoAddr(fx){ if(!fx.fix||String(fx.addr||"").trim()||navigator.onLine===false||IN_ARTIFACT) return;
   try{ const a=await osmAddress(fx.fix.lat,fx.fix.lng); if(a&&state.fx===fx&&!String(fx.addr||"").trim()){ fx.addr=cleanTxt(a,100); const el=$("#fx-addr"); if(el&&document.activeElement!==el) el.value=fx.addr; } }catch(e){} }
+/* kani 2026-12-17：比例尺自動 — 依所有已定位設備（含路口中心）的範圍挑能全部放進圖框的最小比例尺；手動拉過比例尺就不再自動 */
+const FX_SCALE_MIN=100;
+function fxAutoScale(d){
+  if(!d||d.scaleManual) return null;
+  const box=(d.devices||[]).find(x=>x.type==="box"), o0=(d.frame&&isFinite(d.frame.e)&&isFinite(d.frame.n))?{e:+d.frame.e,n:+d.frame.n}:(box&&offsetM(d,box))||{e:0,n:0};
+  let far=Math.max(Math.abs(o0.e)/4.6,Math.abs(o0.n)/2.6);
+  (d.devices||[]).filter(isGpsDev).forEach(x=>{ const o=offsetM(d,x); if(o) far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
+  const want=Math.min(SCALE_MAX,Math.max(FX_SCALE_MIN,Math.ceil(far*5*1.2/SCALE_STEP)*SCALE_STEP));
+  if(want!==scaleOf(d)){ d.scaleM=want; return want; } return null;
+}
 function fxRender(){ const y=window.scrollY; renderEditor(); window.scrollTo({top:y}); }
 async function fxSavePhotos(dev, files, meta){
   let n=0; for(const f of files){ try{ const b=await shrinkPhoto(f), id="ph_"+uid(); await photoPut(id,b); dev.photos=photoIds(dev).concat([id]);
@@ -2643,10 +2654,11 @@ async function fxAdd(){
   devs.forEach(dv=>{ if(cor) dv.corner=cor; if(dv.type==="cam") syncCamRange(d,dv); });
   (d.devices||[]).forEach(r=>{ if(r.type==="range"&&r.auto&&devs.some(c=>c.id===r.cam)) r.corner=(devs.find(c=>c.id===r.cam)||{}).corner||r.corner; });
   const bx=devs.find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx);
-  else if(siteNew){ geoFill(d,d); setTimeout(()=>autoRoads(d),0); }
+  if(siteNew){ if(!bx) geoFill(d,d); state.coordMsg={kind:"ok",text:"已用第一個附掛位置的定位當作路口定位，自動查路型"}; setTimeout(()=>autoRoads(d),0); }   // 路口還沒定位：用這次的座標當路口點，並自動查路型
+  const sc=fxAutoScale(d);
   scheduleSave(); state.fx=fxNew(d.id,fx); state.fxAddrRes=null; fxRender();
   const nShots=Object.values(shots).reduce((a,x)=>a+((x&&x.files)||[]).length,0);
-  toast(`已加入「${no}」${devs.length} 個設備${nShots?"，照片存檔中…":""}${old?"（同編號已存在，一起歸在這個位置）":""}${fix?"":"；還沒定位，圖上先放在"+(CORNERS[fx.corner]||"東北角")}`);
+  toast(`已加入「${no}」${devs.length} 個設備${nShots?"，照片存檔中…":""}${old?"（同編號已存在，一起歸在這個位置）":""}${fix?"":"；還沒定位，圖上先放在"+(CORNERS[fx.corner]||"東北角")}${sc?`；比例尺自動調為 ${sc} 公尺`:""}`);
   if(!nShots){ fxDrop({shots}); return; }
   const main=devs.find(x=>x.type==="cam")||devs.find(x=>x.type==="box")||devs.find(x=>x.type==="ifbox")||devs[0];
   const meta=fix?{lat:fix.lat,lng:fix.lng,acc:fix.acc||null}:null; let np=0;
@@ -2664,7 +2676,7 @@ function fxLocateGroup(no){
   gpsFix(f=>{ if(state.draft!==d) return; list.forEach(x=>{ x.lat=f.lat; x.lng=f.lng; x.acc=f.accuracy; delete x.pos; delete x.llFrom; delete x.gps0; });
     const bx=list.find(x=>x.type==="box"); if(bx) afterDevFix(d,bx); else if(!hasCoord(d)){ d.lat=f.lat; d.lng=f.lng; d.gpsAcc=f.accuracy; delete d.center; geoFill(d,d); setTimeout(()=>autoRoads(d),0); }
     const c=cornerFromOffset(offsetM(d,list[0])); if(c) (d.devices||[]).forEach(x=>{ if(String(x.pole||"").trim()===no||list.some(cm=>cm.id===x.cam)) x.corner=c; });
-    scheduleSave(); fxRender(); toast(`「${no}」已定位（誤差約 ${f.accuracy} 公尺${f.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次，或到圖面拖到正確位置":""}）`); },
+    const sc=fxAutoScale(d); scheduleSave(); fxRender(); toast(`${sc?`比例尺自動調為 ${sc} 公尺；`:""}「${no}」已定位（誤差約 ${f.accuracy} 公尺${f.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次，或到圖面拖到正確位置":""}）`); },
     m=>toast(m+"；可以到圖面直接拖到正確位置"));
 }
 /* 拍照前（按下按鈕那一刻）先讀指北方向：iPhone 的方向權限必須在點擊時詢問 */
@@ -2688,7 +2700,7 @@ document.addEventListener("change", async e=>{
     if(h!=null) fxAim(d,cam,h); scheduleSave(); fxRender(); toast(h!=null?`已設定「${devLabel(d,cam)}」方向 ${hdgTxt(h)}${n?"，照片已存":""}`:"讀不到指北方向，照片已存；方向可以到圖面再轉"); return; }
 });
 document.addEventListener("click", e=>{
-  const t=e.target.closest&&e.target.closest("[data-fxmount],[data-fxq],[data-fxgps],[data-fxpaste],[data-fxaddr],[data-fxpick],[data-fxfixclr],[data-fxreset],[data-fxadd],[data-fxggps],[data-fxshotclr]"); if(!t||!state.draft) return;
+  const t=e.target.closest&&e.target.closest("[data-fxmount],[data-fxq],[data-fxgps],[data-fxpaste],[data-fxaddr],[data-fxpick],[data-fxfixclr],[data-fxreset],[data-fxadd],[data-fxggps],[data-fxshotclr],[data-fxautoscale],[data-fxgo]"); if(!t||!state.draft) return;
   const d=state.draft, fx=fxOf(d);
   if(t.dataset.fxmount!==undefined){ fx.mount=fx.mount===t.dataset.fxmount?"":t.dataset.fxmount; return fxRender(); }
   if(t.dataset.fxq){ const k=t.dataset.fxq; fx.qty[k]=Math.max(0,Math.min(FX_MAXQ,fxQ(fx,k)+(+t.dataset.s||0))); Object.keys(fx.shots).forEach(s=>{ const [sk,i]=s.split(":"); if(sk===k&&+i>=fx.qty[k]){ fxDrop({shots:{x:fx.shots[s]}}); delete fx.shots[s]; } }); return fxRender(); }
@@ -2703,6 +2715,8 @@ document.addEventListener("click", e=>{
   if(t.dataset.fxreset!==undefined){ fxDrop(fx); state.fx=fxNew(d.id,fx); state.fxAddrRes=null; return fxRender(); }
   if(t.dataset.fxadd!==undefined) return fxAdd();
   if(t.dataset.fxggps) return fxLocateGroup(t.dataset.fxggps);
+  if(t.dataset.fxautoscale!==undefined){ delete d.scaleManual; const sc=fxAutoScale(d); scheduleSave(); fxRender(); return toast(`比例尺改回自動：${scaleOf(d)} 公尺${sc?"":"（不用變）"}`); }
+  if(t.dataset.fxgo!==undefined){ setTab("map"); return; }
 });
 
 document.addEventListener("click", e=>{
@@ -3226,7 +3240,7 @@ document.addEventListener("input", e=>{
   if(el.id==="q"){ state.q=el.value; return renderList(); }
   if(el.id==="f-rot"){ if(!state.rotOn) return; return setMapRot(+el.value); }
   if(el.id==="f-scale"){ if(!state.scaleOn) return;
-    const v=Math.min(SCALE_MAX,Math.max(SCALE_MIN,Math.round(+el.value/SCALE_STEP)*SCALE_STEP)); state.draft.scaleM=v;
+    const v=Math.min(SCALE_MAX,Math.max(SCALE_MIN,Math.round(+el.value/SCALE_STEP)*SCALE_STEP)); state.draft.scaleM=v; state.draft.scaleManual=1;   // v106：手動調過就不再自動
     const lab=document.getElementById("scaleLab"); if(lab) lab.textContent=v+" 公尺";
     scheduleSave(); return refreshSoon();
   }

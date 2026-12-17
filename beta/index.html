@@ -2370,7 +2370,7 @@ async function loadRefs(site){
   return out;
 }
 function refsFor(site,onReady){
-  if(IN_ARTIFACT||!geomBase(site)||state.refOff) return null;
+  if(IN_ARTIFACT||!geomBase(site)||state.refOff||site.refHide) return null;
   const k=geomKey(site), c=refMem[k]; if(c) return c.pts||null;
   refMem[k]={pending:true};
   loadRefs(site).then(pts=>{ refMem[k]={pts}; onReady&&onReady(); }).catch(()=>{ delete refMem[k]; });
@@ -2382,6 +2382,7 @@ function refOverlay(d,L){
   state.refPts=[];
   return pts.map((r,i)=>{ const o=rotEN({e:r.e,n:r.n},L.rot||0), x=L.rcx+o.e/L.mPerIn, y=L.rcy+o.n/L.mPerIn;
     if(x<FR.x0+0.05||x>FR.x1-0.05||y<FR.y0+0.05||y>FR.y1-0.05) return "";
+    if((d.refUsed||[]).some(u=>Math.abs(u[0]-r.e)<1&&Math.abs(u[1]-r.n)<1)) return "";   // 已帶入的參考點變成真正的桿件元件，點不再顯示
     const [nm,col]=REF_KIND[r.k]||REF_KIND.t, on=state.refSel&&state.refSel.e===r.e&&state.refSel.n===r.n;
     state.refPts.push(r); const idx=state.refPts.length-1;
     return `<g data-ref="${idx}" style="cursor:pointer"><circle cx="${(x*S).toFixed(1)}" cy="${((H-y)*S).toFixed(1)}" r="${on?7:4.5}" fill="${col}" fill-opacity="${on?0.85:0.35}" stroke="${col}" stroke-width="1"/><circle class="hit" cx="${(x*S).toFixed(1)}" cy="${((H-y)*S).toFixed(1)}" r="11"/></g>`;
@@ -2390,8 +2391,8 @@ function refOverlay(d,L){
 function refBoxHtml(d){
   if(IN_ARTIFACT||!d||!geomBase(d)) return "";
   const c=refMem[geomKey(d)], n=c&&c.pts?c.pts.length:0, r=state.refSel;
-  const head=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:4px"><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="refOn" ${state.refOff?"":"checked"}> 顯示附近桿子參考點</label>${state.refOff?"":c&&c.pending?'<span class="hint" style="margin:0">讀取中…</span>':`<span class="hint" style="margin:0">${n?`${n} 個（<span style="color:${REF_KIND.t[1]}">●</span>台電桿 <span style="color:${REF_KIND.l[1]}">●</span>路燈 <span style="color:${REF_KIND.s[1]}">●</span>號誌），點一下看桿號`:"附近沒有資料"}</span>`}</div>`;
-  if(!r||state.refOff) return head;
+  const head=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:4px"><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="refOn" ${state.refOff||d.refHide?"":"checked"}> 顯示附近桿子參考點</label>${d.refHide&&!state.refOff?'<span class="hint" style="margin:0">出圖後已把沒用到的點拿掉，要再挑就打勾</span>':state.refOff?"":c&&c.pending?'<span class="hint" style="margin:0">讀取中…</span>':`<span class="hint" style="margin:0">${n?`${n} 個（<span style="color:${REF_KIND.t[1]}">●</span>台電桿 <span style="color:${REF_KIND.l[1]}">●</span>路燈 <span style="color:${REF_KIND.s[1]}">●</span>號誌），點一下看桿號`:"附近沒有資料"}</span>`}</div>`;
+  if(!r||state.refOff||d.refHide) return head;
   const [nm]=REF_KIND[r.k]||REF_KIND.t;
   return head+`<div class="msg" style="margin:4px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${esc(nm)}</b>${r.no?` 編號 <span class="mono">${esc(r.no)}</span>`:"（沒有編號）"}<small class="hint" style="margin:0">${esc(r.src)}，距路口 ${Math.round(Math.hypot(r.e,r.n))} m</small>
     <button type="button" class="btn small primary" id="refUse">✏️ 帶入自動畫</button><button type="button" class="btn small ghost" id="refClose">關閉</button></div>`;
@@ -2771,6 +2772,7 @@ function fxGenerate(d){
   fxSiteFromDevs(d);
   if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在④座標按 GPS 或貼座標"); setTab("map"); return; }
   const bx=(d.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx); else geoFill(d,d);
+  if((d.refUsed||[]).length){ d.refHide=1; state.refSel=null; }   // kani 2026-12-18：出圖後把沒點到的電桿／路燈參考點拿掉（用過參考點才收；勾「顯示附近桿子參考點」可再叫出來）
   const sc=fxAutoScale(d); scheduleSave(); renderEditor(); setTab("map");
   toast(`生成圖面中：查路型${sc?`、比例尺 ${sc} 公尺`:""}…`); autoRoads(d);
 }
@@ -3297,7 +3299,7 @@ document.addEventListener("click", e=>{
 document.addEventListener("input", e=>{ if(e.target.id==="adjSizeR") return adjSize(+e.target.value/100, false);
   if(e.target.id==="adjText") return adjText("text", e.target.value, false); });
 document.addEventListener("change", e=>{ if(e.target.id==="adjTsize") adjText("size", e.target.value, true); });
-document.addEventListener("change", e=>{ if(e.target.id==="refOn"){ state.refOff=!e.target.checked; state.refSel=null; refreshEditorBits(); } });   // kani 2026-12-17：參考點開關
+document.addEventListener("change", e=>{ if(e.target.id==="refOn"){ state.refOff=!e.target.checked; if(state.draft){ if(e.target.checked) delete state.draft.refHide; scheduleSave(); } state.refSel=null; refreshEditorBits(); } });   // kani 2026-12-17：參考點開關
 document.addEventListener("input", e=>{ if(e.target.id==="adjRot"){ const v=+e.target.value; adjDevs(state.draft).forEach(x=>{ x.rot=v; }); const g=$("#adjDeg"); if(g) g.textContent=v+"°"; const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); scheduleSave(); } });
 
 /* ---------- pop-up form right after a device is added ---------- */
@@ -3445,7 +3447,7 @@ document.addEventListener("click", async e=>{
   if(t.id==="refUse"&&state.draft&&state.refSel){ const d=state.draft, r=state.refSel, b=geomBase(d); if(!b) return;   // 帶入自動畫：種類、編號、座標
     const [bx,by]=wgsToTwd97(+b.lat,+b.lng), ll=twd97ToWgs(bx+r.e,by+r.n), fx=fxOf(d);
     fx.mount={t:"台電桿",l:"路燈桿",s:"號誌桿"}[r.k]||"其他桿"; if(r.no) fx.no=r.no;
-    fx.fix={lat:+(+ll[0]).toFixed(6),lng:+(+ll[1]).toFixed(6),src:"ref"}; fx.msg={kind:"ok",text:`已帶入參考點：${fx.mount}${r.no?" "+r.no:""}（座標取自${r.src}）。選好安裝設備後按「加入」`};
+    fx.fix={lat:+(+ll[0]).toFixed(6),lng:+(+ll[1]).toFixed(6),src:"ref"}; d.refUsed=(d.refUsed||[]).concat([[r.e,r.n]]).slice(-200); scheduleSave(); fx.msg={kind:"ok",text:`已帶入參考點：${fx.mount}${r.no?" "+r.no:""}（座標取自${r.src}）。選好安裝設備後按「加入」`};
     state.refSel=null; renderEditor(); setTab("field"); return; }
   if(t.id==="btnBackup"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");

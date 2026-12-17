@@ -1041,9 +1041,10 @@ function renderEditor(){
 
   <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px"><span class="step">5</span>配置圖預覽<button class="btn small ghost" type="button" id="btnHelp" style="margin-left:auto;min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
     <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
-    ${roadWarnHtml(d)}
+    <div id="roadWarn">${roadWarnHtml(d)}</div>
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
+    <div id="refBox">${refBoxHtml(d)}</div>
     <div id="panBox">${panHtml(d)}</div>
     <div class="mapctl">   <!-- kani 2026-12-11: 拖底圖 above 比例尺, everything tighter so the 圖面 tab fits one screen -->
     <div class="mrow"><label for="f-scale">比例尺 <b id="scaleLab">${scaleOf(d)} 公尺</b></label>
@@ -1125,6 +1126,8 @@ function refreshEditorBits(){
   const h=$(".ed-head h2"); if(h) h.textContent=d.name||"未命名路口";
   const tb=$("#todoBar"); if(tb) tb.innerHTML=todoHtml(d);
   const p=$("#paper"); if(p) p.innerHTML=paperHtml(d);
+  const rb=$("#refBox"); if(rb) rb.innerHTML=refBoxHtml(d);
+  const rw=$("#roadWarn"); if(rw) rw.innerHTML=roadWarnHtml(d);   // 道路線讀完後提示跟著更新
   const aj=$("#adj"); if(aj) aj.innerHTML=adjHtml(d);
   const pb=$("#panBox"); if(pb && !panDrag) pb.innerHTML=panHtml(d);
   const x=$("#xroads"); if(x) x.innerHTML=xmapRoads(d);
@@ -1521,6 +1524,7 @@ function layoutCore(site, map, refP){
         const sh=t1>=0?(t1+t2)/2:Math.min(b.w,b.h)*0.42; c0={x:c0.x+ux*sh,y:c0.y+uy*sh}; onRd=t1>=0; } }   // kani 2026-12-14: auto range sits in front of the lens
       x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,c0.x-b.w/2)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,c0.y-b.h/2)); }
     const st=items.length; place(b,x0,y0); blkInfo[d.id].range=true; const added=items.splice(st);
+    if(d.auto&&(RANGES[d.rk]||{}).kind==="車牌"&&!hasRot(d)){ const it=added.find(i=>i.kind==="master"); if(it){ let an=0; if(onRd){ const a=roadDir(it.x,it.y); if(a!=null){ an=a; while(an>Math.PI/4) an-=Math.PI/2; while(an<=-Math.PI/4) an+=Math.PI/2; } } it.angle=an; } }   // kani 2026-12-17：車牌範圍不跟鏡頭轉，方框對齊道路（邊跟道路平行／垂直），看起來整齊
     if(onRd&&(RANGES[d.rk]||{}).kind!=="車牌"){ const it=added.find(i=>i.kind==="master"), a=it&&roadDir(it.x,it.y); if(it&&a!=null){ const L=it.w*1.3, S2=it.h*0.62; let an=a; if(an>Math.PI/2) an-=Math.PI; if(an<-Math.PI/2) an+=Math.PI; it.w=L; it.h=S2; it.angle=an; if(it.text&&String(it.text).trim()){ added.push({kind:"text",x:it.x,y:it.y,w:0.5,h:0.24,text:it.text,size:it.size||12,color:INK,align:"center",name:"範圍編號",blk:it.blk}); it.text=" "; } } }   // kani 2026-12-17（範例圖）：路上的範圍畫成順著道路的橢圓，編號在中間
     items.splice(devStart,0,...added);
   });
@@ -2298,7 +2302,9 @@ async function fetchRoads(lat,lng,radius){
     return j;
   }
   if(navigator.onLine===false){ const e=new Error("offline"); e.kind="offline"; throw e; }
-  const q=`[out:json][timeout:25];way(around:${R},${(+lat).toFixed(6)},${(+lng).toFixed(6)})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];out geom;`;
+  const ll=`${(+lat).toFixed(6)},${(+lng).toFixed(6)}`;
+  const q=R>200?`[out:json][timeout:25];(way(around:${R},${ll})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];node(around:300,${ll})[highway~"^(traffic_signals|street_lamp)$"];);out geom;`   // kani 2026-12-17：順便抓 300 m 內的號誌、路燈（參考點）
+    :`[out:json][timeout:25];way(around:${R},${ll})[highway~"^(${Object.keys(HW_RANK).join("|")})$"];out geom;`;
   const ctls=[];
   const one=async u=>{
     const ctl=new AbortController(), t=setTimeout(()=>{ ctl.timedOut=true; ctl.abort(); },20000); ctls.push(ctl);
@@ -2342,6 +2348,51 @@ function roadWarnHtml(d){
   const err=state.roadMsg&&state.roadMsg.kind==="err"?state.roadMsg.text:"";
   const what=!d.roadAuto&&!hasGeom?"還沒查到實際道路，圖上是<b>示意十字路口</b>":!d.roadAuto?"路型還沒判斷（圖上道路線是實際的）":g&&g.pending?"實際道路線讀取中…":"實際道路線沒讀到，圖上是示意路型";
   return `<p class="msg warn" style="margin:4px 0 0">⚠️ ${what}。${err?esc(err)+" ":""}<button type="button" class="btn small" id="btnRoadAuto2" style="min-height:30px;margin-left:4px">🔄 重新查詢路型</button></p>`;
+}
+/* ---------- kani 2026-12-17：附近桿子參考點（台電電桿＋路燈開放資料，另加 OpenStreetMap 號誌／路燈） ----------
+   開放資料由 GitHub 每月切成 1 公里方格小檔（refpts/），只讀定位點附近的 1～4 格；只畫在預覽圖上（不進 Visio／PNG），點一下可帶入自動畫 */
+const REF_R=300, REFPTS_URL=new URL((/\/beta\//.test(location.pathname)?"../":"./")+"refpts/",location.href).href, refTileMem={}, refMem={};
+const REF_KIND={t:["台電桿","#8A6D3B"],l:["路燈","#2F7D9A"],s:["號誌","#B5473A"]};
+function refTile(k){ if(!refTileMem[k]) refTileMem[k]=fetch(REFPTS_URL+k+".json").then(r=>r.ok?r.json():[]).then(a=>Array.isArray(a)?a:[]).catch(()=>{ setTimeout(()=>{ delete refTileMem[k]; },30000); return []; }); return refTileMem[k]; }
+async function loadRefs(site){
+  const b=geomBase(site); if(!b) return [];
+  const [bx,by]=wgsToTwd97(+b.lat,+b.lng), keys=[];
+  for(let tx=Math.floor((bx-REF_R)/1000);tx<=Math.floor((bx+REF_R)/1000);tx++) for(let ty=Math.floor((by-REF_R)/1000);ty<=Math.floor((by+REF_R)/1000);ty++) keys.push([tx,ty]);
+  const out=[];
+  (await Promise.all(keys.map(([tx,ty])=>refTile(tx+"_"+ty).then(a=>a.map(r=>({k:r[0],x:tx*1000+r[1],y:ty*1000+r[2],no:String(r[3]||"")}))))))
+    .flat().forEach(r=>{ const e=r.x-bx, n=r.y-by; if(Math.hypot(e,n)<=REF_R) out.push({k:r.k,e,n,no:r.no,src:"開放資料"}); });
+  // OpenStreetMap 號誌、路燈（同一次道路查詢帶回來的，不另外查）；離開放資料的點 3 m 內視為同一支
+  try{ const near=waysMem.find(x=>distM(x.lat,x.lng,+b.lat,+b.lng)<=120); const j=near?await near.p:null;
+    ((j&&j.elements)||[]).filter(e=>e.type==="node"&&e.tags&&isFinite(e.lat)).forEach(e=>{ const k=e.tags.highway==="traffic_signals"?"s":"l", t=wgsToTwd97(e.lat,e.lon), ee=t[0]-bx, nn=t[1]-by;
+      if(Math.hypot(ee,nn)<=REF_R&&!out.some(o=>Math.hypot(o.e-ee,o.n-nn)<3)) out.push({k,e:ee,n:nn,no:e.tags.ref||"",src:"OpenStreetMap"}); }); }catch(e){}
+  return out;
+}
+function refsFor(site,onReady){
+  if(IN_ARTIFACT||!geomBase(site)||state.refOff) return null;
+  const k=geomKey(site), c=refMem[k]; if(c) return c.pts||null;
+  refMem[k]={pending:true};
+  loadRefs(site).then(pts=>{ refMem[k]={pts}; onReady&&onReady(); }).catch(()=>{ delete refMem[k]; });
+  return null;
+}
+function refOverlay(d,L){
+  const pts=refsFor(d,()=>{ if(state.draft&&state.draft.id===d.id) refreshEditorBits(); }); if(!pts||!pts.length) return "";
+  const S=100, H=L.H, b=geomBase(d); if(!b) return "";
+  state.refPts=[];
+  return pts.map((r,i)=>{ const o=rotEN({e:r.e,n:r.n},L.rot||0), x=L.rcx+o.e/L.mPerIn, y=L.rcy+o.n/L.mPerIn;
+    if(x<FR.x0+0.05||x>FR.x1-0.05||y<FR.y0+0.05||y>FR.y1-0.05) return "";
+    const [nm,col]=REF_KIND[r.k]||REF_KIND.t, on=state.refSel&&state.refSel.e===r.e&&state.refSel.n===r.n;
+    state.refPts.push(r); const idx=state.refPts.length-1;
+    return `<g data-ref="${idx}" style="cursor:pointer"><circle cx="${(x*S).toFixed(1)}" cy="${((H-y)*S).toFixed(1)}" r="${on?7:4.5}" fill="${col}" fill-opacity="${on?0.85:0.35}" stroke="${col}" stroke-width="1"/><circle class="hit" cx="${(x*S).toFixed(1)}" cy="${((H-y)*S).toFixed(1)}" r="11"/></g>`;
+  }).join("");
+}
+function refBoxHtml(d){
+  if(IN_ARTIFACT||!d||!geomBase(d)) return "";
+  const c=refMem[geomKey(d)], n=c&&c.pts?c.pts.length:0, r=state.refSel;
+  const head=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:4px"><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="refOn" ${state.refOff?"":"checked"}> 顯示附近桿子參考點</label>${state.refOff?"":c&&c.pending?'<span class="hint" style="margin:0">讀取中…</span>':`<span class="hint" style="margin:0">${n?`${n} 個（<span style="color:${REF_KIND.t[1]}">●</span>台電桿 <span style="color:${REF_KIND.l[1]}">●</span>路燈 <span style="color:${REF_KIND.s[1]}">●</span>號誌），點一下看桿號`:"附近沒有資料"}</span>`}</div>`;
+  if(!r||state.refOff) return head;
+  const [nm]=REF_KIND[r.k]||REF_KIND.t;
+  return head+`<div class="msg" style="margin:4px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${esc(nm)}</b>${r.no?` 編號 <span class="mono">${esc(r.no)}</span>`:"（沒有編號）"}<small class="hint" style="margin:0">${esc(r.src)}，距路口 ${Math.round(Math.hypot(r.e,r.n))} m</small>
+    <button type="button" class="btn small primary" id="refUse">✏️ 帶入自動畫</button><button type="button" class="btn small ghost" id="refClose">關閉</button></div>`;
 }
 /* returns the cached road lines now (or null) and fetches them in the background once */
 function roadGeomFor(site, onReady){
@@ -3009,7 +3060,7 @@ function paperHtml(d){
     const pad=0.1, x=(b.x0-pad)*S, y=(H-(b.y0+b.h+pad))*S, w=(b.w+2*pad)*S, h=(b.h+2*pad)*S;
     return `<rect class="hit" data-blk="${esc(k)}" x="${x}" y="${y}" width="${w}" height="${h}"/>`+(state.adjSel===k?`<rect class="selbox" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>`:"");
   }).join("");
-  return svg.replace(/<\/svg>$/, extra+"</svg>");
+  return svg.replace(/<\/svg>$/, refOverlay(d,L)+extra+"</svg>");
 }
 function adjDevs(d){ const L=state.lastL, b=L&&L.blocks&&L.blocks[state.adjSel]; return b?b.devIds.map(id=>d.devices.find(x=>x.id===id)).filter(Boolean):[]; }
 /* kani 2026-12-04: 拖底圖 — slide the roads + NLSC map under the devices to line them up */
@@ -3116,6 +3167,8 @@ function adjRotate(val, abs){
   document.addEventListener("pointerdown", e=>{
     if(state.panMap && state.draft){ const sv=e.target.closest&&e.target.closest("#paper svg"); if(sv){ const p=svgPt(sv,e); if(!p) return;
       const o=state.draft.mapOff||{}; panDrag={svg:sv,x:p.x,y:p.y,e0:+o.e||0,n0:+o.n||0,id:e.pointerId}; try{ sv.setPointerCapture(e.pointerId); }catch(_){} e.preventDefault(); return; } }
+    const rf=e.target.closest&&e.target.closest("#paper [data-ref]");
+    if(rf){ const r=(state.refPts||[])[+rf.dataset.ref]; if(r){ state.refSel=r; refreshEditorBits(); } e.preventDefault(); return; }
     const el=e.target.closest&&e.target.closest("#paper [data-blk]"); if(!el) return;
     const svg=el.ownerSVGElement||el.closest("svg"), p=svgPt(svg,e); if(!p) return;
     drag={key:pickBlk(el.getAttribute("data-blk"),p), svg, x:p.x, y:p.y, dx:0, dy:0, id:e.pointerId, moved:false};
@@ -3174,6 +3227,7 @@ document.addEventListener("click", e=>{
 document.addEventListener("input", e=>{ if(e.target.id==="adjSizeR") return adjSize(+e.target.value/100, false);
   if(e.target.id==="adjText") return adjText("text", e.target.value, false); });
 document.addEventListener("change", e=>{ if(e.target.id==="adjTsize") adjText("size", e.target.value, true); });
+document.addEventListener("change", e=>{ if(e.target.id==="refOn"){ state.refOff=!e.target.checked; state.refSel=null; refreshEditorBits(); } });   // kani 2026-12-17：參考點開關
 document.addEventListener("input", e=>{ if(e.target.id==="adjRot"){ const v=+e.target.value; adjDevs(state.draft).forEach(x=>{ x.rot=v; }); const g=$("#adjDeg"); if(g) g.textContent=v+"°"; const p=$("#paper"); if(p) p.innerHTML=paperHtml(state.draft); scheduleSave(); } });
 
 /* ---------- pop-up form right after a device is added ---------- */
@@ -3317,6 +3371,12 @@ document.addEventListener("click", async e=>{
   }
   if(t.id==="btnMapDel") return removeMap();
   if(t.id==="btnRoadAuto"||t.id==="btnRoadAuto2") return autoRoads(state.draft);
+  if(t.id==="refClose"){ state.refSel=null; return refreshEditorBits(); }
+  if(t.id==="refUse"&&state.draft&&state.refSel){ const d=state.draft, r=state.refSel, b=geomBase(d); if(!b) return;   // 帶入自動畫：種類、編號、座標
+    const [bx,by]=wgsToTwd97(+b.lat,+b.lng), ll=twd97ToWgs(bx+r.e,by+r.n), fx=fxOf(d);
+    fx.mount={t:"台電桿",l:"路燈桿",s:"號誌桿"}[r.k]||"其他桿"; if(r.no) fx.no=r.no;
+    fx.fix={lat:+(+ll[0]).toFixed(6),lng:+(+ll[1]).toFixed(6),src:"ref"}; fx.msg={kind:"ok",text:`已帶入參考點：${fx.mount}${r.no?" "+r.no:""}（座標取自${r.src}）。選好安裝設備後按「加入」`};
+    state.refSel=null; renderEditor(); setTab("field"); return; }
   if(t.id==="btnBackup"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");
     return offer(`路口資料備份_${stamp()}.json`, await backupJsonFull());

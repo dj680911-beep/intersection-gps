@@ -1,0 +1,22 @@
+# kani 2026-12-17：每月自動更新「附近桿子參考點」資料（台電電桿＋臺北／新北路燈開放資料）
+name: 更新桿子參考點資料
+on:
+  schedule:
+    - cron: "17 19 6 * *"   # 每月 7 日 03:17（台灣時間）
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+      - name: 下載並切成小檔
+        run: python3 tools/build_refpoints.py
+      - name: 有變動才存檔
+        run: |
+          git add -A refpts
+          if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
+          git -c user.name="github-actions[bot]" -c user.email="41898+github-actions[bot]@users.noreply.github.com" commit -m "自動更新桿子參考點資料 $(date +%F)"
+          git push

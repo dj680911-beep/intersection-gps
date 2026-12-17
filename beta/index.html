@@ -1367,7 +1367,8 @@ function layoutCore(site, map, refP){
     T(nx0,ny0,0.2,0.16,"N",{size:9,bold:true,color:"#1F5FD1",name:"指北"}); }   // the letter stays upright
   // device blocks per corner
   // kani 2026-12-02: symbols packed tight — symbols packed tight, touching with a slight overlap (was ≈0.2" apart)
-  const SYM_GAP=-0.02, BLK_GAP=0.08, POLE_D=0.26;   // kani 2026-12-11: 0.08" between symbol groups   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
+  const SYM_GAP=-0.02, BLK_GAP=0.08, POLE_D=0.26;
+  const mountW=g=>{ const mt=(g.find(v=>v.mount)||{}).mount; return MOUNT_MID[mt]==="73"?VTPL.masters["73"].w:POLE_D; };   // kani 2026-12-17：民宅類附掛位置用原尺寸虛線方格   // kani 2026-12-11: 0.08" between symbol groups   // kani 2026-12-04: separate symbols get a small gap so each can be picked and dragged   // kani: a slight overlap is fine
   const camW=d=>VTPL.masters[camMid(d.kind)].w, devW=d=>{ if(d.type==="label") return labelWH(d)[0]; if(d.type==="cop") return VTPL.masters["63"].w+0.29; const mid={box:"22",ifbox:"72",net:"24"}[d.type]; const t=TYPES[d.type]||{}; if(d.type==="range"){ const r=RANGES[d.rk]||RANGES["全景範圍1"]; return VTPL.masters[r.mid].w*(r.k||1); } return mid?VTPL.masters[mid].w:t.mid?Math.max(VTPL.masters[t.mid].w,0.5,POLE_TXT.includes(d.type)&&String(d.text||"").trim()?Math.min(2.4,txtW(d.text.trim(),6)):0):0.5; };
   const blocks={NW:[],NE:[],SW:[],SE:[],C:[]}, fixed=[];
   const atGps=(b,list)=>{ const os=list.map(d=>offs[d.id]).filter(Boolean); if(!os.length) return false; b.e=os.reduce((a,o)=>a+o.e,0)/os.length; b.n=os.reduce((a,o)=>a+o.n,0)/os.length; fixed.push(b); return true; };
@@ -1378,7 +1379,7 @@ function layoutCore(site, map, refP){
     manualB.push([b,Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,x)),Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,y)),x,y]); return true; };
   // kani 2026-12-04: cameras on the same 桿 stay one group; cameras without a 桿號 are separate symbols (each can be dragged on its own)
   ci.keys.forEach(k=>{ const g0=ci.groups[k], isPole=k.startsWith("p:");
-    (isPole?[g0]:g0.map(d=>[d])).forEach(g=>{ const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:isPole?k.slice(2):"",w:(isPole?POLE_D+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; sizeB(b); if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); }); });
+    (isPole?[g0]:g0.map(d=>[d])).forEach(g=>{ const corner=g[0].corner||"NE"; const b={kind:"camgroup",key:g[0].id,devs:g,pole:isPole?k.slice(2):"",w:(isPole?mountW(g)+SYM_GAP:0)+g.reduce((a,d)=>a+camW(d),0)+SYM_GAP*(g.length-1),h:0.66}; sizeB(b); if(!isManual(b,g)&&!atGps(b,g)) (blocks[corner]||blocks.NE).push(b); }); });
   const devStart=items.length, ranges=[];
   [...(site.devices||[])].filter(d=>!(d._locating&&!hasCoord(d))&&d.type!=="cam"&&(d.type!=="range"||!ranges.push(d))).sort((a,b)=>TYPE_ORDER.indexOf(a.type)-TYPE_ORDER.indexOf(b.type))
     .forEach(d=>{ const b={kind:"dev",key:d.id,dev:d,w:devW(d),h:d.type==="label"?labelWH(d)[1]:0.42};
@@ -1430,12 +1431,12 @@ function layoutCore(site, map, refP){
     }
     let x=x0;
     if(b.pole){
-      const mt=(b.devs.find(v=>v.mount)||{}).mount||"", mmid=MOUNT_MID[mt], ppr=[["桿號",b.pole]].concat(mt?[["附掛種類",mt]]:[]);   // kani 2026-12-17 v106：依附掛種類換成圖示庫元件
-      if(mmid){ const m=VTPL.masters[mmid], k=Math.min(POLE_D/m.w,POLE_D/m.h); items.push(mShape(mmid,x+POLE_D/2,y0+0.2,Object.assign({w:m.w*k,h:m.h*k,name:"附掛-"+b.pole,props:ppr},MOUNT_GLYPH[mt]?{glyph:MOUNT_GLYPH[mt]}:{},mmid==="73"?{text:MOUNT_TXT[mt]||"民宅",size:5,fontPt:5}:{}))); }
-      else if(MOUNT_TXT[mt]) items.push({kind:"rect",x:x+POLE_D/2,y:y0+0.2,w:POLE_D,h:POLE_D,fill:"#FFFFFF",stroke:INK,lw:0.75,text:MOUNT_TXT[mt],size:5.5,bold:true,name:"附掛-"+b.pole,props:ppr});
-      else items.push({kind:"ellipse",x:x+POLE_D/2,y:y0+0.2,w:POLE_D,h:POLE_D,fill:"#FFE14D",stroke:INK,lw:0.75,text:"桿",size:7,bold:true,name:"桿-"+b.pole,props:ppr});
-      T(x+POLE_D/2,y0+0.02,0.7,0.14,b.pole,{size:6.5,color:RED,name:"桿號"});
-      x+=POLE_D+SYM_GAP;
+      const mt=(b.devs.find(v=>v.mount)||{}).mount||"", mmid=MOUNT_MID[mt], ppr=[["桿號",b.pole]].concat(mt?[["附掛種類",mt]]:[]), pw=mountW(b.devs);   // kani 2026-12-17 v106：依附掛種類換成圖示庫元件
+      if(mmid==="73"){ const m=VTPL.masters["73"]; items.push(mShape("73",x+pw/2,y0+0.33,{text:MOUNT_TXT[mt]||"民宅",size:8,fontPt:8,name:"附掛-"+b.pole,props:ppr})); T(x+pw/2,y0+0.33-m.h/2-0.08,Math.max(0.7,pw),0.14,b.pole,{size:6.5,color:RED,name:"桿號"}); }
+      else { if(mmid){ const m=VTPL.masters[mmid], k=Math.min(POLE_D/m.w,POLE_D/m.h); items.push(mShape(mmid,x+POLE_D/2,y0+0.2,Object.assign({w:m.w*k,h:m.h*k,name:"附掛-"+b.pole,props:ppr},MOUNT_GLYPH[mt]?{glyph:MOUNT_GLYPH[mt]}:{}))); }
+        else items.push({kind:"ellipse",x:x+POLE_D/2,y:y0+0.2,w:POLE_D,h:POLE_D,fill:"#FFE14D",stroke:INK,lw:0.75,text:"桿",size:7,bold:true,name:"桿-"+b.pole,props:ppr});
+        T(x+POLE_D/2,y0+0.02,0.7,0.14,b.pole,{size:6.5,color:RED,name:"桿號"}); }
+      x+=pw+SYM_GAP;
     }
     b.devs.forEach(d=>{ const w=camW(d); items.push(rot(camShape(site,d,ci.info[d.id],x+w/2,y0+0.33),d)); x+=w+SYM_GAP; });
   };
@@ -2665,6 +2666,9 @@ async function fxAdd(){
     if(type!=="box"&&place) dv.place=place; if(addr&&isGpsDev(dv)) dv.addr=addr; if(COUNT_TYPES.includes(type)) dv.qty=1;
     if(fix&&isGpsDev(dv)){ dv.lat=+(+fix.lat).toFixed(6); dv.lng=+(+fix.lng).toFixed(6); if(fix.acc) dv.acc=fix.acc; if(fix.src!=="gps") dv.llFrom=fix.src; }
     devs.push(dv); } });
+  // kani 2026-12-17：這個位置沒有攝影機時，另外放一個附掛種類的元件（民宅類＝民宅虛線方格），圖上才看得到
+  if(!devs.some(x=>x.type==="cam")){ const lt=({"中華桿":"cht","路燈桿":"lamp","台電桿":"tpc","引電桿":"lead","號誌桿":"sig"})[mount]||(MOUNT_MID[mount]==="73"?"house":"");
+    if(lt&&TYPES[lt]){ const lm={id:uid(),type:lt,pole:no,mount,corner:CORNERS[fx.corner]?fx.corner:"NE"}; if(lt==="house") lm.place=mount==="民宅"?(place||"民宅"):mount; else if(place) lm.place=place; devs.push(lm); } }
   // 先把設備放上圖面、表單清空（可以馬上填下一個），照片在背景存
   const d0=d, shots=fx.shots;
   const old=fxGroups(d).some(([p])=>p===no);

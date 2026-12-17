@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口繪圖程式</title><meta name="claude:search" content="路口監視設備的現場勘查紀錄工具。逐一新增路口，標記機箱、攝影機、介面箱等設備位置，產生 Visio 配置圖與繪圖總表 Excel，並可上傳到雲端資料夾。介面為藍色系的現場筆記本風格，手機與桌面皆可使用，也稱路口繪圖程式。">
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><script>/* 資安 v105：只在 GitHub 版（與本機測試）加內容安全政策，限制程式只能連到下列網站 */(function(h){if(/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(h)){var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="default-src 'self'; script-src 'self' 'unsafe-inline' https://dj680911-beep.github.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://dj680911-beep.github.io; font-src 'self' data: https://fonts.gstatic.com https://dj680911-beep.github.io; img-src 'self' data: blob: https:; connect-src 'self' data: blob: https://dj680911-beep.github.io https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org https://api.nlsc.gov.tw https://wmts.nlsc.gov.tw https://maps.nlsc.gov.tw https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://overpass.osm.jp https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";document.head.appendChild(m);}})(location.hostname);</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口繪圖程式</title><meta name="claude:search" content="路口監視設備的現場勘查紀錄工具。逐一新增路口，標記機箱、攝影機、介面箱等設備位置，產生 Visio 配置圖與繪圖總表 Excel，並可上傳到雲端資料夾。介面為藍色系的現場筆記本風格，手機與桌面皆可使用，也稱路口繪圖程式。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -361,13 +361,14 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
         <ol class="hint" style="padding-left:18px;line-height:1.6">
           <li>用電腦打開「繪圖總表」試算表 → <b>擴充功能 › Apps Script</b>。</li>
           <li>把原本的內容<b>全部刪掉</b>，貼上程式碼（按下方「複製程式碼」），按 💾 儲存。</li>
-          <li>上方函式選單選 <b>testDrive</b> → 按 <b>▶ 執行</b>，依畫面授權（雲端硬碟權限，只要一次）。</li>
+          <li>上方函式選單選 <b>testDrive</b> → 按 <b>▶ 執行</b>，依畫面授權（雲端硬碟權限，只要一次）。下方「執行紀錄」會出現一串<b>驗證碼</b>，先複製起來。</li>
           <li><b>第一次</b>：部署 › 新增部署作業 → 網頁應用程式，執行身分「我」，誰可以存取「<b>所有人</b>」→ 部署。<br><b>已部署過</b>：部署 › <b>管理部署作業</b> › ✏️ 編輯 › 版本選「<b>新版本</b>」→ 部署（網址不變）。</li>
-          <li>網址（結尾是 <b>/exec</b>，不是 /dev）貼到下面，按「儲存並測試」。</li>
+          <li>網址（結尾是 <b>/exec</b>，不是 /dev）和<b>驗證碼</b>貼到下面，按「儲存並測試」。</li>
         </ol>
         <div class="row"><button class="btn small" type="button" id="btnCopyGas">複製程式碼</button></div>
         <textarea id="gasCode" readonly rows="4" style="width:100%;margin-top:6px;font:11px/1.4 ui-monospace,monospace" aria-label="Apps Script 程式碼"></textarea>
         <input id="f-gasurl" type="url" style="width:100%;margin-top:6px" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="off">
+        <input id="f-gastoken" type="password" style="width:100%;margin-top:6px" placeholder="驗證碼（testDrive 執行紀錄裡那一串）" autocomplete="off" spellcheck="false" aria-label="Apps Script 驗證碼">
         <div class="row" style="margin-top:6px"><button class="btn small primary" type="button" id="btnGasSave">儲存並測試</button><button class="btn small ghost" type="button" id="btnGasOff">停用</button></div>
         <ul class="diag" id="gasDiag" hidden></ul>
       </details>
@@ -417,8 +418,11 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
  *   沒指定資料夾時會在你的雲端硬碟自動建立「路口繪圖資料」。
  *   想存到指定資料夾：左側 ⚙️ 專案設定 › 指令碼屬性 › 新增「FOLDER_ID」，值＝資料夾網址最後那一段 ID。
  *   之後「部署 > 管理部署作業 > ✏️ 編輯 > 版本：新版本 > 部署」，網址不變。
+ * 【資安 v5】執行 testDrive 後，執行紀錄會顯示「驗證碼」，貼到工具的「驗證碼」欄。
+ *   沒有驗證碼的請求一律拒絕，別人就算拿到網址也不能寫入或上傳。驗證碼存在指令碼屬性 TOKEN，不寫在程式裡。
+ *   想換一組：在指令碼屬性刪掉 TOKEN，再執行一次 testDrive。
  */
-var VERSION = 4;                             // 工具用來確認程式碼是不是最新版
+var VERSION = 5;                             // 工具用來確認程式碼是不是最新版
 var SHEET = '工作表1';                       // 總表工作表名稱（找不到時用第一個工作表）
 var KEY_HDR = '路口識別碼（自動，勿改）';     // 工具自動使用，請勿修改
 var FOLDER_NAME = '路口繪圖資料';            // 沒設定 FOLDER_ID 時自動建立的資料夾名稱
@@ -450,7 +454,22 @@ function doGet() {
 }
 
 // 在編輯器選這個函式按 ▶ 執行，可授權雲端硬碟並確認（或建立）存放資料夾
+function token_() {
+  var pr = PropertiesService.getScriptProperties(), t = pr.getProperty('TOKEN');
+  if (!t) { t = Utilities.getUuid().replace(/-/g, '') + Utilities.getUuid().replace(/-/g, ''); pr.setProperty('TOKEN', t); }
+  return t;
+}
+function sameStr_(a, b) {                     // 逐字比對，不提早結束
+  a = String(a || ''); b = String(b || '');
+  if (!a || a.length !== b.length) return false;
+  var d = 0; for (var i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return d === 0;
+}
+// 以 = + - @ 開頭的文字會被試算表當成公式執行，前面加 ' 當成純文字
+function safe_(v) { return (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) ? "'" + v : v; }
+
 function testDrive() {
+  Logger.log('驗證碼（貼到工具的「驗證碼」欄）：' + token_());
   var fd = folder_();
   Logger.log('雲端資料夾 OK：' + fd.getName() + '  ' + fd.getUrl());
   Logger.log('總表：' + SpreadsheetApp.getActiveSpreadsheet().getUrl());
@@ -463,6 +482,9 @@ function doPost(e) {
   lock.waitLock(30000);
   try {
     var p = JSON.parse(e.postData.contents);
+    var tk = PropertiesService.getScriptProperties().getProperty('TOKEN');
+    if (!tk) return out_({ ok: false, version: VERSION, error: '還沒產生驗證碼：請在 Apps Script 編輯器選 testDrive 按 ▶ 執行一次，把執行紀錄裡的驗證碼貼到工具' });
+    if (!p || !sameStr_(p.token, tk)) return out_({ ok: false, version: VERSION, badToken: true, error: '驗證碼不對，已拒絕（請到「⚙️ 設定／檢查雲端連線」貼上正確的驗證碼）' });
     if (p.upload) {                                 // 一鍵上傳：檔案存進雲端資料夾
       var fd;
       try { fd = folder_(); }
@@ -525,7 +547,7 @@ function doPost(e) {
       var id = String(s.id);
       incoming[id] = (s.rows || []).map(function (r) {
         var a = []; for (var i = 0; i < width; i++) a.push('');
-        map.forEach(function (ci, i) { if (ci >= 0 && r[i] !== null && r[i] !== undefined && r[i] !== '') a[ci] = r[i]; });
+        map.forEach(function (ci, i) { if (ci >= 0 && r[i] !== null && r[i] !== undefined && r[i] !== '') a[ci] = safe_(r[i]); });
         a[key] = id;
         return a;
       });
@@ -543,7 +565,7 @@ function doPost(e) {
         if (incoming[id] && !done[id]) { outRows = outRows.concat(incoming[id]); done[id] = true; }
         return;                                   // drop the old rows of this 路口
       }
-      if (r.some(function (v) { return v !== '' && v !== null; })) outRows.push(r);
+      if (r.some(function (v) { return v !== '' && v !== null; })) outRows.push(r.map(safe_));
     });
     order.forEach(function (id) { if (!done[id]) outRows = outRows.concat(incoming[id]); });
     if (num >= 0) outRows.forEach(function (r, i) { r[num] = i + 1; });   // 有「編號」欄才逐列編號
@@ -552,7 +574,8 @@ function doPost(e) {
     if (outRows.length) sh.getRange(3, 1, outRows.length, width).setValues(outRows);
     return out_({ ok: true, version: VERSION, rows: outRows.length, sheetUrl: ssUrl });
   } catch (err) {
-    return out_({ ok: false, error: String(err && err.message || err) });
+    console.error(err);                           // 詳細原因只留在 Apps Script 執行紀錄
+    return out_({ ok: false, error: '處理失敗，請到 Apps Script「執行作業」查看原因' });
   } finally {
     lock.releaseLock();
   }
@@ -568,9 +591,11 @@ function out_(o) {
 /* ---------- constants ---------- */
 const IN_ARTIFACT = !!(window.claude && window.claude.use);
 /* kani 2026-12-04 ④: Excel / Visio libraries are fetched only when needed, so the tool opens faster */
-const LIBS={jszip:["JSZip","https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"],exceljs:["ExcelJS","https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"],leaflet:["L","https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"]}, libP={};
-function needLib(n){ const [g,src]=LIBS[n]; if(window[g]) return Promise.resolve(); if(libP[n]) return libP[n];
-  return libP[n]=new Promise((res,rej)=>{ const el=document.createElement("script"); el.src=src; el.async=true;
+/* 資安 v105：程式庫改放在自己的 GitHub Pages（/lib/，從 npm 官方套件取出並核對過），加 SRI 完整性檢查，被竄改就不執行 */
+const LIB_BASE="https://dj680911-beep.github.io/intersection-gps/lib/";
+const LIBS={jszip:["JSZip",LIB_BASE+"jszip-3.10.2.min.js","sha384-DdGlNq+wVXAn83gXqwyeFHB7iyXy6L0rLrNzgDmhKWPjiJLg9vj6qosYmZmkMfQ+"],exceljs:["ExcelJS",LIB_BASE+"exceljs-4.4.0.min.js","sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz"],leaflet:["L",LIB_BASE+"leaflet-1.9.4/leaflet.js","sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH"]}, libP={};
+function needLib(n){ const [g,src,sri]=LIBS[n]; if(window[g]) return Promise.resolve(); if(libP[n]) return libP[n];
+  return libP[n]=new Promise((res,rej)=>{ const el=document.createElement("script"); el.src=src; el.integrity=sri; el.crossOrigin="anonymous"; el.async=true;
     el.onload=()=>window[g]?res():rej(new Error("元件載入失敗")); el.onerror=()=>{ delete libP[n]; el.remove(); rej(new Error(navigator.onLine===false?"沒有網路，匯出元件還沒下載過；請連上網路後再試一次":"匯出元件下載失敗，請檢查網路後再試一次")); };
     document.head.appendChild(el); }); }
 const needZip=()=>needLib("jszip"), needXlsx=()=>needLib("exceljs");
@@ -2154,7 +2179,7 @@ async function offer(filename, data){
 const stamp=()=>today().replace(/-/g,"");
 
 /* ---------- automatic road shape from OpenStreetMap (works where the page may reach the internet) ---------- */
-const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.osm.jp/api/interpreter","https://overpass.private.coffee/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+const OVERPASS=["https://overpass-api.de/api/interpreter","https://overpass.osm.jp/api/interpreter","https://overpass.private.coffee/api/interpreter","https://overpass.kumi.systems/api/interpreter"];   // 資安 v105：拿掉俄羅斯 VK 鏡像站（路口座標不送境外高風險站）；其餘 4 台同時比快，速度不變
 /* real road width in metres: OSM width tag, else lanes × 3.5 m, else a typical width for the road class */
 const HW_WIDTH={motorway:24,trunk:24,primary:20,secondary:16,tertiary:12,unclassified:8,residential:8,living_street:6,road:8,service:5,motorway_link:7,trunk_link:7,primary_link:7,secondary_link:7,tertiary_link:7};
 const ROAD_W_DEFAULT=12;
@@ -3123,9 +3148,9 @@ const GAS_KEY="intersection-gas-v1";
 function gasCfg(){ try{ const c=JSON.parse(localStorage.getItem(GAS_KEY)||"{}"); c.pending=c.pending||{}; return c; }catch(e){ return {pending:{}}; } }
 function gasPut(c){ try{ localStorage.setItem(GAS_KEY, JSON.stringify(c)); }catch(e){} }
 const GAS_URL_RE=/^https:\/\/script\.google(usercontent)?\.com\/.+/;
-const GAS_VERSION=4;                         // must match VERSION in the Apps Script code (#gasSrc)
-async function gasPost(url, payload){
-  let r;
+const GAS_VERSION=5;                         // must match VERSION in the Apps Script code (#gasSrc)
+async function gasPost(url, payload, token){
+  let r; if(token===undefined) token=gasCfg().token||""; payload=Object.assign({},payload,{token});
   if(/\/dev\/?$/.test(url)) throw new Error("網址結尾是 /dev（測試網址），要用「部署」產生的 /exec 網址");
   if(navigator.onLine===false) throw new Error("目前沒有網路");
   try{ r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),redirect:"follow"}); }
@@ -3137,7 +3162,7 @@ async function gasPost(url, payload){
   return j;
 }
 /* step-by-step check shown in the settings panel: url → reachable (所有人) → code version → sheet → Drive folder */
-async function gasDiagnose(url){
+async function gasDiagnose(url, token){
   const out=[], add=(ok,t,h)=>out.push({ok,t,h});
   const fmt=GAS_URL_RE.test(url)&&/\/exec\/?$/.test(url);
   add(fmt,"網址格式", fmt?"…/exec ✓":/\/dev\/?$/.test(url)?"這是 /dev 測試網址，請改用「部署」產生的 /exec 網址":"要是 https://script.google.com/macros/s/…/exec");
@@ -3147,10 +3172,11 @@ async function gasDiagnose(url){
   catch(e){ add(false,"連得到 Apps Script","連不到：部署時「誰可以存取」要選「所有人」（不是「擁有 Google 帳戶的任何人」），或網址不對"); }
   if(!reach) return out;
   let j=null;
-  try{ j=await gasPost(url,{ping:true}); }catch(e){ add(false,"程式回應",e.message||String(e)); return out; }
+  try{ j=await gasPost(url,{ping:true},token); }catch(e){ add(false,/驗證碼/.test(e.message||"")?"驗證碼":"程式回應",e.message||String(e)); return out; }
+  if(+j.version>=5) add(true,"驗證碼","正確 ✓");
   out.ping=j;
   const v=+j.version||0;
-  add(v>=GAS_VERSION,"程式碼版本", v>=GAS_VERSION?"最新版 ✓":"舊版程式碼（一鍵上傳可能不能用）。請重新貼上程式碼 → 部署 › 管理部署作業 › ✏️ › 版本「新版本」→ 部署");
+  add(v>=GAS_VERSION,"程式碼版本", v>=GAS_VERSION?"最新版 ✓":"舊版程式碼（沒有驗證碼保護，別人拿到網址就能寫入）。請重新貼上程式碼 → 部署 › 管理部署作業 › ✏️ › 版本「新版本」→ 部署");
   add(!!j.sheet,"你的總表", j.sheet?`「${j.sheet}」可寫入 ✓`:"找不到工作表");
   if(v>=GAS_VERSION) add(!!j.drive,"你的雲端資料夾（一鍵上傳）", j.drive?`「${j.drive}」可寫入 ✓`:"還沒授權雲端硬碟："+String(j.driveErr||"").slice(0,90)+"。請在 Apps Script 編輯器選 testDrive 按 ▶ 執行，授權後再部署「新版本」");
   return out;
@@ -3159,7 +3185,7 @@ function renderDiag(list){
   const el=$("#gasDiag"); if(!el) return; el.hidden=!list;
   if(list) el.innerHTML=list.map(x=>`<li class="${x.ok?"":"bad"}"><span>${x.ok?"✅":"❌"}</span><b>${esc(x.t)}</b><small>${esc(x.h)}</small></li>`).join("");
 }
-function cloudRows(site){ return siteRows([site],"cam").rows.map(r=>r.map((v,i)=>v==null?"":i===COL.AB&&/^\d{2,3}\/\d/.test(v)?"'"+v:v)); }   // the leading ' keeps Google Sheets from turning 115/12/02 into a date
+function cloudRows(site){ return siteRows([site],"cam").rows.map(r=>r.map((v,i)=>v==null?"":i===COL.AB&&/^\d{2,3}\/\d/.test(v)?"'"+v:typeof v==="string"&&/^[=+\-@\t\r]/.test(v)?"'"+v:v)); }   // 資安 v105：= + - @ 開頭當純文字，避免變成公式   // the leading ' keeps Google Sheets from turning 115/12/02 into a date
 let gasTimer=null, gasBusy=false;
 /* the cloud (Claude) version writes straight into 繪圖總表 through the viewer's Google Sheets connector */
 /* kani 2026-12-02: other people must not write into kani's 繪圖總表 / folder — each viewer picks their own (kept privately per person) */
@@ -3267,6 +3293,7 @@ function renderCloud(){
   } else if(!c.url){ st.innerHTML="尚未設定。設定一次後，每次存檔都會<b>自動寫入繪圖總表</b>（一支攝影機一列）。"; btns.innerHTML=""; return; }
   const code=$("#gasCode"); if(code && !code.value) code.value=($("#gasSrc")||{}).textContent.trim();
   const inp=$("#f-gasurl"); if(inp && document.activeElement!==inp && !inp.value) inp.value=c.url||"";
+  const tki=$("#f-gastoken"); if(tki && document.activeElement!==tki && !tki.value) tki.value=c.token||"";
   const t=c.lastOk?new Date(c.lastOk).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}):"";
   // kani 2026-12-01: the card is just the link; status text appears only when an upload fails
   st.hidden=!state.cloudErr;
@@ -3285,14 +3312,15 @@ document.addEventListener("click", async e=>{
     catch(err){ const ta=$("#gasCode"); ta.focus(); ta.select(); toast("請長按選取框內文字後複製"); }
   }
   if(t.id==="btnGasSave"){
-    const url=($("#f-gasurl").value||"").trim();
+    const url=($("#f-gasurl").value||"").trim(), token=($("#f-gastoken").value||"").trim();
     if(!GAS_URL_RE.test(url)) return toast("網址要是 https://script.google.com/macros/s/…/exec");
+    if(token && !/^[0-9a-f]{32,128}$/i.test(token)) return toast("驗證碼看起來不對：要是 testDrive 執行紀錄裡那一串英數字");
     t.disabled=true; t.textContent="檢查中…"; renderDiag([{ok:true,t:"檢查中…",h:""}]);
     try{
-      const d=await gasDiagnose(url); renderDiag(d);
+      const d=await gasDiagnose(url, token); renderDiag(d);
       const sheetOk=d.some(x=>x.t==="你的總表"&&x.ok), allOk=d.every(x=>x.ok);
       if(sheetOk){
-        const c=gasCfg(); if(c.url!==url){ delete c.sheetUrl; delete c.folderUrl; } c.url=url; const pj=d.ping||{}; if(/^https:\/\//.test(pj.sheetUrl||"")) c.sheetUrl=pj.sheetUrl; if(/^https:\/\//.test(pj.folderUrl||"")) c.folderUrl=pj.folderUrl; state.sites.forEach(x=>{ c.pending[x.id]="up"; }); gasPut(c); state.cloudErr=null;
+        const c=gasCfg(); if(c.url!==url){ delete c.sheetUrl; delete c.folderUrl; } c.url=url; c.token=token; const pj=d.ping||{}; if(/^https:\/\//.test(pj.sheetUrl||"")) c.sheetUrl=pj.sheetUrl; if(/^https:\/\//.test(pj.folderUrl||"")) c.folderUrl=pj.folderUrl; state.sites.forEach(x=>{ c.pending[x.id]="up"; }); gasPut(c); state.cloudErr=null;
         toast(allOk?"✓ 全部檢查通過：總表和一鍵上傳都能用":"總表可以用，但一鍵上傳還不行（看下方 ❌）"); pushCloud();
       } else toast("連線失敗，請看下方 ❌ 那一步");
     }catch(err){ renderDiag([{ok:false,t:"檢查失敗",h:err.message||String(err)}]); }
@@ -3314,7 +3342,7 @@ document.addEventListener("click", async e=>{
     try{ if(locDoc) await locDoc.delete(); }catch(err){}
     const c=gasCfg(); c.pending={}; gasPut(c); toast("已清除：只存在這裡"); renderCloud(); renderUpMsg();
   }
-  if(t.id==="btnGasOff"){ const c=gasCfg(); delete c.url; c.pending={}; gasPut(c); $("#f-gasurl").value=""; state.cloudErr=null; renderCloud(); toast("已停用自動上傳"); }
+  if(t.id==="btnGasOff"){ const c=gasCfg(); delete c.url; delete c.token; c.pending={}; gasPut(c); $("#f-gasurl").value=""; $("#f-gastoken").value=""; state.cloudErr=null; renderCloud(); toast("已停用自動上傳"); }
   if(t.id==="btnGasNow"){ if(state.dirty) await flushSave(); if(!Object.keys(gasCfg().pending).length && state.draft) queueCloud(state.draft.id); pushCloud(); }
   if(t.id==="btnGasAll"){ const c=gasCfg(); state.sites.forEach(x=>{ c.pending[x.id]="up"; }); gasPut(c); pushCloud(); }
 });
@@ -3605,7 +3633,7 @@ document.addEventListener("keydown", e=>{
 /* ---------- ③ 全部路口地圖總覽（Leaflet + 國土測繪電子地圖） ---------- */
 let lmap=null, lmapLayer=null;
 async function needLeaflet(){
-  if(!document.getElementById("leafletCss")){ const l=document.createElement("link"); l.id="leafletCss"; l.rel="stylesheet"; l.href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css"; document.head.appendChild(l); }
+  if(!document.getElementById("leafletCss")){ const l=document.createElement("link"); l.id="leafletCss"; l.rel="stylesheet"; l.href=LIB_BASE+"leaflet-1.9.4/leaflet.css"; l.integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"; l.crossOrigin="anonymous"; document.head.appendChild(l); }
   return needLib("leaflet");
 }
 const STATUS_COLOR={"會勘中":"#E8A317","會勘完成":"#1E4F8F","施工中":"#B3261E","完工":"#2E7D4F"};
@@ -3703,7 +3731,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="104", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="105", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

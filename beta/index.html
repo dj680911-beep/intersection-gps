@@ -1419,7 +1419,7 @@ function layoutCore(site, map, refP){
     let x=x0;
     if(b.pole){
       const mt=(b.devs.find(v=>v.mount)||{}).mount||"", mmid=MOUNT_MID[mt], ppr=[["桿號",b.pole]].concat(mt?[["附掛種類",mt]]:[]);   // kani 2026-12-17 v106：依附掛種類換成圖示庫元件
-      if(mmid){ const m=VTPL.masters[mmid], k=Math.min(POLE_D/m.w,POLE_D/m.h); items.push(mShape(mmid,x+POLE_D/2,y0+0.2,{w:m.w*k,h:m.h*k,name:"附掛-"+b.pole,props:ppr})); }
+      if(mmid){ const m=VTPL.masters[mmid], k=Math.min(POLE_D/m.w,POLE_D/m.h); items.push(mShape(mmid,x+POLE_D/2,y0+0.2,Object.assign({w:m.w*k,h:m.h*k,name:"附掛-"+b.pole,props:ppr},mmid==="73"?{text:MOUNT_TXT[mt]||"民宅",size:5,fontPt:5}:{}))); }
       else if(MOUNT_TXT[mt]) items.push({kind:"rect",x:x+POLE_D/2,y:y0+0.2,w:POLE_D,h:POLE_D,fill:"#FFFFFF",stroke:INK,lw:0.75,text:MOUNT_TXT[mt],size:5.5,bold:true,name:"附掛-"+b.pole,props:ppr});
       else items.push({kind:"ellipse",x:x+POLE_D/2,y:y0+0.2,w:POLE_D,h:POLE_D,fill:"#FFE14D",stroke:INK,lw:0.75,text:"桿",size:7,bold:true,name:"桿-"+b.pole,props:ppr});
       T(x+POLE_D/2,y0+0.02,0.7,0.14,b.pole,{size:6.5,color:RED,name:"桿號"});
@@ -2553,7 +2553,7 @@ async function photoAuto(files){
 document.addEventListener("change", e=>{ const t=e.target; if(t&&t.dataset&&t.dataset.photoauto!==undefined){ photoAuto([...(t.files||[])]); t.value=""; } });
 /* ---------- kani 2026-12-17 v106（測試版）：第四分頁「📷 現場」— 附掛位置一次填完（地點、種類、編號、設備、數量、定位、拍照定方向） ---------- */
 const MOUNTS=["中華桿","路燈桿","台電桿","號誌桿","其他桿","民宅","機關","建物外牆","其他"];
-const MOUNT_MID={"中華桿":"37","路燈桿":"13","台電桿":"12","號誌桿":"68","民宅":"73"};   // 圖示庫裡現成的元件
+const MOUNT_MID={"中華桿":"37","路燈桿":"13","台電桿":"12","號誌桿":"68","民宅":"73","機關":"73","建物外牆":"73","其他":"73"};   // kani 2026-12-17：民宅、機關、外牆等先都用圖示庫「民宅」虛線方格   // 圖示庫裡現成的元件
 const MOUNT_TXT={"機關":"機關","建物外牆":"外牆","其他":"其他"};
 const FX_DEVS=[["pano","全景攝影機","cam","全景"],["plate","車牌攝影機","cam","車牌"],["ball","球型攝影機","cam","球型"],["box","主機（機箱）","box"],["ifbox","介面箱","ifbox"],["ir","I.R","ir"],["cop","COP","cop"],["poe","POE SWITCH","poe"],["g4","4G","g4"]];
 const FX_MAXQ=10;

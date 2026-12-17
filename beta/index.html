@@ -2729,11 +2729,22 @@ async function fxImportFile(file){
     const ws=fxFindSheet(wb); if(!ws) return toast("找不到自動畫清單（標題列要有「附掛位置種類」），請用「📥 下載清單範本」的格式");
     const rows=sheetObjs(ws,IMP_FX).filter(o=>!String(o.site||"").startsWith(EXAMPLE_MARK)&&(o.mount||o.no)).slice(0,200);
     if(state.draft!==d) return; let n=0, nd=0; const bad=[];
-    rows.forEach(o=>fxSiteInfo(d,o));
-    rows.forEach((o,i)=>{ const r=fxBuildDevs(d,o); if(r.err){ bad.push(`第 ${i+2} 列：${r.err}`); return; } d.devices.push(...r.devs); r.devs.forEach(dv=>{ if(dv.type==="cam") syncCamRange(d,dv); }); n++; nd+=r.devs.length; });
-    fxSiteFromDevs(d); if(hasCoord(d)) fxPrefetch(d);
+    // kani 2026-12-17「我都要」：清單有好幾個路口名稱 → 跟目前路口同名（或空白）的加到這裡，其他名稱各自建立／加到同名路口，並在背景自動生成圖面
+    const nmOf=o=>cleanTxt(o.site,60), names=[...new Set(rows.map(nmOf).filter(Boolean))];
+    if(!String(d.name||"").trim()&&names.length) d.name=names[0];
+    const cur=String(d.name||"").trim(), mine=rows.filter(o=>!nmOf(o)||nmOf(o)===cur||names.length===1), other=rows.filter(o=>!mine.includes(o)), made=[];
+    other.forEach(o=>{ const nm=nmOf(o); let st=state.sites.find(x=>x!==d&&String(x.name||"").trim()===nm); if(!st){ st=normalize({name:nm,surveyDate:today()}); state.sites.push(st); }
+      fxSiteInfo(st,o); const r=fxBuildDevs(st,o); if(r.err){ bad.push(`${nm}：${r.err}`); return; }
+      st.devices=(st.devices||[]).concat(r.devs); r.devs.forEach(dv=>{ if(dv.type==="cam") syncCamRange(st,dv); }); fxSiteFromDevs(st); st.updatedAt=Date.now(); if(!made.includes(st)) made.push(st); n++; nd+=r.devs.length; });
+    for(const st of made){ try{ if(state.db) await state.db.collection("sites").doc(st.id).set(JSON.parse(JSON.stringify(st))); }catch(e){} }
+    if(made.length){ if(!state.db) lsSave(); sortSites(); setTimeout(()=>fxAutoGenAll(made),3000); }
+    mine.forEach(o=>fxSiteInfo(d,o));
+    mine.forEach((o,i)=>{ const r=fxBuildDevs(d,o); if(r.err){ bad.push(`第 ${i+2} 列：${r.err}`); return; } d.devices.push(...r.devs); r.devs.forEach(dv=>{ if(dv.type==="cam") syncCamRange(d,dv); }); n++; nd+=r.devs.length; });
+    fxSiteFromDevs(d);
     scheduleSave(); fxRender();
-    toast(n?`已匯入 ${n} 個附掛位置、${nd} 個元件${bad.length?`；略過 ${bad.length} 列（${bad.slice(0,2).join("、")}）`:""}。確認後按「🗺️ 生成圖面」`:`沒有可匯入的列${bad.length?"："+bad.slice(0,3).join("、"):"（範例列會略過）"}`);
+    if(made.length) setTimeout(()=>toast(`另外建立／更新 ${made.length} 個路口（${made.map(x=>x.name).slice(0,3).join("、")}${made.length>3?"…":""}），背景自動生成圖面中`),1500);
+    if(n&&hasCoord(d)&&mine.length){ fxGenerate(d); if(bad.length) setTimeout(()=>toast(`已匯入 ${n} 個附掛位置；略過 ${bad.length} 列（${bad.slice(0,2).join("、")}）`),2500); return; }   // kani 2026-12-17：匯入清單後直接自動生成圖面
+    toast(n?`已匯入 ${n} 個附掛位置、${nd} 個元件${bad.length?`；略過 ${bad.length} 列（${bad.slice(0,2).join("、")}）`:""}。清單沒有座標，定位後按「🗺️ 生成圖面」`:`沒有可匯入的列${bad.length?"："+bad.slice(0,3).join("、"):"（範例列會略過）"}`);
   }catch(e){ toast("清單讀取失敗："+(e.message||e)); }
 }
 function fxRender(){ const y=window.scrollY; renderEditor(); window.scrollTo({top:y}); }
@@ -3850,14 +3861,29 @@ async function importXlsx(file){
       nd++; return d; });
     s.updatedAt=Date.now();
   });
-  let nfx=0; const bad=[];   // kani 2026-12-17：「附掛位置」分頁＝自動畫清單，加在原有設備後面
+  let nfx=0; const bad=[], fxSites=[];   // kani 2026-12-17：「附掛位置」分頁＝自動畫清單，加在原有設備後面
   fxs.forEach((o,i)=>{ const st=getSite(o.site); fxSiteInfo(st,o); const r=fxBuildDevs(st,o); if(r.err){ bad.push(`第 ${i+2} 列：${r.err}`); return; }
     st.devices=(st.devices||[]).concat(r.devs); r.devs.forEach(dv=>{ if(dv.type==="cam") syncCamRange(st,dv); });
-    fxSiteFromDevs(st);
+    fxSiteFromDevs(st); if(!fxSites.includes(st)) fxSites.push(st);
     nd+=r.devs.length; nfx++; st.updatedAt=Date.now(); });
   for(const s of touched){ try{ if(state.db) await state.db.collection("sites").doc(s.id).set(JSON.parse(JSON.stringify(s))); }catch(e){} queueCloud(s.id); }
   if(!state.db) lsSave();
   sortSites(); render(); toast(`已從 Excel 匯入 ${touched.length} 個路口、${nd} 個設備${nfx?`（含 ${nfx} 個附掛位置）`:""}${bad.length?`；略過 ${bad.length} 列：${bad.slice(0,3).join("、")}`:""}`);
+  if(fxSites.length) setTimeout(()=>fxAutoGenAll(fxSites),1500);   // kani 2026-12-17：清單匯入後自動生成圖面（查路型、門牌區里、比例尺）
+}
+/* 匯入的每個路口在背景依序生成圖面：一次一個路口（地圖伺服器有流量限制），做完就存檔；打開路口就看得到 */
+async function fxAutoGenAll(list){
+  const todo=list.filter(st=>hasCoord(st)); if(!todo.length) return;
+  let k=0;
+  for(const st of todo){ k++; if(!state.sites.includes(st)) continue;
+    toast(`自動生成圖面 ${k}/${todo.length}：${st.name||"路口"}…`);
+    try{ fxSiteFromDevs(st); fxAutoScale(st); const bx=(st.devices||[]).find(x=>x.type==="box"&&hasCoord(x));
+      const keep=state.roadMsg; await Promise.all([geoFill(st,bx||st).catch(()=>{}), autoRoads(st).catch(()=>{})]); if(!(state.draft&&state.draft.id===st.id)) state.roadMsg=keep; }catch(e){}   // 別的路口的查詢結果不要蓋掉目前畫面上的訊息
+    st.updatedAt=Date.now();
+    try{ if(state.db) await state.db.collection("sites").doc(st.id).set(JSON.parse(JSON.stringify(st))); }catch(e){}
+    if(!state.db) lsSave(); if(state.draft&&state.draft.id===st.id) renderEditor();
+  }
+  render(); toast(`已自動生成 ${todo.length} 個路口的圖面，點路口就能看`);
 }
 document.addEventListener("click", async e=>{
   const t=e.target.closest("button"); if(!t) return;

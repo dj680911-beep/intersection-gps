@@ -921,7 +921,9 @@ document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target
 const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","✏️ 自動畫"]];   // kani 2026-12-17 v106：第四分頁
 const wideEd=()=>matchMedia("(min-width:1200px)").matches;
 const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
-function setTab(k,scroll){ state.tab=k; const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
+function setTab(k,scroll){ state.tab=k;
+  // kani 2026-12-17「路型有問題」：有座標卻從沒查過路型（例：自動畫只按 GPS、沒按生成圖面）→ 切到圖面時自動查一次，不再停在示意十字路口
+  { const d=state.draft; if(k==="map"&&d&&hasCoord(d)&&!IN_ARTIFACT&&!d.roadAuto&&!state.roadBusy&&!(Array.isArray(d.arms)&&d.arms.length)){ state.roadTried=state.roadTried||{}; if(!state.roadTried[d.id]){ state.roadTried[d.id]=1; setTimeout(()=>autoRoads(d),0); } } } const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
 document.addEventListener("click", e=>{ const b=e.target.closest&&e.target.closest(".tabs [data-tab]"); if(b) setTab(b.dataset.tab); });
 function renderEditor(){
   const ed=$("#editor"), d=state.draft;
@@ -1039,6 +1041,7 @@ function renderEditor(){
 
   <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px"><span class="step">5</span>配置圖預覽<button class="btn small ghost" type="button" id="btnHelp" style="margin-left:auto;min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
     <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
+    ${roadWarnHtml(d)}
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div id="panBox">${panHtml(d)}</div>
@@ -2323,26 +2326,37 @@ const geomKey=site=>{ const b=geomBase(site); return b?(+b.lat).toFixed(4)+","+(
 async function fetchGeom(site){
   const b=geomBase(site), key=geomKey(site);
   try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); if(c[key]&&Date.now()-c[key].t<30*864e5) return c[key].w; }catch(e){}
-  const j=await waysAround(b.lat,b.lng);
+  const near=waysMem.find(x=>distM(x.lat,x.lng,+b.lat,+b.lng)<=120);   // kani 2026-12-17：路口中心離剛查過的點 120 m 內 → 直接用那次的 560 m 結果，不再查第二次
+  const j=await (near?near.p:waysAround(b.lat,b.lng));
   const ways=(j.elements||[]).filter(e=>e.type==="way"&&Array.isArray(e.geometry)&&e.geometry.length>1)
     .map(e=>({n:(e.tags&&e.tags.name)||"",w:widthOfWay(e),p:e.geometry.map(g=>[+g.lat.toFixed(6),+g.lon.toFixed(6)])}));
   try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); c[key]={t:Date.now(),w:ways}; const ks=Object.keys(c); while(ks.length>12) delete c[ks.shift()]; localStorage.setItem(GEOM_CACHE,JSON.stringify(c)); }catch(e){}
   return ways;
 }
+/* kani 2026-12-17：圖面上方的路型提示 — 查不到實際道路時明白說「目前是示意路口」，並可重新查詢 */
+function roadWarnHtml(d){
+  if(IN_ARTIFACT||!d||!hasCoord(d)) return "";
+  const g=geomMem[geomKey(d)], hasGeom=!!(g&&g.ways&&g.ways.length);
+  if(state.roadBusy) return `<p class="msg" style="margin:4px 0 0">🔎 正在依座標查詢實際道路與路型…</p>`;
+  if(d.roadAuto&&hasGeom) return "";
+  const err=state.roadMsg&&state.roadMsg.kind==="err"?state.roadMsg.text:"";
+  const what=!d.roadAuto&&!hasGeom?"還沒查到實際道路，圖上是<b>示意十字路口</b>":!d.roadAuto?"路型還沒判斷（圖上道路線是實際的）":g&&g.pending?"實際道路線讀取中…":"實際道路線沒讀到，圖上是示意路型";
+  return `<p class="msg warn" style="margin:4px 0 0">⚠️ ${what}。${err?esc(err)+" ":""}<button type="button" class="btn small" id="btnRoadAuto2" style="min-height:30px;margin-left:4px">🔄 重新查詢路型</button></p>`;
+}
 /* returns the cached road lines now (or null) and fetches them in the background once */
 function roadGeomFor(site, onReady){
   if(IN_ARTIFACT||!geomBase(site)) return null;
   const k=geomKey(site), c=geomMem[k];
-  if(c) return c.ways||null;
+  if(c&&!(c.fail&&Date.now()-(c.t||0)>20000)) return c.ways||null;   // kani 2026-12-17：查失敗 20 秒後再試（以前失敗一次就整個工作階段都不再查）
   geomMem[k]={pending:true};
-  fetchGeom(site).then(w=>{ geomMem[k]={ways:w}; onReady&&onReady(); }).catch(()=>{ geomMem[k]={fail:true}; });
+  fetchGeom(site).then(w=>{ geomMem[k]={ways:w}; onReady&&onReady(); }).catch(()=>{ geomMem[k]={fail:true,t:Date.now()}; onReady&&onReady(); });
   return null;
 }
 async function roadGeomForExport(site){
   if(IN_ARTIFACT||!geomBase(site)) return null;
   const k=geomKey(site), c=geomMem[k];
   if(c&&c.ways) return c.ways; if(c&&c.fail) return null;
-  try{ const w=await fetchGeom(site); geomMem[k]={ways:w}; return w; }catch(e){ geomMem[k]={fail:true}; return null; }
+  try{ const w=await fetchGeom(site); geomMem[k]={ways:w}; return w; }catch(e){ geomMem[k]={fail:true,t:Date.now()}; return null; }
 }
 /* clip a polyline (page inches) to the frame; returns the visible pieces */
 /* Douglas–Peucker: fewer vertices → fewer road pieces */
@@ -2471,6 +2485,7 @@ function analyzeRoads(json, lat, lng){
 }
 async function autoRoads(site){
   if(!hasCoord(site)) return;
+  { const g=geomMem[geomKey(site)]; if(g&&g.fail) delete geomMem[geomKey(site)]; }   // 重新查路型時，實際道路線也重查
   state.roadBusy=true; state.roadMsg={kind:"",text:"正在依座標查詢周邊道路…"}; if(state.draft===site) renderEditor();
   try{
     const r=analyzeRoads(await fetchRoads(site.lat,site.lng), site.lat, site.lng);
@@ -2686,9 +2701,21 @@ function fxAutoScale(d){
   if(want!==scaleOf(d)){ d.scaleM=want; return want; } return null;
 }
 /* kani 2026-12-17：全部填完按「🗺️ 生成圖面」一次做完：主機帶入區里門牌、查路型、比例尺自動，然後切到圖面 */
+/* kani 2026-12-17「路型有問題」：路口座標是自動畫帶入的（不是在資料分頁自己定位的）→ 用所有已定位設備的中心點查路型，
+   不再只用第一個設備（第一個設備若在路段中間或離路口遠，會查到別的路口或判斷成直路） */
+function fxSiteFromDevs(d){
+  const ls=(d.devices||[]).filter(x=>isGpsDev(x)&&hasCoord(x)); if(!ls.length) return false;
+  const auto=!hasCoord(d)||(d.fxLL&&Math.abs(+d.lat-d.fxLL[0])<1e-7&&Math.abs(+d.lng-d.fxLL[1])<1e-7); if(!auto) return false;
+  const lat=+(ls.reduce((a,x)=>a+ +x.lat,0)/ls.length).toFixed(6), lng=+(ls.reduce((a,x)=>a+ +x.lng,0)/ls.length).toFixed(6);
+  if(hasCoord(d)&&Math.abs(+d.lat-lat)<1e-7&&Math.abs(+d.lng-lng)<1e-7) return false;
+  d.lat=lat; d.lng=lng; d.fxLL=[lat,lng]; delete d.center; delete d.arms; delete d.roadAuto; return true;
+}
+/* kani 2026-12-17「生成圖面要快一點」：一拿到座標就在背景先抓周邊道路（Overpass，跟定位／門牌查詢不同伺服器，等定位完成後才開始，不拖慢定位），
+   按「🗺️ 生成圖面」時路型與道路線幾乎是現成的 */
+function fxPrefetch(fix){ if(IN_ARTIFACT||!fix||!hasCoord(fix)||navigator.onLine===false) return; setTimeout(()=>{ try{ waysAround(+fix.lat,+fix.lng).catch(()=>{}); }catch(e){} },300); }
 function fxGenerate(d){
   if(!d) return;
-  if(!hasCoord(d)){ const f=(d.devices||[]).find(x=>isGpsDev(x)&&hasCoord(x)); if(f){ d.lat=f.lat; d.lng=f.lng; if(f.acc) d.gpsAcc=f.acc; delete d.center; } }
+  fxSiteFromDevs(d);
   if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在④座標按 GPS 或貼座標"); setTab("map"); return; }
   const bx=(d.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx); else geoFill(d,d);
   const sc=fxAutoScale(d); scheduleSave(); renderEditor(); setTab("map");
@@ -2704,7 +2731,7 @@ async function fxImportFile(file){
     if(state.draft!==d) return; let n=0, nd=0; const bad=[];
     rows.forEach(o=>fxSiteInfo(d,o));
     rows.forEach((o,i)=>{ const r=fxBuildDevs(d,o); if(r.err){ bad.push(`第 ${i+2} 列：${r.err}`); return; } d.devices.push(...r.devs); r.devs.forEach(dv=>{ if(dv.type==="cam") syncCamRange(d,dv); }); n++; nd+=r.devs.length; });
-    if(!hasCoord(d)){ const f=d.devices.find(x=>isGpsDev(x)&&hasCoord(x)); if(f){ d.lat=f.lat; d.lng=f.lng; delete d.center; } }
+    fxSiteFromDevs(d); if(hasCoord(d)) fxPrefetch(d);
     scheduleSave(); fxRender();
     toast(n?`已匯入 ${n} 個附掛位置、${nd} 個元件${bad.length?`；略過 ${bad.length} 列（${bad.slice(0,2).join("、")}）`:""}。確認後按「🗺️ 生成圖面」`:`沒有可匯入的列${bad.length?"："+bad.slice(0,3).join("、"):"（範例列會略過）"}`);
   }catch(e){ toast("清單讀取失敗："+(e.message||e)); }
@@ -2765,7 +2792,7 @@ function fxLocateGroup(no){
   const d=state.draft; if(!d) return; const list=(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&isGpsDev(x)); if(!list.length) return;
   toast("📍 定位中…");
   gpsFix(f=>{ if(state.draft!==d) return; list.forEach(x=>{ x.lat=f.lat; x.lng=f.lng; x.acc=f.accuracy; delete x.pos; delete x.llFrom; delete x.gps0; });
-    if(!hasCoord(d)){ d.lat=f.lat; d.lng=f.lng; d.gpsAcc=f.accuracy; delete d.center; }
+    if(!hasCoord(d)){ d.lat=f.lat; d.lng=f.lng; d.fxLL=[+d.lat,+d.lng]; d.gpsAcc=f.accuracy; delete d.center; } fxPrefetch(f);
     const c=cornerFromOffset(offsetM(d,list[0])); if(c) (d.devices||[]).forEach(x=>{ if(String(x.pole||"").trim()===no||list.some(cm=>cm.id===x.cam)) x.corner=c; });
     scheduleSave(); fxRender(); toast(`「${no}」已定位（誤差約 ${f.accuracy} 公尺${f.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次，或到圖面拖到正確位置":""}）`); },
     m=>toast(m+"；可以到圖面直接拖到正確位置"));
@@ -2798,11 +2825,11 @@ document.addEventListener("click", e=>{
   if(t.dataset.fxmount!==undefined){ fx.mount=fx.mount===t.dataset.fxmount?"":t.dataset.fxmount; return fxRender(); }
   if(t.dataset.fxq){ const k=t.dataset.fxq; fx.qty[k]=Math.max(0,Math.min(FX_MAXQ,fxQ(fx,k)+(+t.dataset.s||0))); Object.keys(fx.shots).forEach(s=>{ const [sk,i]=s.split(":"); if(sk===k&&+i>=fx.qty[k]){ fxDrop({shots:{x:fx.shots[s]}}); delete fx.shots[s]; } }); return fxRender(); }
   if(t.dataset.fxgps!==undefined){ if(fx.locating) return; fx.locating=true; fxRender();
-    return gpsFix(f=>{ fx.locating=false; if(state.fx!==fx) return; fx.fix={lat:+(+f.lat).toFixed(6),lng:+(+f.lng).toFixed(6),acc:f.accuracy,src:"gps"}; fxRender(); fxAutoAddr(fx); if(f.accuracy>GPS_WARN_M) toast(`誤差約 ${f.accuracy} 公尺偏大，建議到空曠處再按一次`); },
+    return gpsFix(f=>{ fx.locating=false; if(state.fx!==fx) return; fx.fix={lat:+(+f.lat).toFixed(6),lng:+(+f.lng).toFixed(6),acc:f.accuracy,src:"gps"}; fxRender(); fxAutoAddr(fx); fxPrefetch(fx.fix); if(f.accuracy>GPS_WARN_M) toast(`誤差約 ${f.accuracy} 公尺偏大，建議到空曠處再按一次`); },
       m=>{ fx.locating=false; fxRender(); toast(m+"；可以改用貼座標或住址搜尋"); }); }
-  if(t.dataset.fxpaste!==undefined){ const r=parseCoords(fx.paste); if(!r||r.error){ fx.msg={kind:"err",text:(r&&r.error)||"請先貼上座標或 Google 地圖網址"}; return fxRender(); } fx.fix={lat:+r.lat.toFixed(6),lng:+r.lng.toFixed(6),src:"paste"}; fx.msg=null; fxRender(); return fxAutoAddr(fx); }
+  if(t.dataset.fxpaste!==undefined){ const r=parseCoords(fx.paste); if(!r||r.error){ fx.msg={kind:"err",text:(r&&r.error)||"請先貼上座標或 Google 地圖網址"}; return fxRender(); } fx.fix={lat:+r.lat.toFixed(6),lng:+r.lng.toFixed(6),src:"paste"}; fx.msg=null; fxRender(); fxPrefetch(fx.fix); return fxAutoAddr(fx); }
   if(t.dataset.fxaddr!==undefined){ return addrSearch(fx.addr||fx.place||"","fxAddrRes"); }
-  if(t.dataset.fxpick!==undefined){ const r=((state.fxAddrRes||{}).list||[])[+t.dataset.fxpick]; if(!r) return; fx.fix={lat:+(+r.lat).toFixed(6),lng:+(+r.lon).toFixed(6),src:"addr"}; if(!String(fx.addr||"").trim()) fx.addr=cleanTxt(r.label,100); state.fxAddrRes=null; return fxRender(); }
+  if(t.dataset.fxpick!==undefined){ const r=((state.fxAddrRes||{}).list||[])[+t.dataset.fxpick]; if(!r) return; fx.fix={lat:+(+r.lat).toFixed(6),lng:+(+r.lon).toFixed(6),src:"addr"}; fxPrefetch(fx.fix); if(!String(fx.addr||"").trim()) fx.addr=cleanTxt(r.label,100); state.fxAddrRes=null; return fxRender(); }
   if(t.dataset.fxfixclr!==undefined){ fx.fix=null; return fxRender(); }
   if(t.dataset.fxshotclr){ const s=fx.shots[t.dataset.fxshotclr]; if(s){ fxDrop({shots:{x:s}}); delete fx.shots[t.dataset.fxshotclr]; } return fxRender(); }
   if(t.dataset.fxreset!==undefined){ fxDrop(fx); state.fx=fxNew(d.id,fx); state.fxAddrRes=null; return fxRender(); }
@@ -3278,7 +3305,7 @@ document.addEventListener("click", async e=>{
     return;
   }
   if(t.id==="btnMapDel") return removeMap();
-  if(t.id==="btnRoadAuto") return autoRoads(state.draft);
+  if(t.id==="btnRoadAuto"||t.id==="btnRoadAuto2") return autoRoads(state.draft);
   if(t.id==="btnBackup"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");
     return offer(`路口資料備份_${stamp()}.json`, await backupJsonFull());
@@ -3826,7 +3853,7 @@ async function importXlsx(file){
   let nfx=0; const bad=[];   // kani 2026-12-17：「附掛位置」分頁＝自動畫清單，加在原有設備後面
   fxs.forEach((o,i)=>{ const st=getSite(o.site); fxSiteInfo(st,o); const r=fxBuildDevs(st,o); if(r.err){ bad.push(`第 ${i+2} 列：${r.err}`); return; }
     st.devices=(st.devices||[]).concat(r.devs); r.devs.forEach(dv=>{ if(dv.type==="cam") syncCamRange(st,dv); });
-    if(!hasCoord(st)){ const f=r.devs.find(hasCoord); if(f){ st.lat=f.lat; st.lng=f.lng; } }
+    fxSiteFromDevs(st);
     nd+=r.devs.length; nfx++; st.updatedAt=Date.now(); });
   for(const s of touched){ try{ if(state.db) await state.db.collection("sites").doc(s.id).set(JSON.parse(JSON.stringify(s))); }catch(e){} queueCloud(s.id); }
   if(!state.db) lsSave();

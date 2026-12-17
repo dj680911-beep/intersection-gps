@@ -916,7 +916,7 @@ document.addEventListener("click", async e=>{
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target.id==="f-addr"){ e.preventDefault(); addrSearch(e.target.value); } });
 /* kani 2026-12-11: the editor is split into 3 tabs (資料／設備／圖面); on wide screens the drawing stays on the right */
-const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","📷 現場"]];   // kani 2026-12-17 v106：第四分頁
+const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","✏️ 自動畫"]];   // kani 2026-12-17 v106：第四分頁
 const wideEd=()=>matchMedia("(min-width:1200px)").matches;
 const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
 function setTab(k,scroll){ state.tab=k; const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }

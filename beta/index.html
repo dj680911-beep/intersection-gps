@@ -1442,7 +1442,8 @@ function layoutCore(site, map, refP){
   const aimBear=d=>{ const o=offs[d.id]; if(o&&Math.hypot(o.e,o.n)>=2) return norm360(Math.atan2(-o.e,-o.n)*180/Math.PI); const c=CORNER_AIM[d.corner]; return c==null?null:c; };
   const autoRot={}, wrap180=r=>((r%360)+540)%360-180;
   const camAdj={};   // kani 2026-12-17：鏡頭自動朝向道路 — 照片方向（或自動朝路口）沒有路時，轉到最接近、看得到道路的方向
-  const rayRoad=(x,y,bear)=>{ const f=bear*Math.PI/180, ux=Math.sin(f), uy=Math.cos(f); for(let t=0.05;t<=3.5;t+=0.04) if(inRoad(x+ux*t,y+uy*t)) return true; return false; };
+  const RAY_IN=Math.max(0.8,Math.min(2,35/mPerIn));   // kani 2026-12-18：關聯元件（拍攝範圍）不要離鏡頭太遠 — 只找鏡頭前約 35 m 內的路面
+  const rayRoad=(x,y,bear)=>{ const f=bear*Math.PI/180, ux=Math.sin(f), uy=Math.cos(f); for(let t=0.05;t<=RAY_IN;t+=0.04) if(inRoad(x+ux*t,y+uy*t)) return true; return false; };
   const roadAim=(x,y,b0)=>{ if(!roadPg.length||rayRoad(x,y,b0)) return b0; for(let k=5;k<=180;k+=5) for(const sg of [1,-1]){ const b=norm360(b0+sg*k); if(rayRoad(x,y,b)) return b; } return b0; };
   const camBear=c=>!c?null:camAdj[c.id]!=null?camAdj[c.id]:hasHdg(c)?+c.hdg:c.aim?aimBear(c):null;   // kani 2026-12-14：手機指北方向優先於自動朝路口
   const devRotL=d=>{ if(hasRot(d)) return +d.rot;
@@ -1535,9 +1536,9 @@ function layoutCore(site, map, refP){
     else { const cb=Object.values(blkInfo).find(v=>v.devIds.includes(d.cam)), mb=manualB.find(([bb])=>(bb.devs||[bb.dev]).some(v=>v.id===d.cam));
       const z=zones[d.corner]||zones.NE; let c0=cb?{x:cb.x0+cb.w/2,y:cb.y0+cb.h/2}:mb?{x:mb[1]+mb[0].w/2,y:mb[2]+mb[0].h/2}:z?{x:z.ax+z.dx*(b.w/2+0.3),y:z.ay+z.dy*(b.h/2+0.3)}:{x:cx,y:cy};
       if(d.auto&&(cb||mb)){ const c=(site.devices||[]).find(x=>x.id===d.cam), bb=c?camBear(c):null; if(bb!=null){ const f=bb*Math.PI/180, ux=Math.sin(f), uy=Math.cos(f);
-        // kani 2026-12-17：拍攝範圍放在道路上 → 沿鏡頭方向找到道路，範圍中心放在那段路面的中間（3.5 吋內找不到路才用舊做法：貼在鏡頭前）
-        let t1=-1, t2=-1; if(roadPg.length) for(let t=0.05;t<=3.5;t+=0.04){ const on=inRoad(c0.x+ux*t,c0.y+uy*t); if(on&&t1<0) t1=t; if(t1>=0){ if(on) t2=t; else break; } }
-        const sh=t1>=0?(t1+t2)/2:Math.min(b.w,b.h)*0.42; c0={x:c0.x+ux*sh,y:c0.y+uy*sh}; onRd=t1>=0; } }   // kani 2026-12-14: auto range sits in front of the lens
+        // kani 2026-12-17：拍攝範圍放在道路上 → 沿鏡頭方向找到道路，範圍中心放在那段路面的中間（鏡頭前約 35 m 內找不到路才貼在鏡頭前）
+        let t1=-1, t2=-1; if(roadPg.length) for(let t=0.05;t<=RAY_IN;t+=0.04){ const on=inRoad(c0.x+ux*t,c0.y+uy*t); if(on&&t1<0) t1=t; if(t1>=0){ if(on) t2=t; else break; } }
+        const sh=t1>=0?t1+Math.min((t2-t1)/2,Math.min(b.w,b.h)*0.5):Math.min(b.w,b.h)*0.42;   /* 範圍從路緣開始，不沿著路滑到遠處 */ c0={x:c0.x+ux*sh,y:c0.y+uy*sh}; onRd=t1>=0; } }   // kani 2026-12-14: auto range sits in front of the lens
       x0=Math.min(FR.x1-b.w-0.02,Math.max(FR.x0+0.02,c0.x-b.w/2)); y0=Math.min(FR.y1-b.h-0.02,Math.max(FR.y0+0.02,c0.y-b.h/2)); }
     const st=items.length; place(b,x0,y0); blkInfo[d.id].range=true; const added=items.splice(st);
     if(d.auto&&(RANGES[d.rk]||{}).kind==="車牌"&&!hasRot(d)){ const it=added.find(i=>i.kind==="master"); if(it){ let an=0; if(onRd){ const a=roadDir(it.x,it.y); if(a!=null){ an=a; while(an>Math.PI/4) an-=Math.PI/2; while(an<=-Math.PI/4) an+=Math.PI/2; } } it.angle=an; } }   // kani 2026-12-17：車牌範圍不跟鏡頭轉，方框對齊道路（邊跟道路平行／垂直），看起來整齊

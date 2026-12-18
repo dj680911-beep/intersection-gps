@@ -445,8 +445,10 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
  * 【資安 v5】執行 testDrive 後，執行紀錄會顯示「驗證碼」，貼到工具的「驗證碼」欄。
  *   沒有驗證碼的請求一律拒絕，別人就算拿到網址也不能寫入或上傳。驗證碼存在指令碼屬性 TOKEN，不寫在程式裡。
  *   想換一組：在指令碼屬性刪掉 TOKEN，再執行一次 testDrive。
+ * 【v6 測試版】手寫匯入「🤖 AI 自動辨識」：指令碼屬性新增「CLAUDE_API_KEY」＝Claude（Anthropic）API 金鑰（不寫在程式裡）。
+ *   只收裁切後的繪圖區圖片、轉給 Claude 辨識後回傳元件清單；不存圖、不寫試算表。
  */
-var VERSION = 5;                             // 工具用來確認程式碼是不是最新版
+var VERSION = 6;                             // 工具用來確認程式碼是不是最新版（6：測試版手寫 AI 辨識）
 var SHEET = '工作表1';                       // 總表工作表名稱（找不到時用第一個工作表）
 var KEY_HDR = '路口識別碼（自動，勿改）';     // 工具自動使用，請勿修改
 var FOLDER_NAME = '路口繪圖資料';            // 沒設定 FOLDER_ID 時自動建立的資料夾名稱
@@ -497,11 +499,18 @@ function testDrive() {
   var fd = folder_();
   Logger.log('雲端資料夾 OK：' + fd.getName() + '  ' + fd.getUrl());
   Logger.log('總表：' + SpreadsheetApp.getActiveSpreadsheet().getUrl());
+  Logger.log('Claude 金鑰（手寫 AI 辨識）：' + (PropertiesService.getScriptProperties().getProperty('CLAUDE_API_KEY') ? '已設定 ✓' : '未設定（要用 AI 辨識才需要）'));
 }
 
 function norm_(h) { return String(h || '').replace(/\s+/g, ''); }
 
 function doPost(e) {
+  var p0 = null; try { p0 = JSON.parse(e.postData.contents); } catch (e0) {}
+  if (p0 && p0.recognize) {                         // v6：AI 辨識不碰試算表，不用等鎖（辨識要 20–60 秒）
+    var tk0 = PropertiesService.getScriptProperties().getProperty('TOKEN');
+    if (!tk0 || !sameStr_(p0.token, tk0)) return out_({ ok: false, version: VERSION, badToken: true, error: '驗證碼不對，已拒絕（請到「⚙️ 設定／檢查雲端連線」貼上正確的驗證碼）' });
+    try { return out_(recognize_(p0)); } catch (e1) { return out_({ ok: false, version: VERSION, error: '辨識失敗，請再試一次' }); }
+  }
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
@@ -607,6 +616,70 @@ function doPost(e) {
 
 function out_(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
+}
+
+// ===== v6（測試版）手寫草圖 AI 辨識：只收「繪圖區」裁切圖，轉給 Claude，回傳元件清單；不存圖、不寫試算表 =====
+// 設定：⚙️ 專案設定 › 指令碼屬性 › 新增「CLAUDE_API_KEY」＝你的 Claude（Anthropic）API 金鑰。金鑰不寫在程式裡。
+var CLAUDE_MODEL = 'claude-opus-5-5';
+var RC_TYPES = ['cht', 'lamp', 'tpc', 'sig', 'box', 'ifbox', 'cam_pano', 'cam_plate', 'house', 'net', 'label'];
+var RC_PROMPT = [
+  '你是「路口監視器現場勘查草稿圖」的辨識助手。圖片是手寫草稿圖的繪圖區（表頭已裁掉）。',
+  '請找出下列符號，回傳每個符號中心的像素座標（就是這張圖片的像素，左上角為 0,0，x 向右、y 向下）。',
+  '顏色不能當依據，要看形狀與文字：',
+  '- 小圓圈內寫「中」= cht（中華電信桿）；「燈」= lamp（路燈桿）；「電」= tpc（台電桿）。text 填旁邊寫的桿號，沒有就空白。',
+  '- 號誌桿（桿上畫紅黃綠燈箱，或寫號誌）= sig。',
+  '- 寫「主機」或主機機箱符號 = box；介面箱（方框一半斜線塗黑）= ifbox。',
+  '- 攝影機：全景鏡頭（小長方形接圓圈）= cam_pano；車牌鏡頭（小長方形接三角形／喇叭形）= cam_plate。',
+  '  rx, ry 填這支攝影機拍攝範圍的中心：全景範圍畫成大橢圓（中間常寫編號），車牌範圍畫成方框，通常在鏡頭前方道路上、框內是 1 位數編號。找不到範圍就填攝影機自己的座標。',
+  '- 貼在路邊的方框、框內寫門牌號碼（例如 21、139、0K）且不是拍攝範圍 = house，text 填門牌。',
+  '- 方框內寫「網」= net（網路點）。',
+  '- 其他手寫說明文字（例如 (90)、(90)x2、6分左2、COPx3、路名、地標或建築名稱）= label，text 填文字內容（照寫，不要翻譯）。',
+  '不要回傳：道路線、行車箭頭、斑馬線、左下角圖例表、下方「主機：」「介面箱：」欄位與其中文字。',
+  '看不清楚時寫最可能的答案，但不要編造圖上沒有的符號。非攝影機項目 rx、ry 填 0。'
+].join('\n');
+var RC_SCHEMA = { type: 'object', additionalProperties: false, required: ['items'], properties: { items: { type: 'array', items: {
+  type: 'object', additionalProperties: false, required: ['type', 'x', 'y', 'rx', 'ry', 'text'],
+  properties: { type: { type: 'string', enum: RC_TYPES }, x: { type: 'number' }, y: { type: 'number' }, rx: { type: 'number' }, ry: { type: 'number' }, text: { type: 'string' } } } } } };
+
+function recognize_(p) {
+  var key = PropertiesService.getScriptProperties().getProperty('CLAUDE_API_KEY');
+  if (!key) return { ok: false, version: VERSION, error: 'Apps Script 還沒放 Claude 金鑰：左側 ⚙️ 專案設定 › 指令碼屬性 › 新增「CLAUDE_API_KEY」，值貼上金鑰，再部署新版本' };
+  var r = p.recognize || {}, w = Math.round(+r.w), h = Math.round(+r.h);
+  if (typeof r.b64 !== 'string' || !/^[A-Za-z0-9+\/=]+$/.test(r.b64) || r.b64.length > 7000000) return { ok: false, version: VERSION, error: '圖片格式不對或太大' };
+  if (!(w >= 50 && w <= 2576 && h >= 50 && h <= 2576)) return { ok: false, version: VERSION, error: '圖片尺寸不對' };
+  var cache = CacheService.getScriptCache(), ck = 'rc_' + Math.floor(Date.now() / 60000), n = +(cache.get(ck) || 0);
+  if (n >= 5) return { ok: false, version: VERSION, error: '一分鐘內辨識太多次，請稍等一下再試' };
+  cache.put(ck, String(n + 1), 120);
+  var body = {
+    model: CLAUDE_MODEL, max_tokens: 16000,
+    fallbacks: 'default',
+    output_config: { effort: 'low', format: { type: 'json_schema', schema: RC_SCHEMA } },
+    system: RC_PROMPT,
+    messages: [{ role: 'user', content: [
+      { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.b64 } },
+      { type: 'text', text: '這張圖片是 ' + w + '×' + h + ' 像素。請辨識繪圖區內的元件。' }] }]
+  };
+  var res;
+  try {
+    res = UrlFetchApp.fetch('https://api.anthropic.com/v1/messages', { method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      headers: { 'x-api-key': key, 'anthropic-version': '2026-10-21', 'anthropic-beta': 'server-side-fallback-2026-07-01' }, payload: JSON.stringify(body) });
+  } catch (e) { return { ok: false, version: VERSION, error: '連不到 Claude（' + String(e && e.message || e).slice(0, 80) + '）' }; }
+  var code = res.getResponseCode(), j = null;
+  try { j = JSON.parse(res.getContentText()); } catch (e) {}
+  if (code === 401 || code === 403) return { ok: false, version: VERSION, error: 'Claude 金鑰不對或沒有權限，請檢查指令碼屬性 CLAUDE_API_KEY' };
+  if (code === 429) return { ok: false, version: VERSION, error: 'Claude 用量超過上限，請稍後再試' };
+  if (code === 529 || code >= 500) return { ok: false, version: VERSION, error: 'Claude 服務忙碌，請稍後再試' };
+  if (code !== 200 || !j) return { ok: false, version: VERSION, error: 'Claude 回應錯誤（HTTP ' + code + '）' + (j && j.error && j.error.message ? '：' + String(j.error.message).slice(0, 120) : '') };
+  if (j.stop_reason === 'refusal') return { ok: false, version: VERSION, error: '這張圖沒有辨識出來，請改用手動拖曳' };
+  if (j.stop_reason === 'max_tokens') return { ok: false, version: VERSION, error: '辨識結果太長沒有完成，請再試一次' };
+  var txt = (j.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('');
+  var out; try { out = JSON.parse(txt); } catch (e) { return { ok: false, version: VERSION, error: '辨識結果格式不對，請再試一次' }; }
+  var items = (out && Array.isArray(out.items) ? out.items : []).filter(function (it) {
+    return it && RC_TYPES.indexOf(it.type) >= 0 && isFinite(it.x) && isFinite(it.y);
+  }).slice(0, 200).map(function (it) {
+    return { type: it.type, x: +it.x, y: +it.y, rx: +it.rx || 0, ry: +it.ry || 0, text: String(it.text || '').slice(0, 40) };
+  });
+  return { ok: true, version: VERSION, items: items, model: String(j.model || '') };
 }
 
 </script>
@@ -3468,11 +3541,68 @@ function sketchBarHtml(d){
     <label class="hint" style="margin:0;display:inline-flex;align-items:center;gap:4px">透明度<input type="range" id="skOp" min="10" max="90" step="5" value="${op}" style="width:90px"><span id="skOpV">${op}%</span></label>
     ${pick("換圖")}
     <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}
+    <div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送圖框表頭以下的繪圖區（不含人員姓名印章），辨識完直接放上圖面</span></div>
     <label class="hint" style="margin:6px 0 0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="skBlank"${d.blankBase?" checked":""}> 底圖空白（不畫道路、不貼地圖，只照手寫圖擺元件）</label>
     <div class="row" style="margin:6px 0 0"><button class="btn primary" type="button" data-sk="done" style="width:100%">✅ 畫好了，到配置圖預覽修改</button></div>`;
 }
 function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return ""; const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
 function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const mi=$("#skMini"); if(mi) mi.innerHTML=skMiniHtml(d); const p=$("#paper"); if(p) p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); }
+/* ---------- kani 2026-12-18「只要依照紅框做自動辨識」（測試版）：草圖繪圖區（FR＝表頭以下）裁切 → 測試用 Apps Script → Claude 辨識 → 直接放上元件（上方 ↩️ 復原可整批取消） ---------- */
+const AI_T={cht:["cht"],lamp:["lamp"],tpc:["tpc"],sig:["sig"],box:["box"],ifbox:["ifbox"],cam_pano:["cam","全景"],cam_plate:["cam","車牌"],house:["house"],net:["net"],label:["label"]};
+function aiFit(w,h){   // Claude 4.7 以後：長邊 ≤ 2576、視覺 token ≤ 4784 → 送出前自己縮好，回傳座標就是這張圖的像素
+  const fits=(a,b)=>Math.ceil(a/28)*28<=2576&&Math.ceil(b/28)*28<=2576&&Math.ceil(a/28)*Math.ceil(b/28)<=4784;
+  if(fits(w,h)) return [w,h]; let lo=1, hi=w; const asp=w/h;
+  while(lo+1<hi){ const m=(lo+hi)>>1; if(fits(m,Math.max(1,Math.round(m/asp)))) lo=m; else hi=m; }
+  return [lo,Math.max(1,Math.round(lo/asp))];
+}
+async function sketchAi(){
+  const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!d||!L||!sk) return;
+  if(state.skAi) return; const cfg=gasCfg(); if(!cfg.url) return toast("先到「⚙️ 設定／檢查雲端連線」接上測試用 Apps Script");
+  const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url) return toast("手寫草圖不在這台手機");
+  const m=skMatrix(sk,L); if(!m) return; const [a,b,c,dd,e,f]=m, det=a*dd-b*c; if(!det) return;
+  const toImg=(x,y)=>{ const X=x*100-e, Y=(L.H-y)*100-f; return [(dd*X-c*Y)/det, (-b*X+a*Y)/det]; };   // 頁面(吋) → 草圖像素
+  const toPage=(px,py)=>{ const X=a*px+c*py+e, Y=b*px+dd*py+f; return {x:X/100, y:L.H-Y/100}; };
+  const TOP=FR.y1-0.08;   // 上緣往內縮一點，表頭（路口名稱、人員印章）不要送出去
+  const cs=[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,TOP],[FR.x0,TOP]].map(([x,y])=>toImg(x,y));
+  const bx0=Math.max(0,Math.floor(Math.min(...cs.map(q=>q[0])))), by0=Math.max(0,Math.floor(Math.min(...cs.map(q=>q[1]))));
+  const bx1=Math.min(sk.iw,Math.ceil(Math.max(...cs.map(q=>q[0])))), by1=Math.min(sk.ih,Math.ceil(Math.max(...cs.map(q=>q[1]))));
+  if(bx1-bx0<50||by1-by0<50) return toast("草圖沒有蓋到圖框繪圖區，先按「✋ 調整草圖」對好再辨識");
+  state.skAi=1; skRefresh(); toast("🤖 AI 辨識中…約 20–60 秒");
+  try{
+    const im=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("草圖讀不到")); i.src=url; });
+    const [cw,ch]=aiFit(bx1-bx0,by1-by0), cv=document.createElement("canvas"); cv.width=cw; cv.height=ch;
+    const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,cw,ch); g.drawImage(im,bx0,by0,bx1-bx0,by1-by0,0,0,cw,ch);
+    const b64=cv.toDataURL("image/jpeg",0.88).split(",")[1];
+    let j; try{ j=await gasPost(cfg.url,{recognize:{b64,w:cw,h:ch}}); }
+    catch(err){ const msg=String(err&&err.message||err); throw new Error(/標題格式不對|資料格式不對/.test(msg)?"測試用 Apps Script 還是舊版，請貼上新版程式碼（第 6 版）並部署新版本":msg); }
+    const items=Array.isArray(j&&j.items)?j.items:null; if(!items) throw new Error("測試用 Apps Script 還是舊版，請貼上新版程式碼（第 6 版）並部署新版本");
+    const sx=(bx1-bx0)/cw, sy=(by1-by0)/ch, clampP=p=>({x:Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,p.x)), y:Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,p.y))});
+    const pg=(x,y)=>clampP(toPage(bx0+Math.min(cw,Math.max(0,+x))*sx, by0+Math.min(ch,Math.max(0,+y))*sy));
+    let n=0, skip=0; histTrack(); const pre=hist.cur, und0=hist.undo.slice();
+    for(const it of items){
+      const t=it&&AI_T[it.type]; if(!t||!isFinite(it.x)||!isFinite(it.y)){ skip++; continue; }
+      const txt=cleanTxt(String(it.text||""),40), p=pg(it.x,it.y);
+      const dev={id:uid(),type:t[0],corner:"NE",ai:1};
+      if(dev.type==="cam"){ dev.kind=t[1]; dev.aim=1; }
+      if(["cht","lamp","tpc"].includes(dev.type)&&txt) dev.pole=txt;
+      if(dev.type==="house") dev.place=txt;
+      if(dev.type==="label"){ if(!txt){ skip++; continue; } dev.text=txt; }
+      let rp=null; if(dev.type==="cam"&&isFinite(it.rx)&&isFinite(it.ry)&&(+it.rx||+it.ry)){ rp=pg(it.rx,it.ry); if(Math.hypot(rp.x-p.x,rp.y-p.y)>0.15) dev.rot=Math.round(Math.atan2(-(rp.y-p.y),rp.x-p.x)*180/Math.PI); else rp=null; }
+      d.devices.push(dev); if(dev.type==="cam") syncCamRange(d,dev);
+      if(!skPlace(dev,p)){ skip++; continue; } n++;
+      if(rp){ const r=d.devices.find(x=>x.type==="range"&&x.cam===dev.id); if(r) skPlace(r,rp); }
+    }
+    scheduleSave(); if(n&&pre!=null){ hist.undo=und0.concat([pre]); if(hist.undo.length>60) hist.undo.shift(); hist.redo=[]; hist.cur=draftJson(); hist.t=Date.now(); histBtns(); }   // 整批一步復原
+    refreshEditorBits();
+    toast(n?`🤖 放了 ${n} 個元件${skip?`（略過 ${skip} 個）`:""}，不對可按上方 ↩️ 復原整批取消`:"沒有辨識到元件，可改用手動拖曳");
+  }catch(err){ toast("AI 辨識失敗："+String(err&&err.message||err).slice(0,120)); }
+  finally{ state.skAi=0; skRefresh(); }
+}
+function skPlace(dev,p){   // 用現有「拖曳新增」的放法：先畫出來，再把元件中心移到頁面座標 p
+  refreshEditorBits(); const sv=document.querySelector("#paper svg"); if(!sv) return false; const m=sv.getScreenCTM(); if(!m) return false;
+  const q=sv.createSVGPoint(); q.x=p.x*100; q.y=(state.lastL.H-p.y)*100; const s=q.matrixTransform(m);
+  dropDevAt(dev,{x:s.x,y:s.y}); return true;
+}
 function skImgSize(blob){ return new Promise((ok,no)=>{ const u=URL.createObjectURL(blob), i=new Image(); i.onload=()=>{ ok([i.naturalWidth,i.naturalHeight]); URL.revokeObjectURL(u); }; i.onerror=()=>{ URL.revokeObjectURL(u); no(new Error("這個檔案不是圖片")); }; i.src=u; }); }
 async function sketchPick(file){
   const d=state.draft, L=state.lastL; if(!d||!file) return;
@@ -3559,6 +3689,7 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
     if(a==="show"&&sk){ skSet(d.id,{...sk,show:sk.show===false}); if(sk.show!==false){ state.skAdj=null; state.skAlign=null; } refreshEditorBits(); return; }
     if(a==="align"){ state.skAdj=null; state.skAlign=null; skRefresh(); return sketchAlignDlg(); }
     if(a==="cancel"){ state.skAlign=null; skRefresh(); return; }
+    if(a==="ai"){ state.skAdj=null; state.skAlign=null; return sketchAi(); }
     if(a==="done"){ state.skAdj=null; state.skAlign=null; flushSave(); setTab("map"); refreshEditorBits(); const s5=$("#sec5"); if(s5) s5.scrollIntoView({behavior:"smooth",block:"start"}); return; }   // kani 12/18「畫好就直接進配置圖預覽修改」
     if(a==="adj"){ state.skAlign=null; state.skAdj=state.skAdj===d.id?null:d.id; if(state.skAdj){ state.panMap=false; } refreshEditorBits(); return; }
     if(a==="del"){ if(state.skDel!==d.id){ state.skDel=d.id; skRefresh(); return; } state.skDel=null; state.skAdj=null; state.skAlign=null;
@@ -4788,7 +4919,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="127", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="128", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

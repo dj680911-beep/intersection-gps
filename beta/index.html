@@ -843,14 +843,14 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.tab="field"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null; state.dupNear=null; warmGps();
+  state.sel=id; state.tab="data"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null; state.dupNear=null; warmGps();
   render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
   if(state.dirty) flushSave();
   const last=lsJ(LAST_KEY,{}), s=normalize({surveyDate:today(), surveyor:cleanTxt(last.surveyor,40)});   // kani 2026-12-14: 現勘人員、所屬單位 carried over from the last 路口
   if(last.dept){ setDept(s,cleanTxt(last.dept,40)); s.autoFill={dept:1}; }
-  state.sites.push(s); state.sel=s.id; state.tab="field"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null; state.geoMsg=null; state.boxHere=null; state.dupNear=null;
+  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null; state.geoMsg=null; state.boxHere=null; state.dupNear=null;
   scheduleSave(); render(); window.scrollTo({top:0});
   if(!IN_ARTIFACT) siteGps(state.draft,true);   // kani 2026-12-14: GPS starts by itself (no keyboard popping up for 路口名稱 — it is filled from the roads)
 }
@@ -920,9 +920,9 @@ document.addEventListener("click", async e=>{
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target.id==="f-addr"){ e.preventDefault(); addrSearch(e.target.value); } });
 /* kani 2026-12-11: the editor is split into 3 tabs (資料／設備／圖面); on wide screens the drawing stays on the right */
-const TABS=[["field","✏️ 自動畫"],["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"]];   // kani 2026-12-17 v106：第四分頁；12/18「現場新增附掛位置變成第一項」→ 自動畫放第一個、開路口預設
+const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","✏️ 自動畫"]];   /* kani 2026-12-18「自動化放最後面」→ 自動畫移回最後、開路口預設資料分頁 */   // kani 2026-12-17 v106：第四分頁；12/18「現場新增附掛位置變成第一項」→ 自動畫放第一個、開路口預設
 const wideEd=()=>matchMedia("(min-width:1200px)").matches;
-const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"field";
+const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
 function setTab(k,scroll){ state.tab=k;
   // kani 2026-12-17「路型有問題」：有座標卻從沒查過路型（例：自動畫只按 GPS、沒按生成圖面）→ 切到圖面時自動查一次，不再停在示意十字路口
   { const d=state.draft; if(k==="map"&&d&&hasCoord(d)&&!IN_ARTIFACT&&!d.roadAuto&&!state.roadBusy&&!(Array.isArray(d.arms)&&d.arms.length)){ state.roadTried=state.roadTried||{}; if(!state.roadTried[d.id]){ state.roadTried[d.id]=1; setTimeout(()=>autoRoads(d),0); } } } const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
@@ -4574,7 +4574,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="116", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="117", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

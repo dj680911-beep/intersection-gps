@@ -1041,7 +1041,7 @@ function renderEditor(){
 
   ${fieldPaneHtml(d)}
 
-  <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px"><span class="step">5</span>配置圖預覽<button class="btn small ghost" type="button" id="btnHelp" style="margin-left:auto;min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
+  <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px"><span class="step">5</span>配置圖預覽<button class="btn small" type="button" data-svopen style="margin-left:auto;min-height:32px">📄 會勘記錄</button><button class="btn small ghost" type="button" id="btnHelp" style="min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
     <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
     <div id="roadWarn">${roadWarnHtml(d)}</div>
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
@@ -2775,7 +2775,7 @@ function fieldPaneHtml(d){
     ${fx.msg?`<p class="msg ${fx.msg.kind}" style="margin:8px 0 0">${esc(fx.msg.text)}</p>`:""}
     <div class="row" style="margin-top:12px;gap:6px;justify-content:space-between"><button type="button" class="btn small ghost" data-fxreset>清空重填</button><button type="button" class="btn primary" data-fxadd ${fx.adding?"disabled":""}>${fx.adding?"加入中…":"✅ 加入清單"}</button></div>
   </section>
-  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">📏 比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：按生成圖面時依設備位置調整）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn primary" data-fxgo style="margin-left:auto">🗺️ 生成圖面</button></div></section>
+  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">📏 比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：按生成圖面時依設備位置調整）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn" data-svopen style="margin-left:auto">📄 會勘記錄</button><button type="button" class="btn primary" data-fxgo>🗺️ 生成圖面</button></div></section>
   <section class="card" id="secField2" data-pane="field"><h3><span class="step">📋</span>已建立的附掛位置</h3>
     ${groups?`<p class="hint" style="margin:0 0 2px">點一下任一個位置（或「✏️ 編輯」）會跳出視窗，可以隨時改種類、編號、地址、敘述和設備。</p>`+groups:`<p class="hint" style="margin:0">還沒有。設備填了「桿號／編號」就會出現在這裡。</p>`}
   </section>`;
@@ -3027,6 +3027,174 @@ document.addEventListener("click", e=>{
   if(t.dataset.fxgo!==undefined) return fxGenerate(d);
   if(t.dataset.fxtpl!==undefined){ (async()=>{ try{ await offer("自動畫_匯入清單.xlsx", new Blob([await buildFxTemplate()])); }catch(err){ toast("範本產生失敗："+(err.message||err)); } })(); return; }
 });
+
+/* ================= kani 2026-12-18：一鍵會勘記錄（測試版）— Word＋PDF，只下載到手機 =================
+   設計稿 https://claude.ai/artifact/SJ5ehtYGtj2Z3BUYJQBnnD
+   版面：①基本資料＋會勘意見＋路口圖面 ②架設位置一覽表（含每個位置備註）③照片（每支鏡頭 1 張方向照、其他設備各 1 張）
+   資料都在手機裡（路口資料＋IndexedDB 照片），不上傳；會勘意見／備註存在 site.survey，跟備份 .json 走 */
+const SV_TITLE="路口監視器會勘紀錄", SV_MAXPH=30;
+const svOf=d=>{ if(!d.survey||typeof d.survey!=="object") d.survey={}; if(!d.survey.notes||typeof d.survey.notes!=="object") d.survey.notes={}; return d.survey; };
+const svClean=(v,n)=>String(v==null?"":v).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g,"").trim().slice(0,n||200);   // 會勘意見允許換行
+const svFile=s=>String(s||"路口").replace(/[\\/:*?"<>|\u0000-\u001f]/g,"_").slice(0,40);
+const svDir=h=>h==null?"未記錄":`${compass(h)}（${Math.round(norm360(h))}°）`;
+/* 架設位置：同編號一組；沒有編號的機箱／攝影機／介面箱各自一列 */
+function svRows(d){
+  const ci=camInfo(d), rows=[];
+  const pick=list=>{ const ph=[]; list.forEach(x=>{ const ids=photoIds(x); if(!ids.length) return; const m=x.photoMeta||{}; const id=ids.find(i=>m[i]&&m[i].hdg!=null)||ids[0];
+      const h=(m[id]&&m[id].hdg!=null)?+m[id].hdg:(x.type==="cam"&&hasHdg(x)?+x.hdg:null);
+      ph.push({id, dev:x, cap:x.type==="cam"?`#${ci.info[x.id]?ci.info[x.id].no:""} ${x.kind||"全景"}攝影機（${devLabel(d,x)}）`:devLabel(d,x), hdg:x.type==="cam"?h:null, t:m[id]&&m[id].t}); });
+    return ph; };
+  const mk=(key,list)=>{ const mt=(list.find(x=>x.mount)||{}).mount||"", auto=list.some(x=>x.poleAuto), no=key.startsWith("dev:")?"":key;
+    const cnt={}; list.forEach(x=>{ const n=x.type==="cam"?(x.kind||"全景")+"攝影機":TYPES[x.type].name; cnt[n]=(cnt[n]||0)+qtyOf(x); });
+    const cams=list.filter(x=>x.type==="cam"), loc=list.find(x=>isGpsDev(x)&&hasCoord(x));
+    const addr=(list.find(x=>x.addr)||{}).addr||"", place=(list.find(x=>x.place)||{}).place||"";
+    rows.push({key, title:[mt,auto?"":no].filter(Boolean).join(" ")||devLabel(d,list[0]), where:[addr,place&&place!==addr?place:""].filter(Boolean).join("／"),
+      devs:Object.entries(cnt).map(([k,v])=>k+"×"+v).join("、"),
+      dirs:cams.map(c=>`#${ci.info[c.id]?ci.info[c.id].no:""} ${c.kind||"全景"}：${svDir(hasHdg(c)?+c.hdg:null)}`).join("\n")||"—",
+      ll:loc?`${(+loc.lat).toFixed(6)}, ${(+loc.lng).toFixed(6)}`:"未定位", photos:pick(list)}); };
+  fxGroups(d).forEach(([no,list])=>mk(no,list));
+  (d.devices||[]).filter(x=>!String(x.pole||"").trim()&&(isGpsDev(x))).forEach(x=>mk("dev:"+x.id,[x]));
+  return rows;
+}
+function openSurveyDlg(){
+  const d=state.draft; if(!d) return; const sv=svOf(d), rows=svRows(d);
+  let dlg=$("#svDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
+  dlg=document.createElement("dialog"); dlg.id="svDlg"; dlg.className="dev-dlg";
+  const nph=rows.reduce((a,r)=>a+r.photos.length,0);
+  dlg.innerHTML=`<h3 style="margin:0 0 8px">📄 ${SV_TITLE}</h3>
+    <div class="field"><label for="sv-name">路口名稱</label><input id="sv-name" maxlength="60" value="${esc(d.name||"")}"></div>
+    <div class="field"><label for="sv-date">會勘日期</label><input id="sv-date" type="date" value="${esc(String(d.surveyDate||today()).slice(0,10))}"></div>
+    <div class="field"><label for="sv-dept">所屬單位</label><input id="sv-dept" maxlength="60" value="${esc(d.dept||"")}"></div>
+    <div class="field"><label for="sv-who">現勘人員</label><input id="sv-who" maxlength="60" value="${esc(d.surveyor||"")}"></div>
+    <div class="field"><label for="sv-op">會勘意見</label><textarea id="sv-op" rows="3" maxlength="1000" style="width:100%">${esc(sv.opinion||"")}</textarea></div>
+    <div class="field"><label>各架設位置備註（例：引電方式、施工注意事項）</label>${rows.length?rows.map((r,i)=>`<div style="margin:4px 0"><small><b>${esc(r.title)}</b> ${esc(r.devs)}</small><input data-svnote="${esc(r.key)}" maxlength="200" value="${esc(sv.notes[r.key]||"")}" style="width:100%"></div>`).join(""):`<p class="hint">還沒有架設位置</p>`}</div>
+    <p class="hint" style="margin:6px 0">照片 ${nph} 張（每支鏡頭 1 張方向照、其他設備各 1 張）。⚠️ 檔案含人員與設置位置資料，分享時請注意對象。</p>
+    <div id="svOut" class="row" style="gap:6px;flex-wrap:wrap"></div>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><button type="button" class="btn ghost" data-svclose>關閉</button><button type="button" class="btn primary" data-svgo>產出 Word＋PDF</button></div>`;
+  document.body.appendChild(dlg);
+  const save=()=>{ d.name=cleanTxt($("#sv-name").value,60)||d.name; const dt=$("#sv-date").value; if(/^\d{4}-\d{2}-\d{2}$/.test(dt)) d.surveyDate=dt;
+    d.dept=cleanTxt($("#sv-dept").value,60); d.surveyor=cleanTxt($("#sv-who").value,60); sv.opinion=svClean($("#sv-op").value,1000);
+    dlg.querySelectorAll("[data-svnote]").forEach(i=>{ const v=cleanTxt(i.value,200); if(v) sv.notes[i.dataset.svnote]=v; else delete sv.notes[i.dataset.svnote]; }); scheduleSave(); };
+  dlg.addEventListener("click",async ev=>{ const b=ev.target.closest("[data-svclose],[data-svgo],[data-svdl]"); if(!b) return;
+    if(b.dataset.svclose!==undefined){ save(); dlg.close(); dlg.remove(); renderEditor(); return; }
+    if(b.dataset.svdl!==undefined){ const f=(dlg._files||[])[+b.dataset.svdl]; if(f) await offer(f.name,f.blob); return; }
+    if(b.disabled) return; save(); if(nph>SV_MAXPH&&!confirm(`照片有 ${nph} 張，產出會比較久，要繼續嗎？`)) return;
+    b.disabled=true; const out=$("#svOut"); out.innerHTML=`<span class="hint">產出中…</span>`;
+    try{ const files=await buildSurvey(d,(m)=>{ out.innerHTML=`<span class="hint">${esc(m)}</span>`; }); dlg._files=files;
+      out.innerHTML=files.map((f,i)=>`<button type="button" class="btn small" data-svdl="${i}">⬇️ ${esc(f.name)}</button>`).join("");
+      await offer(files[0].name,files[0].blob); toast("Word 已下載，PDF 請按下方按鈕下載"); }
+    catch(e){ out.innerHTML=`<span class="msg err">產出失敗：${esc(e.message||e)}</span>`; }
+    finally{ b.disabled=false; } });
+  try{ dlg.showModal(); }catch(e){ dlg.setAttribute("open",""); }
+}
+document.addEventListener("click",e=>{ if(e.target.closest&&e.target.closest("[data-svopen]")) openSurveyDlg(); });
+
+/* 照片：長邊 1280 px JPEG（Word 直接放、PDF 畫進頁面） */
+async function svImg(blob,maxPx){
+  const url=URL.createObjectURL(blob);
+  try{ const img=await new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("圖片讀不出來")); i.src=url; });
+    const k=Math.min(1,maxPx/Math.max(img.naturalWidth,img.naturalHeight)), w=Math.max(1,Math.round(img.naturalWidth*k)), h=Math.max(1,Math.round(img.naturalHeight*k));
+    const cv=document.createElement("canvas"); cv.width=w; cv.height=h; const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,w,h); g.drawImage(img,0,0,w,h);
+    const jpg=await new Promise((ok,no)=>cv.toBlob(b=>b?ok(b):no(new Error("圖片轉檔失敗")),"image/jpeg",0.82));
+    return {cv,w,h,jpg}; }finally{ URL.revokeObjectURL(url); }
+}
+async function buildSurvey(d,prog){
+  const rows=svRows(d), sv=svOf(d);
+  prog("畫路口圖面…"); let draw;
+  try{ draw=await svImg(await pngOf(d,150),1754); }catch(e){ draw=await svImg(await pngOf(d,150,null),1754); }
+  prog("整理照片…"); const pics=[];
+  for(const r of rows) for(const p of r.photos){ let im=null; try{ const b=await photoGet(p.id); if(b) im=await svImg(b,1280); }catch(e){} pics.push(Object.assign({},p,{row:r,im})); }
+  const info={title:SV_TITLE, name:d.name||"未命名路口", date:rocDate(d.surveyDate||today()), dept:d.dept||"", who:d.surveyor||"", box:d.address||"", ifbox:d.ifboxPlace||"", op:sv.opinion||"", notes:sv.notes};
+  prog("產出 Word…"); const docx=await svDocx(info,rows,draw,pics);
+  prog("產出 PDF…"); const pdf=await svPdf(info,rows,draw,pics);
+  const base=`會勘記錄_${svFile(info.name)}_${String(d.surveyDate||today()).slice(0,10).replace(/-/g,"")}`;
+  return [{name:base+".docx",blob:new Blob([docx],{type:"application/vnd.openxmlformats-officedocument.wordprocessingml.document"})},{name:base+".pdf",blob:new Blob([pdf],{type:"application/pdf"})}];
+}
+const svInfoRows=info=>[["路口名稱",info.name],["會勘日期",info.date],["所屬單位",info.dept],["現勘人員",info.who],["主機位置",info.box],["介面箱位置",info.ifbox]];
+const SV_COLS=["位置","架設位置／座標","安裝設備","拍攝方向","備註"];
+const svCells=(r,info)=>[r.title, r.where+(r.where?"\n":"")+r.ll, r.devs, r.dirs, info.notes[r.key]||""];
+
+/* ---------- Word（.docx）：JSZip 直接組 OOXML ---------- */
+async function svDocx(info,rows,draw,pics){
+  await needZip(); const zip=new JSZip();
+  const x=s=>String(s==null?"":s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&apos;"}[c]));
+  const F=`<w:rFonts w:ascii="Microsoft JhengHei" w:eastAsia="標楷體" w:hAnsi="Microsoft JhengHei"/>`;
+  const run=(t,o={})=>String(t).split("\n").map((ln,i)=>`${i?"<w:r><w:br/></w:r>":""}<w:r><w:rPr>${F}${o.b?"<w:b/>":""}<w:sz w:val="${o.sz||24}"/></w:rPr><w:t xml:space="preserve">${x(ln)}</w:t></w:r>`).join("");
+  const P=(t,o={})=>`<w:p><w:pPr>${o.c?'<w:jc w:val="center"/>':""}<w:spacing w:after="${o.after==null?120:o.after}"/></w:pPr>${run(t,o)}</w:p>`;
+  const cell=(t,w,o={})=>`<w:tc><w:tcPr><w:tcW w:w="${w}" w:type="dxa"/>${o.fill?`<w:shd w:val="clear" w:color="auto" w:fill="${o.fill}"/>`:""}</w:tcPr>${P(t||"",{sz:o.sz||20,b:o.b,after:0})}</w:tc>`;
+  const B=`<w:tblBorders>${["top","left","bottom","right","insideH","insideV"].map(k=>`<w:${k} w:val="single" w:sz="6" w:space="0" w:color="000000"/>`).join("")}</w:tblBorders>`;
+  const table=(ws,rws,hdr)=>`<w:tbl><w:tblPr><w:tblW w:w="${ws.reduce((a,b)=>a+b,0)}" w:type="dxa"/>${B}<w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${ws.map(w=>`<w:gridCol w:w="${w}"/>`).join("")}</w:tblGrid>`+
+    rws.map((r,ri)=>`<w:tr>${ri===0&&hdr?'<w:trPr><w:tblHeader/></w:trPr>':""}${r.map((c,ci)=>cell(c,ws[ci],(ri===0&&hdr)||(!hdr&&ci===0)?{b:1,fill:"E7EEF6"}:{})).join("")}</w:tr>`).join("")+`</w:tbl>`;
+  const media=[]; let rid=0;
+  const img=(bytes,ext,wIn,hIn)=>{ rid++; const id="rIdImg"+rid, nm=`image${rid}.${ext}`; media.push({id,nm,bytes}); const cx=Math.round(wIn*914400), cy=Math.round(hIn*914400);
+    return `<w:p><w:pPr><w:jc w:val="center"/><w:spacing w:after="60"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="${cx}" cy="${cy}"/><wp:docPr id="${rid}" name="${nm}"/><a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="${rid}" name="${nm}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="${id}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${cx}" cy="${cy}"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>`; };
+  const ab=async b=>new Uint8Array(await b.arrayBuffer());
+  const W=10466;   // A4 直式內容寬（twips，左右邊界 0.5 吋）
+  let body=P(info.title,{b:1,sz:36,c:1,after:200});
+  body+=table([2200,W-2200],svInfoRows(info));
+  body+=P("",{after:60})+P("會勘意見",{b:1,sz:26})+P(info.op||"（無）",{sz:22});
+  body+=P("路口圖面",{b:1,sz:26}); const dw=7.2; body+=img(await ab(draw.jpg),"jpg",dw,dw*draw.h/draw.w);
+  body+=`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`+P("架設位置一覽",{b:1,sz:26});
+  body+=table([1400,2900,1800,2466,1900],[SV_COLS].concat(rows.map(r=>svCells(r,info))),true);
+  if(pics.length){ body+=`<w:p><w:r><w:br w:type="page"/></w:r></w:p>`+P("現場照片",{b:1,sz:26});
+    for(const p of pics){ const cap=`${p.row.title}｜${p.cap}${p.hdg!=null?"｜拍攝方向 "+svDir(p.hdg):""}${p.t?"｜"+new Date(p.t).toLocaleString("zh-TW",{hour12:false}):""}`;
+      if(p.im){ const mw=6.5, mh=4.2, k=Math.min(mw/p.im.w,mh/p.im.h); body+=img(await ab(p.im.jpg),"jpg",p.im.w*k,p.im.h*k); } else body+=P("（照片不在這台裝置）",{c:1,sz:20});
+      body+=P(cap,{c:1,sz:20,after:240}); } }
+  const NS=`xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing"`;
+  const X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  zip.file("[Content_Types].xml",X+`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="jpg" ContentType="image/jpeg"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`);
+  zip.file("_rels/.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`);
+  zip.file("docProps/core.xml",X+`<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>${x(info.title)}</dc:title></cp:coreProperties>`);
+  zip.file("word/_rels/document.xml.rels",X+`<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${media.map(m=>`<Relationship Id="${m.id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/${m.nm}"/>`).join("")}</Relationships>`);
+  media.forEach(m=>zip.file("word/media/"+m.nm,m.bytes));
+  zip.file("word/document.xml",X+`<w:document ${NS}><w:body>${body}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="720" w:right="720" w:bottom="720" w:left="720" w:header="360" w:footer="360" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  Object.keys(zip.files).forEach(k=>{ if(zip.files[k].dir) delete zip.files[k]; });   // Office 檔不放資料夾項目
+  return zip.generateAsync({type:"uint8array",compression:"DEFLATE"});
+}
+
+/* ---------- PDF：每頁先畫成 A4 圖（150 dpi，中文用手機內建字型），再組成 PDF（不需額外程式庫） ---------- */
+async function svPdf(info,rows,draw,pics){
+  const DPI=150, PW=Math.round(8.27*DPI), PH=Math.round(11.69*DPI), M=Math.round(0.5*DPI), CW=PW-2*M;
+  const FONT='"Noto Sans TC","Noto Sans CJK TC","Microsoft JhengHei","PingFang TC","Heiti TC",sans-serif';
+  const pages=[]; let cv, g, y;
+  const newPage=()=>{ cv=document.createElement("canvas"); cv.width=PW; cv.height=PH; g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,PW,PH); g.fillStyle="#000"; g.textBaseline="top"; y=M; pages.push(cv);
+    g.font=`20px ${FONT}`; g.fillStyle="#666"; g.textAlign="right"; g.fillText(`${info.name}　第 ${pages.length} 頁`,PW-M,PH-M+14); g.textAlign="left"; g.fillStyle="#000"; };
+  const wrap=(t,w,px)=>{ g.font=`${px}px ${FONT}`; const out=[]; String(t||"").split("\n").forEach(par=>{ let ln=""; for(const ch of par){ if(g.measureText(ln+ch).width>w&&ln){ out.push(ln); ln=ch; } else ln+=ch; } out.push(ln); }); return out; };
+  const text=(t,px,o={})=>{ const ls=wrap(t,CW,px); g.font=`${o.b?"bold ":""}${px}px ${FONT}`; ls.forEach(l=>{ if(y+px*1.4>PH-M){ newPage(); g.font=`${o.b?"bold ":""}${px}px ${FONT}`; } g.textAlign=o.c?"center":"left"; g.fillText(l,o.c?PW/2:M,y); y+=px*1.4; }); g.textAlign="left"; };
+  const table=(ws,rws,hdr)=>{ const px=22, pad=8, tot=ws.reduce((a,b)=>a+b,0), W=ws.map(w=>w/tot*CW);
+    const drawRow=(r,head)=>{ const cells=r.map((c,i)=>wrap(c,W[i]-2*pad,px)), h=Math.max(...cells.map(c=>c.length))*px*1.35+2*pad;
+      if(y+h>PH-M){ newPage(); if(hdr&&!head) drawRow(rws[0],true); }
+      let xx=M; cells.forEach((ls,i)=>{ if(head||(!hdr&&i===0)){ g.fillStyle="#E7EEF6"; g.fillRect(xx,y,W[i],h); } g.strokeStyle="#000"; g.lineWidth=1.5; g.strokeRect(xx,y,W[i],h);
+        g.fillStyle="#000"; g.font=`${head||(!hdr&&i===0)?"bold ":""}${px}px ${FONT}`; ls.forEach((l,k)=>g.fillText(l,xx+pad,y+pad+k*px*1.35)); xx+=W[i]; }); y+=h; };
+    rws.forEach((r,i)=>drawRow(r,hdr&&i===0)); y+=16; };
+  const image=(c,w,h)=>{ if(y+h>PH-M) newPage(); g.drawImage(c,(PW-w)/2,y,w,h); g.strokeStyle="#999"; g.lineWidth=1; g.strokeRect((PW-w)/2,y,w,h); y+=h+8; };
+  newPage(); text(info.title,40,{b:1,c:1}); y+=10;
+  table([2200,8266],svInfoRows(info)); text("會勘意見",28,{b:1}); text(info.op||"（無）",24); y+=10;
+  text("路口圖面",28,{b:1}); { const w=CW, h=w*draw.h/draw.w; image(draw.cv,w,h); }
+  newPage(); text("架設位置一覽",28,{b:1}); table([1400,2900,1800,2466,1900],[SV_COLS].concat(rows.map(r=>svCells(r,info))),true);
+  if(pics.length){ newPage(); text("現場照片",28,{b:1});
+    for(const p of pics){ const cap=`${p.row.title}｜${p.cap}${p.hdg!=null?"｜拍攝方向 "+svDir(p.hdg):""}`, mh=(PH-2*M)/2-110;
+      if(p.im){ const k=Math.min(CW/p.im.w,mh/p.im.h), w=p.im.w*k, h=p.im.h*k; if(y+h+60>PH-M) newPage(); image(p.im.cv,w,h); }
+      else { if(y+80>PH-M) newPage(); text("（照片不在這台裝置）",22,{c:1}); }
+      text(cap,22,{c:1}); y+=20; } }
+  // 組 PDF：每頁一張 JPEG（DCTDecode）
+  const enc=new TextEncoder(), parts=[], offs=[]; let len=0;
+  const push=b=>{ const u=typeof b==="string"?enc.encode(b):b; parts.push(u); len+=u.length; };
+  const obj=(n,body)=>{ offs[n]=len; push(`${n} 0 obj\n`); (Array.isArray(body)?body:[body]).forEach(push); push(`\nendobj\n`); };
+  const PT=[595.28,841.89], N=pages.length, kids=[];
+  push("%PDF-1.4\n");
+  const jpgs=[]; for(const c of pages) jpgs.push(new Uint8Array(await (await new Promise((ok,no)=>c.toBlob(b=>b?ok(b):no(new Error("PDF 頁面轉檔失敗")),"image/jpeg",0.85))).arrayBuffer()));
+  for(let i=0;i<N;i++) kids.push(`${3+i*3} 0 R`);
+  obj(1,`<< /Type /Catalog /Pages 2 0 R >>`);
+  obj(2,`<< /Type /Pages /Count ${N} /Kids [${kids.join(" ")}] >>`);
+  for(let i=0;i<N;i++){ const p=3+i*3, im=p+1, ct=p+2, cs=`q ${PT[0]} 0 0 ${PT[1]} 0 0 cm /Im0 Do Q`;
+    obj(p,`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PT[0]} ${PT[1]}] /Resources << /XObject << /Im0 ${im} 0 R >> >> /Contents ${ct} 0 R >>`);
+    obj(im,[`<< /Type /XObject /Subtype /Image /Width ${PW} /Height ${PH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpgs[i].length} >>\nstream\n`,jpgs[i],`\nendstream`]);
+    obj(ct,`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`); }
+  const total=3+N*3, xref=len; let xr=`xref\n0 ${total}\n0000000000 65535 f \n`; for(let n=1;n<total;n++) xr+=String(offs[n]).padStart(10,"0")+" 00000 n \n";
+  push(xr+`trailer\n<< /Size ${total} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  const outB=new Uint8Array(len); let o=0; parts.forEach(u=>{ outB.set(u,o); o+=u.length; }); return outB;
+}
 
 /* kani 2026-12-17：已加入的附掛位置／設備隨時可以編輯 — 點一下跳出浮動視窗 */
 const fxGrpDevs=(d,no)=>(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&x.type!=="range");
@@ -4436,7 +4604,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="112", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="113", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -3313,7 +3313,7 @@ function adjRotate(val, abs){
 (function(){
   let drag=null;
   // kani 2026-12-03: overlapping symbols — grab the one drawn on top under the finger (機箱1 last, since moving it moves the whole drawing)
-  const pickBlk=(hitKey,p)=>{
+  const pickBlk=(hitKey,p,all)=>{
     const L=state.lastL; if(!L||!L.blocks) return hitKey;
     const px=p.x/100, py=L.H-p.y/100, z={};
     L.items.forEach((it,i)=>{ if(it.blk) z[it.blk]=i; });
@@ -3322,8 +3322,22 @@ function adjRotate(val, abs){
     if(!under.some(([k])=>k!==L.refId)){ const near=Object.entries(L.blocks).filter(([k,b])=>k!==L.refId&&inB(b,0.1)); if(near.length) under=near; }   // a symbol next to 機箱1 wins over 機箱1's margin
     if(!under.length) return hitKey;
     under.sort((a,b)=>((a[0]===L.refId)-(b[0]===L.refId))||((b[1].range?0:1)-(a[1].range?0:1))||((z[b[0]]||0)-(z[a[0]]||0))||(a[1].w*a[1].h-b[1].w*b[1].h));
+    if(all){ const tight=under.filter(([k,b])=>inB(b,0)); return tight.length>1?tight.map(u=>u[0]):[under[0][0]]; }   // 真的疊在一起才列清單，邊緣碰到不算
     return under[0][0];
   };
+  /* kani 2026-12-18「元件疊在一起時，我會點不到別的」：點到重疊處 → 先跳出清單選要哪一個；選過的那個之後在同一處拖曳也優先抓它 */
+  const blkLabel=k=>{ const L=state.lastL, b=L&&L.blocks&&L.blocks[k], d=state.draft; if(!b||!d) return k; const ds=(b.devIds||[]).map(id=>d.devices.find(x=>x.id===id)).filter(Boolean); return ds.map(x=>devLabel(d,x)).join("、")||k; };
+  const blkIco=k=>{ const L=state.lastL, b=L&&L.blocks&&L.blocks[k], d=state.draft; const dv=b&&d&&(b.devIds||[]).map(id=>d.devices.find(x=>x.id===id)).find(Boolean); return dv?(icoImg(devIcoMid(dv),"ico")||""):""; };
+  function openPickDlg(keys){
+    let dlg=$("#pickDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
+    dlg=document.createElement("dialog"); dlg.id="pickDlg"; dlg.className="dev-dlg";
+    dlg.innerHTML=`<h3 style="margin:0 0 6px">這裡有 ${keys.length} 個元件疊在一起</h3><p class="hint" style="margin:0 0 10px">選一個來編輯；選好後在同一處拖曳會移動它，也可以用下方微調。</p>
+      <div class="devs" style="display:flex;flex-direction:column;gap:6px">${keys.map(k=>`<button type="button" class="dev dev-row" data-pickblk="${esc(k)}">${blkIco(k)}<b>${esc(blkLabel(k))}</b></button>`).join("")}</div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn ghost" data-pickclose>關閉</button></div>`;
+    document.body.appendChild(dlg); dlg.addEventListener("click",ev=>{ const b=ev.target.closest("[data-pickblk],[data-pickclose]"); if(!b) return; dlg.close(); dlg.remove();
+      if(b.dataset.pickblk){ state.adjSel=b.dataset.pickblk; refreshEditorBits(); const devs=adjDevs(state.draft); if(devs.length) openDevDialog(devs[0],{edit:true,group:devs}); } });
+    try{ dlg.showModal(); }catch(e){ dlg.setAttribute("open",""); }
+  }
   let lastTap=null;
   const svgPt=(svg,e)=>{ const m=svg.getScreenCTM(); if(!m) return null; const p=svg.createSVGPoint(); p.x=e.clientX; p.y=e.clientY; return p.matrixTransform(m.inverse()); };
   document.addEventListener("pointerdown", e=>{
@@ -3333,7 +3347,8 @@ function adjRotate(val, abs){
     if(rf){ const r=(state.refPts||[])[+rf.dataset.ref]; if(r){ state.refSel=r; refreshEditorBits(); } e.preventDefault(); return; }
     const el=e.target.closest&&e.target.closest("#paper [data-blk]"); if(!el) return;
     const svg=el.ownerSVGElement||el.closest("svg"), p=svgPt(svg,e); if(!p) return;
-    drag={key:pickBlk(el.getAttribute("data-blk"),p), svg, x:p.x, y:p.y, dx:0, dy:0, id:e.pointerId, moved:false};
+    const under=pickBlk(el.getAttribute("data-blk"),p,true), hk=Array.isArray(under)?under:[under];
+    drag={key:hk.includes(state.adjSel)?state.adjSel:hk[0], under:hk, svg, x:p.x, y:p.y, dx:0, dy:0, id:e.pointerId, moved:false};
     try{ svg.setPointerCapture(e.pointerId); }catch(_){}
     e.preventDefault();
   });
@@ -3359,7 +3374,9 @@ function adjRotate(val, abs){
       // kani 2026-12-10: tap the same symbol twice (or double-click) → pop-up editor for it
       const now=Date.now();
       // kani 2026-12-17：點一下就跳出浮動視窗（關掉後仍是選取狀態，可用下方微調）
-      if(e.type==="pointerup"){ lastTap={key:dg.key,t:now}; const devs=adjDevs(state.draft); if(devs.length) openDevDialog(devs[0],{edit:true,group:devs}); }
+      if(e.type==="pointerup"){ lastTap={key:dg.key,t:now}; const hk=dg.under||[];
+        if(hk.length>1){ openPickDlg(hk); return; }
+        const devs=adjDevs(state.draft); if(devs.length) openDevDialog(devs[0],{edit:true,group:devs}); }
       else lastTap=null;
     }
   };

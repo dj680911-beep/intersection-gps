@@ -1581,8 +1581,7 @@ function layoutCore(site, map, refP){
   const legDefs=[["22",{name:"圖例-主機"},"主機",c.box],["72",{name:"圖例-介面箱"},"介面箱",c.ifbox],
     // legend cameras always face right (stencil draws 全景 aimed ~71° below right, 車牌 ~165° to the left)
     ["28",{name:"圖例-全景",angle:71.3*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增全景鏡頭",c.pano],
-    ["29",{name:"圖例-車牌",angle:165*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增車牌鏡頭",c.plate],
-    ["61",{name:"圖例-球型",k:0.55},"新增球型鏡頭",c.ball]]
+    ["29",{name:"圖例-車牌",angle:165*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增車牌鏡頭",c.plate]]   // kani 2026-12-18：拿掉「新增球型鏡頭」，圖例留四列（總表球型數量照算）
     ;   // kani 2026-12-02: I.R、COP、POE SWITCH、4G are counted (總表) but not listed in the legend
   const bbox=(mid,a)=>{ const m=VTPL.masters[mid]; a=a||0; return [Math.abs(m.w*Math.cos(a))+Math.abs(m.h*Math.sin(a)), Math.abs(m.w*Math.sin(a))+Math.abs(m.h*Math.cos(a))]; };
   const leg=legDefs.map(([mid,o,name,q])=>{ const [bw,bh]=bbox(mid,o.angle), k=o.k||(o.angle?0.9:Math.min(SYM_H/bh, SYM_W/bw)); o=Object.assign({},o); delete o.k; /* cameras: the stencil frame is much larger than the drawn symbol */ return [mScaled(mid,k,Object.assign({lock:true},o)),name,q]; });
@@ -4437,7 +4436,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="111", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="112", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

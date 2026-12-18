@@ -2751,18 +2751,20 @@ function fieldPaneHtml(d){
   return `<section class="card" id="secField" data-pane="field"><h3><span class="step">＋</span>現場新增附掛位置</h3>
     <div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button type="button" class="btn small ghost" data-fxtpl>📥 下載清單範本</button><label class="btn small">📤 匯入清單（Excel）<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-fximport hidden></label><span class="hint" style="margin:0">攝影機一支一列（其他設備數量填同一列），同編號合成一個位置</span></div>
     <ol class="fx-list">
-      <li><label class="fx-k" for="fx-mount">① 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>
-      <li><label class="fx-k" for="fx-no">② 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號或門牌（沒有可空白）">${fx.noAuto&&fx.noSrc?`<small id="fx-nosrc" class="hint" style="display:block;width:100%;margin:2px 0 0">自動帶入：${esc(fx.noSrc)}，可直接修改</small>`:""}${(fx.near||[]).length?`<span style="display:flex;flex-wrap:wrap;gap:4px;width:100%;margin-top:4px"><small class="hint" style="margin:0;align-self:center">附近：</small>${fx.near.map((r,i)=>`<button type="button" class="btn small ghost" data-fxnear="${i}">${esc((REF_MOUNT[r.k]||"桿").replace(/桿$/,""))} ${esc(r.no||"無編號")}・${Math.round(r.d)}m</button>`).join("")}</span>`:""}</span></li>
-      <li><label class="fx-k" for="fx-addsel">③ 安裝設備</label><span class="fx-v"><select id="fx-addsel" data-fx="addSel">${FX_DEVS.map(([k,lab])=>`<option value="${k}" ${fx.addSel===k?"selected":""}>${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small primary" data-fxaddsel>＋ 加入</button></span></li>
-    </ol>
-    ${devRows?`<ul class="fx-list fx-sub">${devRows}</ul>`:`<p class="hint" style="margin:2px 0 0 4px">從下拉選設備按「＋ 加入」，數量可再用 −／＋ 調整。</p>`}
-    <ol class="fx-list" start="4">
-      <li><span class="fx-k">④ 座標</span><span class="fx-v"><span class="fx-fix">${esc(fixTxt)}</span>${gps?`<button type="button" class="btn small primary" data-fxgps ${fx.locating?"disabled":""}>📍 GPS</button>`:""}${fx.fix?`<button type="button" class="btn small ghost" data-fxfixclr aria-label="清除座標">✕</button>`:""}</span></li>
+      <li><span class="fx-k">① 定位</span><span class="fx-v"><span class="fx-fix">${esc(fixTxt)}</span>${gps?`<button type="button" class="btn small primary" data-fxgps ${fx.locating?"disabled":""}>📍 GPS</button>`:""}${fx.fix?`<button type="button" class="btn small ghost" data-fxfixclr aria-label="清除座標">✕</button>`:""}</span></li>
       <li><label class="fx-k" for="fx-paste">　 貼座標</label><span class="fx-v"><input id="fx-paste" data-fx="paste" value="${esc(fx.paste)}" maxlength="300" placeholder="座標或 Google 地圖網址"><button type="button" class="btn small" data-fxpaste>套用</button></span></li>
       <li><label class="fx-k" for="fx-addr">　 地址</label><span class="fx-v"><input id="fx-addr" data-fx="addr" value="${esc(fx.addr)}" maxlength="100" autocomplete="off" placeholder="GPS 後自動帶推估門牌"><button type="button" class="btn small" data-fxaddr title="用地址找座標">🔍</button></span></li>
       <li style="display:block;padding-top:0"><div id="fxAddrRes">${addrResHtml("fxAddrRes")}</div></li>
       <li><label class="fx-k" for="fx-place">　 相關敘述</label><span class="fx-v"><input id="fx-place" data-fx="place" value="${esc(fx.place)}" maxlength="100" autocomplete="off" placeholder="例：中正路100號旁路燈桿（空白自動產生）"></span></li>
       ${fx.fix?"":`<li><label class="fx-k" for="fx-corner">　 沒定位時放</label><span class="fx-v"><select id="fx-corner" data-fx="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${fx.corner===k?"selected":""}>${v}</option>`).join("")}</select></span></li>`}
+    </ol>
+    <ol class="fx-list" start="2">
+      <li><label class="fx-k" for="fx-mount">② 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>
+      <li><label class="fx-k" for="fx-no">③ 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號或門牌（沒有可空白）">${fx.noAuto&&fx.noSrc?`<small id="fx-nosrc" class="hint" style="display:block;width:100%;margin:2px 0 0">自動帶入：${esc(fx.noSrc)}，可直接修改</small>`:""}${(fx.near||[]).length?`<span style="display:flex;flex-wrap:wrap;gap:4px;width:100%;margin-top:4px"><small class="hint" style="margin:0;align-self:center">附近：</small>${fx.near.map((r,i)=>`<button type="button" class="btn small ghost" data-fxnear="${i}">${esc((REF_MOUNT[r.k]||"桿").replace(/桿$/,""))} ${esc(r.no||"無編號")}・${Math.round(r.d)}m</button>`).join("")}</span>`:""}</span></li>
+      <li><label class="fx-k" for="fx-addsel">④ 安裝設備</label><span class="fx-v"><select id="fx-addsel" data-fx="addSel">${FX_DEVS.map(([k,lab])=>`<option value="${k}" ${fx.addSel===k?"selected":""}>${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small primary" data-fxaddsel>＋ 加入</button></span></li>
+    </ol>
+    ${devRows?`<ul class="fx-list fx-sub">${devRows}</ul>`:`<p class="hint" style="margin:2px 0 0 4px">從下拉選設備按「＋ 加入」，數量可再用 −／＋ 調整。</p>`}
+    <ol class="fx-list" start="5">
       <li style="display:block"><span class="fx-k">⑤ 拍照</span><p class="hint" style="margin:2px 0 0">拍攝影機時手機上緣對準鏡頭方向再按，攝影機和拍攝範圍會轉到那個方向。</p></li>
     </ol>
     <ul class="fx-list fx-sub">${fxShotKeys(fx).map(shotLi).join("")}</ul>
@@ -2923,7 +2925,7 @@ async function fxAdd(){
   if(!no&&MOUNTS.includes(fx.mount)){ const pre=fx.mount.replace(/桿$/,""); let k=1; while(fxGroups(d).some(([p])=>p===pre+k)) k++; no=pre+k; poleAuto=1; }   // kani 2026-12-18「不一定會有編號」：空白就自動編號（不印在圖上）
   const mount=MOUNTS.includes(fx.mount)?fx.mount:"", place=cleanTxt(fx.place,100)||(addr&&mount?cleanTxt(addr+"旁"+mount,100):"");
   const total=FX_DEVS.reduce((a,[k])=>a+fxQ(fx,k),0);
-  const err=!mount?"請選①附掛位置種類":!total?"請至少加一個③安裝設備":"";
+  const err=!mount?"請選②附掛位置種類":!total?"請至少加一個④安裝設備":"";
   if(err){ fx.msg={kind:"err",text:err}; return fxRender(); }
   const fix=fx.fix&&hasCoord(fx.fix)&&+fx.fix.lat>21&&+fx.fix.lat<27&&+fx.fix.lng>118&&+fx.fix.lng<123?fx.fix:null;
   const devs=[], shotOf={};
@@ -4430,7 +4432,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="109", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="110", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

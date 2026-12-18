@@ -1520,14 +1520,15 @@ function layoutCore(site, map, refP){
     const px=Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,rx)), py=Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,ry));
     if(Math.abs(px-rx)>0.05||Math.abs(py-ry)>0.05) offPage.push(b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、"));
     // kani 2026-12-02: the ★ sits in the middle of its symbols (block centred on the located point)
+    const exact=(b.kind==="dev"?[b.dev]:(b.devs||[])).some(d=>d.llFrom==="ref"||d.llFrom==="snap");   // kani 2026-12-18「抓路燈桿，生成的位置不會在原本位置」：帶入／吸附到參考點的桿，★ 固定在參考點，不推離路面、不散開
     let bx=Math.min(FR.x1-0.05-b.w,Math.max(FR.x0+0.05,px-b.w/2)), by=Math.min(FR.y1-0.05-b.h,Math.max(FR.y0+0.05,py-STAR_DY*(b.k||1)));
     { // kani 2026-12-04: symbols located on the same spot spread out around it (side by side first), never off the frame
       const hit=(x,y)=>taken.some(r=>x<r.x1&&x+b.w>r.x0&&y<r.y1&&y+b.h>r.y0), inF=(x,y)=>x>=FR.x0+0.05&&x+b.w<=FR.x1-0.05&&y>=FR.y0+0.05&&y+b.h<=FR.y1-0.05;
-      if(hit(bx,by)){ const sx=b.w+0.04, sy=b.h+0.04, c=[]; for(let r=1;r<=4;r++) for(let j=-r;j<=r;j++) for(let i=-r;i<=r;i++) if(Math.max(Math.abs(i),Math.abs(j))===r) c.push([i*sx,j*sy]);
+      if(!exact&&hit(bx,by)){ const sx=b.w+0.04, sy=b.h+0.04, c=[]; for(let r=1;r<=4;r++) for(let j=-r;j<=r;j++) for(let i=-r;i<=r;i++) if(Math.max(Math.abs(i),Math.abs(j))===r) c.push([i*sx,j*sy]);
         c.sort((p,q)=>(Math.abs(p[1])*1.5+Math.abs(p[0]))-(Math.abs(q[1])*1.5+Math.abs(q[0])));
         const f=c.find(([dx,dy])=>inF(bx+dx,by+dy)&&!hit(bx+dx,by+dy)); if(f){ bx+=f[0]; by+=f[1]; } } }
     let sx=px, sy=py, moved=false;
-    { const nb=offRoad(bx,by,b.w,b.h,(X,Y)=>taken.some(r=>X<r.x1&&X+b.w>r.x0&&Y<r.y1&&Y+b.h>r.y0),roadSide(px,py));   // kani 2026-12-17：定位誤差落在路面 → 移到最近的路邊，★ 跟著移
+    if(!exact){ const nb=offRoad(bx,by,b.w,b.h,(X,Y)=>taken.some(r=>X<r.x1&&X+b.w>r.x0&&Y<r.y1&&Y+b.h>r.y0),roadSide(px,py));   // kani 2026-12-17：定位誤差落在路面 → 移到最近的路邊，★ 跟著移
       if(nb[0]!==bx||nb[1]!==by){ sx+=nb[0]-bx; sy+=nb[1]-by; bx=nb[0]; by=nb[1]; moved=true; } }
     taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
     place(b,bx,by);
@@ -4573,7 +4574,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="115", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="116", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -1495,7 +1495,20 @@ function layoutCore(site, map, refP){
   let cxr=cx-hw+0.02; blocks.C.forEach(b=>{ place(b,cxr,cy-b.h/2); cxr+=b.w+0.04; });
   // GPS-located blocks: red star on the exact point, symbols beside it
   const taken=Object.values(blkInfo).map(v=>({x0:v.x0,y0:v.y0,x1:v.x0+v.w,y1:v.y0+v.h}));   // also keep clear of the symbols already arranged
+  // kani 2026-12-18 實測（正式圖 KLG-114-13-22）：號誌桿一定在路口角落；其他桿件在路邊 → 定位點先貼到最近的路口角落／路緣（座標誤差幾公尺內），只改圖上位置、不改存的座標
+  const POLE_M=["中華桿","路燈桿","台電桿","引電桿","號誌桿","其他桿"];
+  const corners=[]; if(roadPg.length&&arms.length>=2){ const bs=arms.map(a=>norm360(a.bearing+ROT)).sort((a,b)=>a-b);
+    bs.forEach((b0,i)=>{ const b1=i+1<bs.length?bs[i+1]:bs[0]+360, gap=b1-b0; if(gap>200) return; const th=(b0+gap/2)*Math.PI/180, ux=Math.sin(th), uy=Math.cos(th);
+      let t=0.02; while(t<2.5&&inRoad(cx+ux*t,cy+uy*t)) t+=0.01; if(t<2.5) corners.push([cx+ux*(t+0.06),cy+uy*(t+0.06)]); }); }
+  const toEdge=(x,y,R)=>{ if(!roadPg.length||inRoad(x,y)) return null; let best=null;
+    for(let k=0;k<48;k++){ const th=k/48*2*Math.PI, ux=Math.cos(th), uy=Math.sin(th); for(let t=0.01;t<=R;t+=0.01){ if(inRoad(x+ux*t,y+uy*t)){ if(!best||t<best.t) best={t,x:x+ux*Math.max(0,t-0.06),y:y+uy*Math.max(0,t-0.06)}; break; } } }
+    return best; };
+  const poleFix=b=>{ const ds=b.kind==="dev"?[b.dev]:(b.devs||[]); if(ds.some(d=>d.pos||d.llFrom==="snap"||d.llFrom==="ref")) return null;
+    const mt=(ds.find(d=>d.mount)||{}).mount||"", rx=cx+b.e/mPerIn, ry=cy+b.n/mPerIn; if(!POLE_M.includes(mt)) return null;
+    if(mt==="號誌桿"&&corners.length&&Math.hypot(rx-cx,ry-cy)*mPerIn<=45){ let c=corners[0]; corners.forEach(q=>{ if(Math.hypot(q[0]-rx,q[1]-ry)<Math.hypot(c[0]-rx,c[1]-ry)) c=q; }); return {x:c[0],y:c[1],why:"號誌桿放在最近的路口角落"}; }
+    const e=toEdge(rx,ry,12/mPerIn); return e?{x:e.x,y:e.y,why:"桿件貼齊路邊"}:null; };
   fixed.forEach(b=>{
+    const pf=poleFix(b); if(pf){ b.e=(pf.x-cx)*mPerIn; b.n=(pf.y-cy)*mPerIn; b.poleWhy=pf.why; }
     const rx=cx+b.e/mPerIn, ry=cy+b.n/mPerIn;
     const px=Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,rx)), py=Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,ry));
     if(Math.abs(px-rx)>0.05||Math.abs(py-ry)>0.05) offPage.push(b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、"));
@@ -1511,7 +1524,7 @@ function layoutCore(site, map, refP){
       if(nb[0]!==bx||nb[1]!==by){ sx+=nb[0]-bx; sy+=nb[1]-by; bx=nb[0]; by=nb[1]; moved=true; } }
     taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
     place(b,bx,by);
-    items.push({kind:"star",x:sx,y:sy,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["東西偏移(m)",Math.round(b.e*10)/10],["南北偏移(m)",Math.round(b.n*10)/10]].concat(moved?[["備註","定位點落在路面，已移到路邊"]]:[])});
+    items.push({kind:"star",x:sx,y:sy,w:0.16,h:0.16,fill:RED,stroke:null,name:"定位點",props:[["定位點",b.kind==="dev"?devLabel(site,b.dev):b.devs.map(d=>ci.info[d.id].code).join("、")],["東西偏移(m)",Math.round(b.e*10)/10],["南北偏移(m)",Math.round(b.n*10)/10]].concat(moved?[["備註","定位點落在路面，已移到路邊"]]:b.poleWhy?[["備註",b.poleWhy]]:[])});
   });
   // 拍攝範圍: centred on its camera unless dragged; inserted under everything else
   ranges.forEach(d=>{

@@ -843,14 +843,14 @@ function renderList(){
 function openSite(id){
   if(state.dirty) flushSave();
   const s=state.sites.find(x=>x.id===id); if(!s) return;
-  state.sel=id; state.tab="data"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null; state.dupNear=null; warmGps();
+  state.sel=id; state.tab="field"; state.scaleOn=state.rotOn=false; state.draft=normalize(JSON.parse(JSON.stringify(s))); state.dirty=false; const needDate=!state.draft.surveyDate; if(needDate) state.draft.surveyDate=today(); histReset(); state.confirmDel=false; state.coordMsg=null; state.roadMsg=null; state.dupNear=null; warmGps();
   render(); window.scrollTo({top:0}); if(needDate) scheduleSave();
 }
 function newSite(){
   if(state.dirty) flushSave();
   const last=lsJ(LAST_KEY,{}), s=normalize({surveyDate:today(), surveyor:cleanTxt(last.surveyor,40)});   // kani 2026-12-14: 現勘人員、所屬單位 carried over from the last 路口
   if(last.dept){ setDept(s,cleanTxt(last.dept,40)); s.autoFill={dept:1}; }
-  state.sites.push(s); state.sel=s.id; state.tab="data"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null; state.geoMsg=null; state.boxHere=null; state.dupNear=null;
+  state.sites.push(s); state.sel=s.id; state.tab="field"; state.draft=JSON.parse(JSON.stringify(s)); histReset(); state.confirmDel=false; state.coordMsg=null; state.geoMsg=null; state.boxHere=null; state.dupNear=null;
   scheduleSave(); render(); window.scrollTo({top:0});
   if(!IN_ARTIFACT) siteGps(state.draft,true);   // kani 2026-12-14: GPS starts by itself (no keyboard popping up for 路口名稱 — it is filled from the roads)
 }
@@ -920,9 +920,9 @@ document.addEventListener("click", async e=>{
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target.id==="f-addr"){ e.preventDefault(); addrSearch(e.target.value); } });
 /* kani 2026-12-11: the editor is split into 3 tabs (資料／設備／圖面); on wide screens the drawing stays on the right */
-const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","✏️ 自動畫"]];   // kani 2026-12-17 v106：第四分頁
+const TABS=[["field","✏️ 自動畫"],["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"]];   // kani 2026-12-17 v106：第四分頁；12/18「現場新增附掛位置變成第一項」→ 自動畫放第一個、開路口預設
 const wideEd=()=>matchMedia("(min-width:1200px)").matches;
-const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
+const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"field";
 function setTab(k,scroll){ state.tab=k;
   // kani 2026-12-17「路型有問題」：有座標卻從沒查過路型（例：自動畫只按 GPS、沒按生成圖面）→ 切到圖面時自動查一次，不再停在示意十字路口
   { const d=state.draft; if(k==="map"&&d&&hasCoord(d)&&!IN_ARTIFACT&&!d.roadAuto&&!state.roadBusy&&!(Array.isArray(d.arms)&&d.arms.length)){ state.roadTried=state.roadTried||{}; if(!state.roadTried[d.id]){ state.roadTried[d.id]=1; setTimeout(()=>autoRoads(d),0); } } } const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
@@ -2752,7 +2752,7 @@ function fieldPaneHtml(d){
     <div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button type="button" class="btn small ghost" data-fxtpl>📥 下載清單範本</button><label class="btn small">📤 匯入清單（Excel）<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-fximport hidden></label><span class="hint" style="margin:0">攝影機一支一列（其他設備數量填同一列），同編號合成一個位置</span></div>
     <ol class="fx-list">
       <li><label class="fx-k" for="fx-mount">① 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>
-      <li><label class="fx-k" for="fx-no">② 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號或門牌（沒有可空白）"></span></li>
+      <li><label class="fx-k" for="fx-no">② 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號或門牌（沒有可空白）">${fx.noAuto&&fx.noSrc?`<small id="fx-nosrc" class="hint" style="display:block;width:100%;margin:2px 0 0">自動帶入：${esc(fx.noSrc)}，可直接修改</small>`:""}</span></li>
       <li><label class="fx-k" for="fx-addsel">③ 安裝設備</label><span class="fx-v"><select id="fx-addsel" data-fx="addSel">${FX_DEVS.map(([k,lab])=>`<option value="${k}" ${fx.addSel===k?"selected":""}>${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small primary" data-fxaddsel>＋ 加入</button></span></li>
     </ol>
     ${devRows?`<ul class="fx-list fx-sub">${devRows}</ul>`:`<p class="hint" style="margin:2px 0 0 4px">從下拉選設備按「＋ 加入」，數量可再用 −／＋ 調整。</p>`}
@@ -2775,8 +2775,24 @@ function fieldPaneHtml(d){
   </section>`;
 }
 /* 有座標、地址空白時，自動帶入推估門牌（同一個 Nominatim 查詢，失敗就讓使用者自己填） */
-async function fxAutoAddr(fx){ if(!fx.fix||String(fx.addr||"").trim()||navigator.onLine===false||IN_ARTIFACT) return;
-  try{ const a=await osmAddress(fx.fix.lat,fx.fix.lng); if(a&&state.fx===fx&&!String(fx.addr||"").trim()){ fx.addr=cleanTxt(a,100); const el=$("#fx-addr"); if(el&&document.activeElement!==el) el.value=fx.addr; } }catch(e){} }
+async function fxAutoAddr(fx){ fxAutoNo(fx); if(!fx.fix||String(fx.addr||"").trim()||navigator.onLine===false||IN_ARTIFACT) return;
+  try{ const a=await osmAddress(fx.fix.lat,fx.fix.lng); if(a&&state.fx===fx&&!String(fx.addr||"").trim()){ fx.addr=cleanTxt(a,100); const el=$("#fx-addr"); if(el&&document.activeElement!==el) el.value=fx.addr; fxAutoNo(fx); } }catch(e){} }
+/* kani 2026-12-18「編號由定位後資料自動帶入，再做修改」：定位後 ② 編號空白（或還是上次自動帶入的）→
+   桿類找定位點附近同種類參考點的桿號（台電桿號、路燈編號…），民宅／機關／建物外牆／其他 用地址的門牌號；使用者改過就不再覆蓋 */
+const FX_HOUSE_M=["民宅","機關","建物外牆","其他"];
+async function fxAutoNo(fx){
+  if(!fx||!fx.fix||(String(fx.no||"").trim()&&!fx.noAuto)) return;
+  const fix=fx.fix, mt=fx.mount; let no="", src="";
+  const kinds=SNAP_KINDS[mt];
+  if(kinds&&!IN_ARTIFACT){ try{ const refs=await loadRefs({lat:fix.lat,lng:fix.lng}); const R=fix.src==="gps"?Math.max(8,Math.min(20,(+fix.acc||10)*1.5)):10;
+      let best=null; refs.forEach(r=>{ if(!kinds.includes(r.k)||!r.no) return; const d=Math.hypot(r.e,r.n); if(d<=R&&(!best||d<best.d)) best={d,r}; });
+      if(best){ no=best.r.no; src=({t:"台電桿號",l:"路燈編號",s:"號誌編號",p:"街景偵測"})[best.r.k]||"參考點"; src+=`（距 ${Math.round(best.d)} m）`; } }catch(e){} }
+  if(!no&&(FX_HOUSE_M.includes(mt)||!kinds)){ const m=String(fx.addr||"").match(/(\d+(?:之\d+)?號)/); if(m){ no=m[1]; src="地址門牌"; } }
+  if(state.fx!==fx||fx.fix!==fix||fx.mount!==mt||(String(fx.no||"").trim()&&!fx.noAuto)) return;   // 查的時候使用者已經改了
+  if(!no){ if(fx.noAuto){ fx.no=""; delete fx.noAuto; delete fx.noSrc; } }
+  else { fx.no=cleanTxt(no,30); fx.noAuto=1; fx.noSrc=src; }
+  const el=$("#fx-no"); if(el&&document.activeElement!==el){ fxRender(); }
+}
 /* kani 2026-12-17：比例尺自動 — 依所有已定位設備（含路口中心）的範圍挑能全部放進圖框的最小比例尺；手動拉過比例尺就不再自動 */
 const FX_SCALE_MIN=40;   // kani 2026-12-18「依照我給你的定位自動調整出適合的比例尺」：設備集中時可放大到 40 m，元件不擠成一團
 function fxAutoScale(d){
@@ -2959,7 +2975,9 @@ document.addEventListener("click", e=>{
   const lb=e.target.closest&&e.target.closest("[data-fxshotbtn],[data-fxcambtn]"); if(!lb||!state.draft) return;
   state.fxHdgP=compassHeading(true,900).catch(()=>null);
 });
-document.addEventListener("input", e=>{ const t=e.target; if(!t.dataset||t.dataset.fx===undefined||!state.draft) return; const fx=fxOf(state.draft); fx[t.dataset.fx]=String(t.value||"").slice(0,300); });
+document.addEventListener("input", e=>{ const t=e.target; if(!t.dataset||t.dataset.fx===undefined||!state.draft) return; const fx=fxOf(state.draft); fx[t.dataset.fx]=String(t.value||"").slice(0,300);
+  if(t.dataset.fx==="no"){ delete fx.noAuto; delete fx.noSrc; const h=$("#fx-nosrc"); if(h) h.remove(); }
+  if(t.dataset.fx==="mount"&&fx.fix) fxAutoNo(fx); });
 document.addEventListener("change", async e=>{
   const t=e.target; if(!t.dataset||!state.draft) return; const d=state.draft;
   if(t.dataset.fx==="corner"){ fxOf(d).corner=CORNERS[t.value]?t.value:"NE"; return; }
@@ -2986,7 +3004,7 @@ document.addEventListener("click", e=>{
       m=>{ fx.locating=false; fxRender(); toast(m+"；可以改用貼座標或住址搜尋"); }); }
   if(t.dataset.fxpaste!==undefined){ const r=parseCoords(fx.paste); if(!r||r.error){ fx.msg={kind:"err",text:(r&&r.error)||"請先貼上座標或 Google 地圖網址"}; return fxRender(); } fx.fix={lat:+r.lat.toFixed(6),lng:+r.lng.toFixed(6),src:"paste"}; fx.msg=null; fxRender(); fxPrefetch(fx.fix); return fxAutoAddr(fx); }
   if(t.dataset.fxaddr!==undefined){ return addrSearch(fx.addr||fx.place||"","fxAddrRes"); }
-  if(t.dataset.fxpick!==undefined){ const r=((state.fxAddrRes||{}).list||[])[+t.dataset.fxpick]; if(!r) return; fx.fix={lat:+(+r.lat).toFixed(6),lng:+(+r.lon).toFixed(6),src:"addr"}; fxPrefetch(fx.fix); if(!String(fx.addr||"").trim()) fx.addr=cleanTxt(r.label,100); state.fxAddrRes=null; return fxRender(); }
+  if(t.dataset.fxpick!==undefined){ const r=((state.fxAddrRes||{}).list||[])[+t.dataset.fxpick]; if(!r) return; fx.fix={lat:+(+r.lat).toFixed(6),lng:+(+r.lon).toFixed(6),src:"addr"}; fxPrefetch(fx.fix); if(!String(fx.addr||"").trim()) fx.addr=cleanTxt(r.label,100); state.fxAddrRes=null; fxRender(); return fxAutoNo(fx); }
   if(t.dataset.fxfixclr!==undefined){ fx.fix=null; return fxRender(); }
   if(t.dataset.fxshotclr){ const s=fx.shots[t.dataset.fxshotclr]; if(s){ fxDrop({shots:{x:s}}); delete fx.shots[t.dataset.fxshotclr]; } return fxRender(); }
   if(t.dataset.fxreset!==undefined){ fxDrop(fx); state.fx=fxNew(d.id,fx); state.fxAddrRes=null; return fxRender(); }
@@ -3557,7 +3575,7 @@ document.addEventListener("click", async e=>{
     fx.mount={t:"台電桿",l:"路燈桿",s:"號誌桿",p:"其他桿"}[r.k]||"其他桿"; if(r.no) fx.no=r.no;
     fx.fix={lat:+(+ll[0]).toFixed(6),lng:+(+ll[1]).toFixed(6),src:"ref"}; d.refUsed=(d.refUsed||[]).concat([[r.e,r.n]]).slice(-200);
     // kani 2026-12-18：按「帶入」就馬上在圖上放這支桿子（之後在同一個編號加設備會併進來）
-    { let no=cleanTxt(r.no,30), auto=0; if(!no){ const pre=fx.mount.replace(/桿$/,""); let k=1; while(fxGroups(d).some(([q])=>q===pre+k)) k++; no=pre+k; auto=1; } fx.no=no;
+    { let no=cleanTxt(r.no,30), auto=0; if(!no){ const pre=fx.mount.replace(/桿$/,""); let k=1; while(fxGroups(d).some(([q])=>q===pre+k)) k++; no=pre+k; auto=1; } fx.no=no; delete fx.noAuto; delete fx.noSrc;
       if(!fxGroups(d).some(([q])=>q===no)){ const pt={id:uid(),type:({t:"tpc",l:"lamp",s:"sig"})[r.k]||"tpc",pole:no,mount:fx.mount,lat:fx.fix.lat,lng:fx.fix.lng,llFrom:"ref",corner:"NE"}; if(auto) pt.poleAuto=1; d.devices.push(pt); } }
     scheduleSave(); fx.msg={kind:"ok",text:`已在圖上放入 ${fx.mount}${r.no?" "+r.no:""}（座標取自${r.src}）。要在這支桿上加設備，選好安裝設備後按「加入」`};
     state.refSel=null; renderEditor(); setTab("field"); return; }

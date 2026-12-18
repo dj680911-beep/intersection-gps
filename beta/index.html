@@ -1470,7 +1470,7 @@ function layoutCore(site, map, refP){
       if(mmid==="73"){ const m=VTPL.masters["73"]; items.push(mShape("73",x+pw/2,y0+0.33,{text:MOUNT_TXT[mt]||"民宅",size:8,fontPt:8,name:"附掛-"+b.pole,props:ppr})); T(x+pw/2,y0+0.33-m.h/2-0.08,Math.max(0.7,pw),0.14,b.pole,{size:6.5,color:RED,name:"桿號"}); }
       else { if(mmid){ const m=VTPL.masters[mmid], k=Math.min(POLE_D/m.w,POLE_D/m.h); items.push(mShape(mmid,x+POLE_D/2,y0+0.2,Object.assign({w:m.w*k,h:m.h*k,name:"附掛-"+b.pole,props:ppr},MOUNT_GLYPH[mt]?{glyph:MOUNT_GLYPH[mt]}:{}))); }
         else items.push({kind:"ellipse",x:x+POLE_D/2,y:y0+0.2,w:POLE_D,h:POLE_D,fill:"#FFE14D",stroke:INK,lw:0.75,text:"桿",size:7,bold:true,name:"桿-"+b.pole,props:ppr});
-        T(x+POLE_D/2,y0+0.02,0.7,0.14,b.pole,{size:6.5,color:RED,name:"桿號"}); }
+        if(!b.devs.every(v=>v.poleAuto)) T(x+POLE_D/2,y0+0.02,0.7,0.14,b.pole,{size:6.5,color:RED,name:"桿號"}); }
       x+=pw+SYM_GAP;
     }
     b.devs.forEach(d=>{ const w=camW(d); items.push(rot(camShape(site,d,ci.info[d.id],x+w/2,y0+0.33),d)); x+=w+SYM_GAP; });
@@ -1576,7 +1576,7 @@ function layoutCore(site, map, refP){
   items.push({kind:"rect",x:(LX[0]+LX[3])/2,y:(legTop+ly)/2,w:LX[3]-LX[0],h:legTop-ly,fill:null,stroke:INK,lw:1.5,name:"圖例外框",lock:true});
   // 主機／介面箱 boxes
   const ifs=(site.devices||[]).filter(d=>d.type==="ifbox"), bxs=(site.devices||[]).filter(d=>d.type==="box");
-  const mainTxt=[site.address, bxs.map(d=>d.pole).filter(Boolean).map(v=>"桿 "+v).join("、")].filter(Boolean).join("　");
+  const mainTxt=[site.address, bxs.map(d=>d.poleAuto?"":d.pole).filter(Boolean).map(v=>"桿 "+v).join("、")].filter(Boolean).join("　");
   const ifTxt=site.ifboxPlace||ifs.map(d=>d.place||d.label||"").filter(Boolean).join("、");
   // kani 2026-12-11: 0.08" inner margin, centred top-to-bottom; long words wrap to 2 lines before shrinking
   [[0.701,1.114,"主機：",mainTxt,"主機"],[0.19,0.603,"介面箱：",ifTxt,"介面箱"]].forEach(([y0,y1,lab,v,nm])=>{
@@ -1677,7 +1677,7 @@ function icoU(id){ const [mid,g0]=String(id).split("|"); if(!g0&&UI_ICO[mid]) re
   const m=VTPL.masters[mid], S=100, ss=P.s*S, cx=ss/2, cy=ss/2-POLE_TXT_DY*S, vw=m.w*S+2, vh=m.h*S+2;   // viewBox cropped to the symbol
   return icoMem[id]="data:image/svg+xml;charset=utf-8,"+encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="${((ss-vw)/2).toFixed(2)} ${((ss-vh)/2).toFixed(2)} ${vw.toFixed(2)} ${vh.toFixed(2)}"><image href="${P.u}" width="${ss}" height="${ss}"/><text x="${cx}" y="${cy}" font-family="DFKai-SB, BiauKai, 標楷體, serif" font-size="${POLE_PT*S/72}" font-weight="700" text-anchor="middle" dominant-baseline="central">${g}</text></svg>`); }
 const POLE_TXT=["cht","lamp","tpc","lead"];   // kani 2026-12-02: these poles show a text you set (falls back to 桿號)
-const poleLab=(d,label)=>POLE_TXT.includes(d.type)?(String(d.text||"").trim()||d.pole||label):(d.pole||label);
+const poleLab=(d,label)=>{ const pl=d.poleAuto?"":d.pole; return POLE_TXT.includes(d.type)?(String(d.text||"").trim()||pl||label):(pl||label); };
 function mLabeled(mid,label,o,mo){
   const m=VTPL.masters[mid], W=Math.max(m.w,0.5), f=label?wrapFit(label,6,W,3,4.5):null, th=f?0.12+(f.n-1)*f.pt*LAB_LH:0, H=m.h+(label?th+0.01:0);
   const kids=[mShape(mid,W/2,H-m.h/2,mo)]; if(label) kids.push({kind:"text",x:W/2,y:th/2,w:W,h:th,text:f.text,size:f.pt,bold:true,color:INK,align:"center",name:"標示"});
@@ -2144,7 +2144,7 @@ function siteRows(sites, mode){
         const r=base.slice();
         if(ci>0){ r[COL.J]=null; r[COL.M]=null; r[COL.AD]=r[COL.AE]=r[COL.AF]=r[COL.AG]=null; }
         r[COL.P]=(d.kind||"全景")==="全景"?1:0; r[COL.Q]=d.kind==="車牌"?1:0; r[COL.AC]=d.kind==="球型"?1:0; r[COL.R]=1; r[COL.U]=d.kind||"全景";
-        r[COL.S]=codeOf(d)||null; r[COL.V]=d.label||null; r[COL.W]=d.pole||null; r[COL.X]=d.place||[CORNERS[d.corner]].filter(Boolean).join("")||null; r[COL.AA]=d.dir||null;
+        r[COL.S]=codeOf(d)||null; r[COL.V]=d.label||null; r[COL.W]=(d.poleAuto?"":d.pole)||null; r[COL.X]=d.place||[CORNERS[d.corner]].filter(Boolean).join("")||null; r[COL.AA]=d.dir||null;
         if(hasCoord(d)){ r[COL.Y]=+(+d.lat).toFixed(6); r[COL.Z]=+(+d.lng).toFixed(6); }
         rows.push(r);
       });
@@ -2775,6 +2775,10 @@ function fxAutoScale(d){
 /* kani 2026-12-17「路型有問題」：路口座標是自動畫帶入的（不是在資料分頁自己定位的）→ 用所有已定位設備的中心點查路型，
    不再只用第一個設備（第一個設備若在路段中間或離路口遠，會查到別的路口或判斷成直路） */
 function fxSiteFromDevs(d){
+  // kani 12/18 實測：圖框下方「主機：」「介面箱：」空白 → 用清單的地址／敘述帶入（已填的不蓋）
+  const bx=(d.devices||[]).find(x=>x.type==="box"&&(x.addr||x.place)), ib=(d.devices||[]).find(x=>x.type==="ifbox"&&(x.place||x.addr));
+  if(bx&&!String(d.address||"").trim()) d.address=cleanTxt(bx.addr||bx.place,100);
+  if(ib&&!String(d.ifboxPlace||"").trim()) d.ifboxPlace=cleanTxt(ib.place||ib.addr,100);
   const ls=(d.devices||[]).filter(x=>isGpsDev(x)&&hasCoord(x)); if(!ls.length) return false;
   const auto=!hasCoord(d)||(d.fxLL&&Math.abs(+d.lat-d.fxLL[0])<1e-7&&Math.abs(+d.lng-d.fxLL[1])<1e-7); if(!auto) return false;
   const lat=+(ls.reduce((a,x)=>a+ +x.lat,0)/ls.length).toFixed(6), lng=+(ls.reduce((a,x)=>a+ +x.lng,0)/ls.length).toFixed(6);
@@ -2796,7 +2800,7 @@ async function fxSnapRefs(d){
   fxGroups(d).forEach(([no,list])=>{
     const mt=(list.find(x=>x.mount)||{}).mount||"", kinds=SNAP_KINDS[mt]; if(!kinds) return;
     const loc=list.filter(x=>isGpsDev(x)&&hasCoord(x)); if(!loc.length||loc.some(x=>x.noSnap||x.llFrom==="ref"||x.pos||x.llFrom==="snap")) return;
-    const p=wgsToTwd97(+loc[0].lat,+loc[0].lng), e0=p[0]-bx, n0=p[1]-by, acc=+loc[0].acc||10, R=Math.max(8,Math.min(15,acc*1.5));
+    const p=wgsToTwd97(+loc[0].lat,+loc[0].lng), e0=p[0]-bx, n0=p[1]-by, acc=+loc[0].acc||10, R=/^(import|paste|addr)$/.test(loc[0].llFrom||"")?5:Math.max(8,Math.min(15,acc*1.5));   // 清單／貼上的座標通常是地圖上點的，比 GPS 準，只吸 5 m 內
     const free=refs.filter(r=>kinds.includes(r.k)&&!used.has(Math.round(r.e)+","+Math.round(r.n)));
     const nn=normNo(no); let best=nn.length>=4?free.find(r=>r.k==="t"&&normNo(r.no)===nn):null, why="桿號相同";
     if(!best){ why=""; let bd=R; free.forEach(r=>{ const dd=Math.hypot(r.e-e0,r.n-n0); if(dd<bd){ bd=dd; best=r; } }); }
@@ -2835,7 +2839,7 @@ async function fxGenerate(d){
   if(hasCoord(d)){ const ns=await fxSnapRefs(d); if(ns){ fxSiteFromDevs(d); setTimeout(()=>toast(`📌 ${ns} 個附掛位置已吸附到附近的參考桿（附掛位置點一下可以取消）`),2600); } }
   if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在④座標按 GPS 或貼座標"); setTab("map"); return; }
   const bx=(d.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx); else geoFill(d,d);
-  if((d.refUsed||[]).length){ d.refHide=1; state.refSel=null; }   // kani 2026-12-18：出圖後把沒點到的電桿／路燈參考點拿掉（用過參考點才收；勾「顯示附近桿子參考點」可再叫出來）
+  d.refHide=1; state.refSel=null;   // kani 2026-12-18：出圖後沒點選帶入的參考點一律拿掉（勾「顯示附近桿子參考點」可再叫出來）   // kani 2026-12-18：出圖後把沒點到的電桿／路燈參考點拿掉（用過參考點才收；勾「顯示附近桿子參考點」可再叫出來）
   const sc=fxAutoScale(d); scheduleSave(); renderEditor(); setTab("map");
   toast(`生成圖面中：查路型${sc?`、比例尺 ${sc} 公尺`:""}…`); autoRoads(d);
 }
@@ -3002,7 +3006,7 @@ function fxgSave(dlg,close){
   const nno=cleanTxt(v("#fxg-no"),30), m=MOUNTS.includes(v("#fxg-mount"))?v("#fxg-mount"):"", addr=cleanTxt(v("#fxg-addr"),100), place=cleanTxt(v("#fxg-place"),100);
   if(!nno){ openFxGroupDialog(no,"編號不能空白"); return null; }
   const num=t=>(String(t||"").match(/(\d+(?:之\d+)?號)/)||[])[1]||"", oNum=num((list.find(x=>x.place&&x.type!=="house")||{}).place), nNum=num(place);
-  list.forEach(x=>{ x.pole=nno; if(m) x.mount=m; else delete x.mount;
+  list.forEach(x=>{ x.pole=nno; if(nno!==no) delete x.poleAuto; if(m) x.mount=m; else delete x.mount;
     if(x.type==="house"&&x.place===no) x.place=nno;   // 民宅方格寫的是編號 → 跟著改
     else if(x.type==="house"&&oNum&&nNum&&x.place===oNum) x.place=nNum;   // 從敘述抓的門牌（例：65號）→ 跟著新敘述改
     else if(x.type!=="box"&&x.type!=="house"){ if(place) x.place=place; else delete x.place; }
@@ -3952,9 +3956,15 @@ const IMP_FX_ALL=IMP_FX.concat(IMP_FX_ROW,IMP_FX_OLD).filter((c,i,a)=>a.findInde
 const FX_DTYPE={"全景":"pano","全景攝影機":"pano","全景鏡頭":"pano","車牌":"plate","車牌攝影機":"plate","車牌鏡頭":"plate","車道":"plate","球型":"ball","球型攝影機":"ball","球機":"ball","主機":"box","機箱":"box","主機（機箱）":"box","介面箱":"ifbox","I.R":"ir","IR":"ir","紅外線":"ir","COP":"cop","POE":"poe","POESWITCH":"poe","4G":"g4"};
 const fxDtype=v=>{ const t=String(v||"").replace(/\s+/g,"").toUpperCase().replace("(","（").replace(")","）"); return FX_DTYPE[t]||FX_DTYPE[String(v||"").replace(/\s+/g,"")]||""; };
 function fxMergeRows(rows){   // 同路口＋同編號的列合成一個附掛位置；攝影機依列順序各自帶方向，其他設備數量相加
-  const out=[], bad=[], grp=new Map(), CAMK=["pano","plate","ball"], SHARED=["site","dept","surveyor","surveyDate","mount","no","lat","lng","addr","place"];
+  const out=[], bad=[], grp=new Map(), CAMK=["pano","plate","ball"], SHARED=["site","dept","surveyor","surveyDate","mount","no","lat","lng","addr","place","poleAuto"];
+  // kani 12/18 實測：編號空白不要整批略過 → 同座標（約 1 m 內）的列合在一起，自動給編號（圖上不印）；範本的範例文字（○○分局、王小明）不帶入
+  const autoN={};
   rows.forEach((o,i)=>{
-    const key=cleanTxt(o.site,60)+"|"+cleanTxt(o.no,30);
+    if(/○○/.test(o.dept||"")) o.dept=""; if(String(o.surveyor||"").trim()==="王小明") o.surveyor="";
+    let key=cleanTxt(o.site,60)+"|"+cleanTxt(o.no,30);
+    if(!cleanTxt(o.no,30)){ const la=parseFloat(o.lat), ln=parseFloat(o.lng);
+      key=cleanTxt(o.site,60)+"|@"+(isFinite(la)&&isFinite(ln)?la.toFixed(5)+","+ln.toFixed(5):"row"+i);
+      if(!grp.has(key)){ const m=cleanMount(o.mount)||"位置", ak=cleanTxt(o.site,60)+"|"+m; autoN[ak]=(autoN[ak]||0)+1; o.no=m.replace(/桿$/,"")+autoN[ak]; o.poleAuto=1; } else o.no=grp.get(key).no; }
     let g=grp.get(key); if(!g){ g={_c:{pano:[],plate:[],ball:[]}}; grp.set(key,g); out.push(g); }
     SHARED.forEach(c=>{ if(!String(g[c]||"").trim()&&o[c]) g[c]=o[c]; });
     const hs=String(o.hdg||"").split(/[,，、\s]+/).filter(Boolean).map(v=>parseFloat(v)).map(v=>isFinite(v)?norm360(Math.round(v)):null);
@@ -3973,10 +3983,10 @@ function fxBuildDevs(site,o){
   if(!mount) return {err:"附掛位置種類要填 "+MOUNTS.join("／")}; if(!no) return {err:"編號沒填"};
   const lat=parseFloat(o.lat), lng=parseFloat(o.lng), fix=isFinite(lat)&&isFinite(lng)&&lat>21&&lat<27&&lng>118&&lng<123?{lat:+lat.toFixed(6),lng:+lng.toFixed(6)}:null;
   if((o.lat||o.lng)&&!fix) return {err:"座標格式不對（WGS84 小數，例如 25.041500、121.543600）"};
-  const place=cleanTxt(o.place,100)||(addr?cleanTxt(addr+"旁"+mount,100):"");
+  const place=cleanTxt(o.place,100)||(addr?(/旁|對面|前|後|桿|箱|牆|口/.test(addr)?addr:cleanTxt(addr+"旁"+mount,100)):"");   // 地址欄已經是敘述（例：永富路81號旁號誌桿）就直接用
   const hdgs=Array.isArray(o.hdgArr)?o.hdgArr:String(o.hdg||"").split(/[,，、\s]+/).filter(Boolean).map(v=>parseFloat(v)).filter(v=>isFinite(v)).map(v=>norm360(Math.round(v)));
   const devs=[]; let hi=0;
-  FX_DEVS.forEach(([k,lab,type,kind])=>{ const n=Math.max(0,Math.min(FX_MAXQ,parseInt(o[k],10)||0)); for(let i=0;i<n;i++){ const dv={id:uid(),type,pole:no,mount,corner:"NE"};
+  FX_DEVS.forEach(([k,lab,type,kind])=>{ const n=Math.max(0,Math.min(FX_MAXQ,parseInt(o[k],10)||0)); for(let i=0;i<n;i++){ const dv={id:uid(),type,pole:no,mount,corner:"NE"}; if(o.poleAuto) dv.poleAuto=1;
     if(type==="cam"){ dv.kind=kind; dv.aim=1; if(hi<hdgs.length&&hdgs[hi]!=null) dv.hdg=hdgs[hi]; hi++; }
     if(type!=="box"&&place) dv.place=place; if(addr&&isGpsDev(dv)) dv.addr=addr; if(COUNT_TYPES.includes(type)) dv.qty=1;
     if(fix&&isGpsDev(dv)){ dv.lat=fix.lat; dv.lng=fix.lng; dv.llFrom="import"; }
@@ -3984,9 +3994,9 @@ function fxBuildDevs(site,o){
   if(!devs.length) return {err:"至少要有一個設備數量"};
   const host=devs.find(x=>x.type==="cam")||devs.find(x=>x.type==="box")||devs.find(isGpsDev);
   if(!devs.some(x=>x.type==="cam")){ const lt=({"中華桿":"cht","路燈桿":"lamp","台電桿":"tpc","引電桿":"lead","號誌桿":"sig"})[mount]||(MOUNT_MID[mount]==="73"?"house":"");
-    if(lt) devs.push(Object.assign({id:uid(),type:lt,pole:no,mount,corner:"NE"},host?{at:host.id}:{},lt==="house"?{place:no}:place?{place}:{})); }
-  const hm=MOUNT_MID[mount]!=="73"&&String(o.place||"").match(/(\d+(?:之\d+)?號)\s*(前|旁|對面|後|邊)?/);
-  if(hm&&host&&!devs.some(x=>x.type==="house")) devs.push({id:uid(),type:"house",place:hm[1],pole:no,mount,at:host.id,rel:hm[2]||"旁",corner:"NE"});
+    if(lt) devs.push(Object.assign({id:uid(),type:lt,pole:no,mount,corner:"NE"},o.poleAuto?{poleAuto:1}:{},host?{at:host.id}:{},lt==="house"?{place:no}:place?{place}:{})); }
+  const hm=MOUNT_MID[mount]!=="73"&&String(place||"").match(/(\d+(?:之\d+)?號)\s*(前|旁|對面|後|邊)?/);
+  if(hm&&host&&!devs.some(x=>x.type==="house")&&!(site.devices||[]).some(x=>x.type==="house"&&x.place===hm[1])) devs.push({id:uid(),type:"house",place:hm[1],pole:no,mount,at:host.id,rel:hm[2]||"旁",corner:"NE"});
   if(fix&&hasCoord(site)){ const c=cornerFromOffset(offsetM(site,fix)); if(c) devs.forEach(dv=>dv.corner=c); }
   return {devs};
 }
@@ -4099,7 +4109,7 @@ async function fxAutoGenAll(list){
   let k=0;
   for(const st of todo){ k++; if(!state.sites.includes(st)) continue;
     toast(`自動生成圖面 ${k}/${todo.length}：${st.name||"路口"}…`);
-    try{ fxSiteFromDevs(st); try{ if(await fxSnapRefs(st)) fxSiteFromDevs(st); }catch(e){} fxAutoScale(st); const bx=(st.devices||[]).find(x=>x.type==="box"&&hasCoord(x));
+    try{ fxSiteFromDevs(st); st.refHide=1; try{ if(await fxSnapRefs(st)) fxSiteFromDevs(st); }catch(e){} fxAutoScale(st); const bx=(st.devices||[]).find(x=>x.type==="box"&&hasCoord(x));
       const keep=state.roadMsg; await Promise.all([geoFill(st,bx||st).catch(()=>{}), autoRoads(st).catch(()=>{})]); if(!(state.draft&&state.draft.id===st.id)) state.roadMsg=keep; }catch(e){}   // 別的路口的查詢結果不要蓋掉目前畫面上的訊息
     st.updatedAt=Date.now();
     try{ if(state.db) await state.db.collection("sites").doc(st.id).set(JSON.parse(JSON.stringify(st))); }catch(e){}

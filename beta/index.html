@@ -1310,10 +1310,15 @@ function layoutCore(site, map, refP){
   const roadDir=(x,y)=>{ let best=null, bd=1e9; roadSeg.forEach(([a,c])=>{ const vx=c[0]-a[0], vy=c[1]-a[1], L2=vx*vx+vy*vy; if(L2<1e-9) return; const t=Math.max(0,Math.min(1,((x-a[0])*vx+(y-a[1])*vy)/L2)), d=Math.hypot(a[0]+vx*t-x,a[1]+vy*t-y); if(d<bd){ bd=d; best=Math.atan2(vy,vx); } }); return best; };   // 最近道路的走向（弧度，逆時針）
   const roadHit=(x,y,w,h)=>{ if(!roadPg.length) return false; const nx=Math.max(3,Math.ceil(w/0.1)+1), ny=Math.max(3,Math.ceil(h/0.1)+1);
     for(let i=0;i<nx;i++) for(let j=0;j<ny;j++) if(inRoad(x+0.03+(w-0.06)*i/(nx-1), y+0.03+(h-0.06)*j/(ny-1))) return true; return false; };
-  const offRoad=(x,y,w,h,busy)=>{ if(!roadHit(x,y,w,h)&&!(busy&&busy(x,y))) return [x,y];   // 找最近、不在路面也不壓到別的元件的位置（最多 1.6 吋）
+  const offRoad=(x,y,w,h,busy,side)=>{ if(!roadHit(x,y,w,h)&&!(busy&&busy(x,y))) return [x,y];   // 找最近、不在路面也不壓到別的元件的位置（最多 1.6 吋）
     for(let r=0.05;r<=1.6+1e-9;r+=0.05) for(let k=0;k<32;k++){ const t=k/32*2*Math.PI, X=x+Math.cos(t)*r, Y=y+Math.sin(t)*r;
+      if(side&&Math.cos(t)*side[0]+Math.sin(t)*side[1]<-0.05) continue;   // kani 2026-12-18「跑去對面了」：只往定位點那一側的路邊移，不跨過道路
       if(X<FR.x0+0.05||X+w>FR.x1-0.05||Y<FR.y0+0.05||Y+h>FR.y1-0.05) continue; if(roadHit(X,Y,w,h)||(busy&&busy(X,Y))) continue; return [X,Y]; }
-    return [x,y]; };
+    return side?offRoad(x,y,w,h,busy,null):[x,y]; };
+  /* 定位點在道路哪一側：點在路面上 → 最近出路面的方向；點在路外 → 遠離最近路面的方向 */
+  const roadSide=(x,y)=>{ if(!roadPg.length) return null; const on=inRoad(x,y); let best=null;
+    for(let k=0;k<48;k++){ const th=k/48*2*Math.PI, ux=Math.cos(th), uy=Math.sin(th); for(let t=0.01;t<=1.2;t+=0.01){ if(inRoad(x+ux*t,y+uy*t)!==on){ if(!best||t<best.t) best={t,ux,uy}; break; } } }
+    return best?(on?[best.ux,best.uy]:[-best.ux,-best.uy]):null; };
   const roadItems=[];
   const piv=pivW?{we:pivW.e/mPerIn,wn:pivW.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx0,py:rcy0};   // map turns around this point (機箱1, else the junction)
   if(map && map.geo){
@@ -1522,7 +1527,7 @@ function layoutCore(site, map, refP){
         c.sort((p,q)=>(Math.abs(p[1])*1.5+Math.abs(p[0]))-(Math.abs(q[1])*1.5+Math.abs(q[0])));
         const f=c.find(([dx,dy])=>inF(bx+dx,by+dy)&&!hit(bx+dx,by+dy)); if(f){ bx+=f[0]; by+=f[1]; } } }
     let sx=px, sy=py, moved=false;
-    { const nb=offRoad(bx,by,b.w,b.h,(X,Y)=>taken.some(r=>X<r.x1&&X+b.w>r.x0&&Y<r.y1&&Y+b.h>r.y0));   // kani 2026-12-17：定位誤差落在路面 → 移到最近的路邊，★ 跟著移
+    { const nb=offRoad(bx,by,b.w,b.h,(X,Y)=>taken.some(r=>X<r.x1&&X+b.w>r.x0&&Y<r.y1&&Y+b.h>r.y0),roadSide(px,py));   // kani 2026-12-17：定位誤差落在路面 → 移到最近的路邊，★ 跟著移
       if(nb[0]!==bx||nb[1]!==by){ sx+=nb[0]-bx; sy+=nb[1]-by; bx=nb[0]; by=nb[1]; moved=true; } }
     taken.push({x0:bx,y0:by,x1:bx+b.w,y1:by+b.h});
     place(b,bx,by);
@@ -4432,7 +4437,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="110", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="111", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

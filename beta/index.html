@@ -200,7 +200,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .sw-power{background:#F79646;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.sw-net{background:#B4A7D6;border-radius:50%}
 .paper{background:#FFFFFF;border:1px solid var(--line);border-radius:6px;overflow-x:auto}
 .paper svg{display:block;width:100%;height:auto}
-.paper.panning svg{cursor:grab;touch-action:none;outline:3px dashed #1E4F8F;outline-offset:-3px}
+.paper.skadj svg{touch-action:none;outline:3px dashed #E8A317;outline-offset:-3px}.paper.panning svg{cursor:grab;touch-action:none;outline:3px dashed #1E4F8F;outline-offset:-3px}
 .paper[data-zoom="2"] svg{width:200%;min-width:1120px}.paper[data-zoom="3"] svg{width:300%;min-width:1680px}
 .paper [data-blk]{cursor:grab}.paper .hit{fill:transparent}.paper .rothdl{cursor:grab;touch-action:none}.paper .rothdl circle{fill:#E8A317;stroke:#fff;stroke-width:6}.paper .rothdl text{fill:#fff;font-size:62px;font-weight:700;pointer-events:none}.paper .rotline{stroke:#E8A317;stroke-width:4;stroke-dasharray:8 5;pointer-events:none}.paper .selbox{fill:none;stroke:#E8A317;stroke-width:3;stroke-dasharray:8 5;pointer-events:none}
 .adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px}
@@ -1052,8 +1052,9 @@ function renderEditor(){
     <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
     <div id="roadWarn">${roadWarnHtml(d)}</div>
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
+    ${IN_ARTIFACT?"":`<div id="skBar">${sketchBarHtml(d)}</div>`}
     ${IN_ARTIFACT?"":dragPalHtml()}
-    <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
+    <div class="paper${state.panMap?" panning":""}${state.skAdj===d.id||(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)?" skadj":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div id="refBox">${refBoxHtml(d)}</div>
     <div id="panBox">${panHtml(d)}</div>
     <div class="mapctl">   <!-- kani 2026-12-11: 拖底圖 above 比例尺, everything tighter so the 圖面 tab fits one screen -->
@@ -1138,6 +1139,7 @@ function refreshEditorBits(){ clearTimeout(typeRefT);
   const h=$(".ed-head h2"); if(h) h.textContent=d.name||"未命名路口";
   const tb=$("#todoBar"); if(tb) tb.innerHTML=todoHtml(d);
   const p=$("#paper"); if(p) p.innerHTML=paperHtml(d);
+  skRefresh();
   const rb=$("#refBox"); if(rb) rb.innerHTML=refBoxHtml(d);
   const rw=$("#roadWarn"); if(rw) rw.innerHTML=roadWarnHtml(d);   // 道路線讀完後提示跟著更新
   const aj=$("#adj"); if(aj) aj.innerHTML=adjHtml(d);
@@ -3422,8 +3424,140 @@ function paperHtml(d){
     const pad=0.1, x=(b.x0-pad)*S, y=(H-(b.y0+b.h+pad))*S, w=(b.w+2*pad)*S, h=(b.h+2*pad)*S;
     return `<rect class="hit" data-blk="${esc(k)}" x="${x}" y="${y}" width="${w}" height="${h}"/>`+(state.adjSel===k?`<rect class="selbox" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>`+(IN_ARTIFACT?"":rotHandle(k,x,y,w,h)):"");
   }).join("");
-  return svg.replace(/<\/svg>$/, refOverlay(d,L)+extra+"</svg>");
+  return svg.replace(/<\/svg>$/, sketchSvg(d,L)+refOverlay(d,L)+extra+"</svg>");
 }
+/* ---------- kani 2026-12-18「依照手寫圖面用目前元件生成圖面」（測試版）：手寫草圖照片半透明疊在配置圖上，兩點對位＋可微調，照著拖現有元件。
+   照片只存這台手機（照片資料庫，key sk_…），對位資料存本機 SK_KEY（不進路口資料 → 不會上傳、不進備份、匯出 PNG/Visio 不含） ---------- */
+const SK_KEY="intersection-beta-sketch-v1", SK_OP0=0.45;
+const skAll=()=>{ try{ const o=JSON.parse(localStorage.getItem(SK_KEY)||"{}"); return o&&typeof o==="object"?o:{}; }catch(e){ return {}; } };
+const skGet=id=>{ const s=skAll()[id]; return s&&typeof s.id==="string"&&/^sk_[\w]+$/.test(s.id)?s:null; };
+function skSet(siteId,v){ const o=skAll(); if(v) o[siteId]=v; else delete o[siteId]; try{ localStorage.setItem(SK_KEY,JSON.stringify(o)); return true; }catch(e){ toast("手機空間不足，草圖對位沒存起來"); return false; } }
+const skMiss={};   // 照片不在這台手機
+const skPg=(L,g)=>{ const o=rotEN({e:+g.e,n:+g.n},L.rot||0); return {x:L.rcx+o.e/L.mPerIn, y:L.rcy+o.n/L.mPerIn}; };            // 地理(公尺) → 頁面(吋)
+const skGeo=(L,p)=>{ const o=rotEN({e:(p.x-L.rcx)*L.mPerIn, n:(p.y-L.rcy)*L.mPerIn},-(L.rot||0)); return {e:+o.e.toFixed(3),n:+o.n.toFixed(3)}; };   // 頁面 → 地理
+const skSvgPt=(L,g)=>{ const p=skPg(L,g); return {x:p.x*100, y:(L.H-p.y)*100}; };
+function skMatrix(sk,L){   // 圖片像素 → svg 座標（相似變換：縮放＋旋轉＋位移）
+  const A0=sk.a[0], A1=sk.a[1], P0=skSvgPt(L,sk.g[0]), P1=skSvgPt(L,sk.g[1]);
+  const ax=A1[0]-A0[0], ay=A1[1]-A0[1], px=P1.x-P0.x, py=P1.y-P0.y, d2=ax*ax+ay*ay; if(!(d2>0)) return null;
+  const kr=(px*ax+py*ay)/d2, ki=(py*ax-px*ay)/d2, e=P0.x-(kr*A0[0]-ki*A0[1]), f=P0.y-(ki*A0[0]+kr*A0[1]);
+  return [kr,ki,-ki,kr,e,f].map(v=>isFinite(v)?+v.toFixed(5):0);
+}
+function sketchSvg(d,L){
+  if(IN_ARTIFACT||!L) return ""; const sk=skGet(d.id); if(!sk||sk.show===false||!Array.isArray(sk.a)||!Array.isArray(sk.g)) return "";
+  const url=photoURL[sk.id]; if(!url){ if(!skMiss[sk.id]) photoUrlOf(sk.id).then(u=>{ if(u){ if(state.draft&&state.draft.id===d.id) refreshEditorBits(); } else { skMiss[sk.id]=1; if(state.draft&&state.draft.id===d.id) refreshEditorBits(); } }).catch(()=>{ skMiss[sk.id]=1; }); return ""; }
+  const m=skMatrix(sk,L); if(!m) return "";
+  const op=Math.max(0.1,Math.min(0.9,+sk.op||SK_OP0));
+  return `<image id="skImg" href="${esc(url)}" x="0" y="0" width="${+sk.iw}" height="${+sk.ih}" preserveAspectRatio="none" transform="matrix(${m.join(" ")})" opacity="${op}" style="pointer-events:none"/>`;
+}
+function sketchBarHtml(d){
+  const sk=skGet(d.id), al=state.skAlign&&state.skAlign.site===d.id?state.skAlign:null, adj=state.skAdj===d.id;
+  const pick=lab=>`<label class="btn small" style="cursor:pointer">${lab}<input type="file" id="skFile" accept="image/*" hidden></label>`;
+  if(!sk) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">${pick("📝 手寫草圖")}<span class="hint" style="margin:0">拍手寫圖或選相簿，半透明疊在配置圖上，照著拖元件（只存這台手機）</span></div>`;
+  if(skMiss[sk.id]) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px"><span class="hint" style="margin:0">📝 手寫草圖不在這台手機</span>${pick("重新選圖")}<button class="btn small ghost" type="button" data-sk="del">移除</button></div>`;
+  const op=Math.round((+sk.op||SK_OP0)*100), show=sk.show!==false;
+  const tip=al?`<p class="msg" style="margin:4px 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">📍 在<b>配置圖</b>上點手寫圖第 <b>${al.p.length+1}</b> 點對應的位置 <button class="btn small ghost" type="button" data-sk="cancel">取消</button></p>`
+    :adj?`<p class="hint" style="margin:4px 0">✋ 調整中：單指拖曳＝移動草圖、雙指＝縮放＋旋轉（電腦：滾輪縮放、Shift＋滾輪旋轉）。這時元件不會被拖到，好了再按一次「✋ 調整草圖」。</p>`:"";
+  return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">
+    <button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 草圖：${show?"顯示":"隱藏"}</button>
+    <button class="btn small${al?" primary":""}" type="button" data-sk="align"${show?"":" disabled"}>📍 兩點對位</button>
+    <button class="btn small${adj?" primary":""}" type="button" data-sk="adj" aria-pressed="${adj}"${show?"":" disabled"}>✋ 調整草圖${adj?"：開":""}</button>
+    <label class="hint" style="margin:0;display:inline-flex;align-items:center;gap:4px">透明度<input type="range" id="skOp" min="10" max="90" step="5" value="${op}" style="width:90px"><span id="skOpV">${op}%</span></label>
+    ${pick("換圖")}
+    <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}`;
+}
+function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const p=$("#paper"); if(p) p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); }
+function skImgSize(blob){ return new Promise((ok,no)=>{ const u=URL.createObjectURL(blob), i=new Image(); i.onload=()=>{ ok([i.naturalWidth,i.naturalHeight]); URL.revokeObjectURL(u); }; i.onerror=()=>{ URL.revokeObjectURL(u); no(new Error("這個檔案不是圖片")); }; i.src=u; }); }
+async function sketchPick(file){
+  const d=state.draft, L=state.lastL; if(!d||!file) return;
+  if(!/^image\//.test(file.type||"")) return toast("請選 JPG／PNG 照片");
+  if(file.size>25*1024*1024) return toast("照片太大（超過 25 MB）");
+  try{
+    const blob=await shrinkPhoto(file), [iw,ih]=await skImgSize(blob), id="sk_"+String(d.id).replace(/\W/g,"")+"_"+Date.now().toString(36);
+    try{ await photoPut(id,blob); }catch(e){ return toast("手機空間不足，手寫草圖沒存起來"); }
+    const old=skGet(d.id); if(old&&old.id!==id){ photoDel(old.id).catch(()=>{}); if(photoURL[old.id]){ URL.revokeObjectURL(photoURL[old.id]); delete photoURL[old.id]; } }
+    // 先放滿圖框（之後用兩點對位對準）
+    const LL=L||layoutSite(d,mapForPreview(d)), s=Math.min((FR.x1-FR.x0)/iw,(FR.y1-FR.y0)/ih)*0.98, cx=(FR.x0+FR.x1)/2, cy=(FR.y0+FR.y1)/2;
+    const sk={id,iw,ih,op:old&&old.op||SK_OP0,show:true,a:[[0,ih/2],[iw,ih/2]],g:[skGeo(LL,{x:cx-iw*s/2,y:cy}),skGeo(LL,{x:cx+iw*s/2,y:cy})]};
+    if(!skSet(d.id,sk)) return; delete skMiss[id]; state.skDel=null;
+    refreshEditorBits(); toast("草圖已疊上，接著按「📍 兩點對位」對準道路");
+  }catch(e){ toast("手寫草圖讀取失敗："+(e&&e.message||e)); }
+}
+function sketchAlignDlg(){
+  const d=state.draft, sk=d&&skGet(d.id), url=sk&&photoURL[sk.id]; if(!url) return toast("草圖還沒載入，稍等一下再按");
+  let dlg=$("#skDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
+  const al={site:d.id,a:[],p:null}; let z=1;
+  dlg=document.createElement("dialog"); dlg.id="skDlg"; dlg.className="dev-dlg"; dlg.style.cssText="width:min(96vw,900px);max-width:96vw";
+  dlg.innerHTML=`<h3 style="margin:0 0 4px">📍 兩點對位：先在手寫圖上點 2 點</h3><p class="hint" style="margin:0 0 6px" id="skDlgTip">點第 <b>1</b> 點（例如主要路口中心）。選兩個離比較遠、在配置圖上也找得到的位置。</p>
+    <div class="seg" role="group" aria-label="放大" style="margin-bottom:6px">${[1,2,3].map(v=>`<button type="button" data-skz="${v}" class="${v===1?"on":""}">${v}×</button>`).join("")}</div>
+    <div id="skDlgBox" style="position:relative;overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:6px;touch-action:pan-x pan-y"><div id="skDlgIn" style="position:relative;width:100%"><img src="${esc(url)}" alt="手寫草圖" style="width:100%;display:block;user-select:none;-webkit-user-drag:none" draggable="false"></div></div>
+    <div class="row" style="justify-content:flex-end;gap:6px;margin-top:8px"><button type="button" class="btn ghost" data-skx>取消</button></div>`;
+  document.body.appendChild(dlg);
+  const inn=dlg.querySelector("#skDlgIn"), img=inn.querySelector("img");
+  const mark=(x,y,n)=>{ const m=document.createElement("span"); m.textContent=n; m.style.cssText=`position:absolute;left:${x/sk.iw*100}%;top:${y/sk.ih*100}%;transform:translate(-50%,-50%);width:22px;height:22px;border-radius:50%;background:#D7263D;color:#fff;font:bold 13px/22px sans-serif;text-align:center;pointer-events:none;box-shadow:0 0 0 2px #fff`; inn.appendChild(m); };
+  let down=null;
+  img.addEventListener("pointerdown",e=>{ down={x:e.clientX,y:e.clientY}; });
+  img.addEventListener("pointerup",e=>{ if(!down||Math.hypot(e.clientX-down.x,e.clientY-down.y)>8){ down=null; return; } down=null;
+    const r=img.getBoundingClientRect(); if(!r.width) return; const x=(e.clientX-r.left)/r.width*sk.iw, y=(e.clientY-r.top)/r.height*sk.ih;
+    if(al.a.length&&Math.hypot(x-al.a[0][0],y-al.a[0][1])<Math.max(sk.iw,sk.ih)*0.03) return toast("兩點太近，請選離遠一點的位置");
+    al.a.push([+x.toFixed(1),+y.toFixed(1)]); mark(x,y,al.a.length);
+    if(al.a.length===1){ dlg.querySelector("#skDlgTip").innerHTML="再點第 <b>2</b> 點（例如另一個路口或巷口）。"; return; }
+    setTimeout(()=>{ try{dlg.close();}catch(_){} dlg.remove(); al.p=[]; state.skAlign=al; state.skAdj=null; skRefresh();
+      const pp=$("#paper"); if(pp) pp.scrollIntoView({behavior:"smooth",block:"center"}); toast("現在在配置圖上點對應的第 1 點"); },250); });
+  dlg.addEventListener("click",e=>{ const zb=e.target.closest("[data-skz]"); if(zb){ z=+zb.dataset.skz; inn.style.width=z*100+"%"; dlg.querySelectorAll("[data-skz]").forEach(b=>b.classList.toggle("on",b===zb)); return; }
+    if(e.target.closest("[data-skx]")){ dlg.close(); dlg.remove(); } });
+  try{ dlg.showModal(); }catch(e){ dlg.setAttribute("open",""); }
+}
+function skAlignTap(p){   // p = 頁面座標（吋）
+  const d=state.draft, al=state.skAlign, L=state.lastL; if(!d||!al||al.site!==d.id||!L) return;
+  if(al.p.length&&Math.hypot(p.x-al.p[0].x,p.y-al.p[0].y)<0.2) return toast("兩點太近，請選離遠一點的位置");
+  al.p.push(p); if(al.p.length<2){ skRefresh(); toast("再點對應的第 2 點"); return; }
+  const sk=skGet(d.id); state.skAlign=null; if(!sk){ skRefresh(); return; }
+  const n={...sk,a:al.a,g:al.p.map(q=>skGeo(L,q)),show:true};
+  const ka=Math.hypot(al.a[1][0]-al.a[0][0],al.a[1][1]-al.a[0][1]), kp=Math.hypot(al.p[1].x-al.p[0].x,al.p[1].y-al.p[0].y)*100, k=kp/ka;
+  if(!(k>0.005&&k<50)){ toast("對位結果比例怪怪的，可能點錯順序，已保留原位置"); skRefresh(); return; }
+  skSet(d.id,n); refreshEditorBits(); toast("對好了！可以按「✋ 調整草圖」再微調");
+}
+function skXform(fn){   // 以頁面座標轉換草圖兩個錨點（拖曳／縮放／旋轉）
+  const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!sk||!L) return null;
+  const n={...sk,g:sk.g.map(g=>skGeo(L,fn(skPg(L,g))))}; return n;
+}
+function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"); if(!im||!L) return; const m=skMatrix(n,L); if(m) im.setAttribute("transform",`matrix(${m.join(" ")})`); }
+(function(){
+  if(IN_ARTIFACT) return;
+  const ptrs=new Map(); let base=null, live=null;
+  const pagePt=e=>{ const sv=document.querySelector("#paper svg"), L=state.lastL; if(!sv||!L) return null; const m=sv.getScreenCTM(); if(!m) return null; const q=sv.createSVGPoint(); q.x=e.clientX; q.y=e.clientY; const r=q.matrixTransform(m.inverse()); return {x:r.x/100,y:L.H-r.y/100}; };
+  const onPaper=e=>!!(e.target.closest&&e.target.closest("#paper svg"));
+  const active=()=>{ const d=state.draft; if(!d) return null; if(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p) return "align"; if(state.skAdj===d.id) return "adj"; return null; };
+  const restart=()=>{ const d=state.draft; base={sk:skGet(d.id),pts:[...ptrs.values()].map(v=>({...v}))}; };
+  document.addEventListener("pointerdown",e=>{ const mode=active(); if(!mode||!onPaper(e)) return; e.stopImmediatePropagation(); e.preventDefault();
+    const p=pagePt(e); if(!p) return;
+    if(mode==="align"){ skAlignTap(p); return; }
+    ptrs.set(e.pointerId,p); try{ e.target.closest("#paper svg").setPointerCapture(e.pointerId); }catch(_){} restart(); },true);
+  document.addEventListener("pointermove",e=>{ if(!ptrs.has(e.pointerId)||active()!=="adj"||!base||!base.sk) return; const p=pagePt(e); if(!p) return; ptrs.set(e.pointerId,p); e.preventDefault(); e.stopImmediatePropagation();
+    const cur=[...ptrs.values()], b=base.pts; if(!b.length) return; let fn;
+    if(cur.length>=2&&b.length>=2){ const [a0,a1]=b, [c0,c1]=cur, ax=a1.x-a0.x, ay=a1.y-a0.y, cx=c1.x-c0.x, cy=c1.y-c0.y, d2=ax*ax+ay*ay; if(d2<1e-6) return;
+      const kr=(cx*ax+cy*ay)/d2, ki=(cy*ax-cx*ay)/d2; fn=q=>({x:c0.x+kr*(q.x-a0.x)-ki*(q.y-a0.y), y:c0.y+ki*(q.x-a0.x)+kr*(q.y-a0.y)}); }
+    else { const dx=cur[0].x-b[0].x, dy=cur[0].y-b[0].y; fn=q=>({x:q.x+dx,y:q.y+dy}); }
+    const L=state.lastL; live={...base.sk,g:base.sk.g.map(g=>skGeo(L,fn(skPg(L,g))))}; skApplyLive(live); },{capture:true,passive:false});
+  const up=e=>{ if(!ptrs.has(e.pointerId)) return; ptrs.delete(e.pointerId); e.stopImmediatePropagation(); const d=state.draft;
+    if(live&&d){ skSet(d.id,live); } live=null; if(ptrs.size) restart(); else base=null; };
+  document.addEventListener("pointerup",up,true); document.addEventListener("pointercancel",up,true);
+  document.addEventListener("wheel",e=>{ if(active()!=="adj"||!onPaper(e)) return; const c=pagePt(e), d=state.draft; if(!c||!d) return; e.preventDefault();
+    const sgn=e.deltaY<0?1:-1, n=e.shiftKey?skXform(q=>{ const a=sgn*3*Math.PI/180, x=q.x-c.x, y=q.y-c.y; return {x:c.x+x*Math.cos(a)-y*Math.sin(a), y:c.y+x*Math.sin(a)+y*Math.cos(a)}; }):skXform(q=>{ const k=sgn>0?1.06:1/1.06; return {x:c.x+(q.x-c.x)*k, y:c.y+(q.y-c.y)*k}; });
+    if(n){ skSet(d.id,n); skApplyLive(n); } },{passive:false});
+  document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sk]"); const d=state.draft; if(!b||!d) return; const sk=skGet(d.id), a=b.dataset.sk;
+    if(a!=="del") state.skDel=null;
+    if(a==="show"&&sk){ skSet(d.id,{...sk,show:sk.show===false}); if(sk.show!==false){ state.skAdj=null; state.skAlign=null; } refreshEditorBits(); return; }
+    if(a==="align"){ state.skAdj=null; state.skAlign=null; skRefresh(); return sketchAlignDlg(); }
+    if(a==="cancel"){ state.skAlign=null; skRefresh(); return; }
+    if(a==="adj"){ state.skAlign=null; state.skAdj=state.skAdj===d.id?null:d.id; if(state.skAdj){ state.panMap=false; } refreshEditorBits(); return; }
+    if(a==="del"){ if(state.skDel!==d.id){ state.skDel=d.id; skRefresh(); return; } state.skDel=null; state.skAdj=null; state.skAlign=null;
+      if(sk){ photoDel(sk.id).catch(()=>{}); if(photoURL[sk.id]){ URL.revokeObjectURL(photoURL[sk.id]); delete photoURL[sk.id]; } } skSet(d.id,null); refreshEditorBits(); toast("手寫草圖已移除"); } });
+  document.addEventListener("input",e=>{ if(e.target.id!=="skOp") return; const v=+e.target.value, im=document.getElementById("skImg"), t=$("#skOpV"); if(im) im.setAttribute("opacity",v/100); if(t) t.textContent=v+"%"; });
+  document.addEventListener("change",e=>{ const d=state.draft; if(!d) return;
+    if(e.target.id==="skOp"){ const sk=skGet(d.id); if(sk) skSet(d.id,{...sk,op:Math.max(0.1,Math.min(0.9,+e.target.value/100))}); return; }
+    if(e.target.id==="skFile"){ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) sketchPick(f); } });
+})();
 /* ---------- kani 2026-12-18「元件是否能用拖曳方式至圖面」（測試版）：按住元件拖到配置圖上放開＝在那裡新增；只點一下照舊 ---------- */
 function dragPalHtml(){
   const it=[["box"],["cam","全景"],["cam","車牌"],["ifbox"],...EXTRA_TYPES.map(k=>[k]),...EXTRA_TYPES2.map(k=>[k])];
@@ -4512,7 +4646,8 @@ async function importPhotos(map){
 /* photos no 路口 uses any more (device or 路口 deleted) are cleared at start-up — phone version only, where every 路口 is on this device */
 async function photoGc(){
   if(state.db||IN_ARTIFACT) return;
-  try{ const used=new Set(); lsLoad().forEach(s=>(s.devices||[]).forEach(d=>photoIds(d).forEach(id=>used.add(id))));
+  try{ const used=new Set(); const ss=lsLoad(); ss.forEach(s=>(s.devices||[]).forEach(d=>photoIds(d).forEach(id=>used.add(id))));
+    { const ids=new Set(ss.map(s=>s.id)), all=skAll(); Object.keys(all).forEach(k=>{ if(!ids.has(k)) skSet(k,null); else if(all[k]&&all[k].id) used.add(all[k].id); }); }   // 手寫草圖（測試版）
     for(const k of await photoKeys()) if(!used.has(k)) await photoDel(k); }catch(e){}
 }
 
@@ -4642,7 +4777,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="123", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="124", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

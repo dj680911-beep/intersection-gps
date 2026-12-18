@@ -671,7 +671,7 @@ const DEV_FIELDS = {
   range: [["rk","拍攝方式","select",RANGE_NAMES]]
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
-const SHOW_SITE = ["drawTitle","boxNo","dept","surveyor","surveyDate","name","district","village","address","ifboxPlace"];   // kani 2026-12-14: 行政區、里別 auto-filled from the GPS point, can be changed by hand   // kani 2026-12-05: 機箱編號 before 路口名稱 (shown as 編號 on the drawing)   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
+const SHOW_SITE = ["drawTitle","legendStyle","boxNo","dept","surveyor","surveyDate","name","district","village","address","ifboxPlace"];   // kani 2026-12-14: 行政區、里別 auto-filled from the GPS point, can be changed by hand   // kani 2026-12-05: 機箱編號 before 路口名稱 (shown as 編號 on the drawing)   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
 const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], lead:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:[], cop:["grp"], g4:[], poe:[]};
 const SHOW_TYPES = ["box","cam","ifbox","ir","cop","poe","g4"];
 /* ---------- kani 2026-12-14 v99：流程精進（共用設定） ---------- */
@@ -687,11 +687,15 @@ const hasRot=d=>!!d&&d.rot!==undefined&&d.rot!==null&&d.rot!==""&&isFinite(+d.ro
 const hasHdg=d=>!!d&&d.hdg!==undefined&&d.hdg!==null&&d.hdg!==""&&isFinite(+d.hdg);
 const devRot=d=>hasRot(d)?+d.rot:((state.lastL&&state.lastL.autoRot&&state.lastL.autoRot[d.id])||0);
 const DRAW_TITLE="現場勘查草稿圖";   // 圖面名稱預設（kani 2026-12-17：可在「圖面說明」改）
+const SELECT_OPTS={legendStyle:[["","自動（新北市→新北版，其他→基隆版）"],["4","基隆版（4 列，有介面箱）"],["3","新北版（3 列，無介面箱）"]]};
+/* kani 2026-12-18：圖例兩種 — 基隆版有介面箱、新北版沒有；自動＝依村里代碼縣市（65000＝新北市） */
+const legendRows=site=>{ const v=String(site.legendStyle||""); return v==="3"||v==="4"?+v:(/^65000/.test(String(site.villageCode||""))?3:4); };
 const cleanTxt=(v,n)=>String(v==null?"":v).replace(/[\u0000-\u001f<>]/g,"").trim().slice(0,n||60);
 const SITE_FIELDS = [
   ["name","路口名稱",1],["drawNo","圖面編號"],["district","行政區"],["village","里別"],["branch","分局"],["station","所別"],
   ["unit","需求單位"],["boxNo","機箱編號"],["surveyDate","勘查時間",0,"date"],["status","目前狀態"],
-  ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","主機(機箱)位置",1],["note","備註",1,"textarea"],["surveyor","現勘人員"],["dept","所屬單位"],["ifboxPlace","介面箱",1],["drawTitle","圖面名稱（圖框最上面的標題）",1]   // kani 2026-12-17：圖名可自行修改
+  ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","主機(機箱)位置",1],["note","備註",1,"textarea"],["surveyor","現勘人員"],["dept","所屬單位"],["ifboxPlace","介面箱",1],["drawTitle","圖面名稱（圖框最上面的標題）",1],["legendStyle","圖例樣式",0,"select"]   // kani 2026-12-18：圖例兩種（4 列／3 列無介面箱）可設定
+// kani 2026-12-17：圖名可自行修改
 ];
 /* Header row of the user's 繪圖總表 (28 columns, A–AB, as kani trimmed it on 2026-12-01; AC = 路口識別碼) */
 const HEADERS = ["機箱編號", "分局", "所別", "行政區", "里別", "路口名稱", "機箱\n 裝機桿", "機箱裝機地址", "機箱尺寸", "機箱數量", "Y北緯", "x東經", "介面箱", "申請用電地址", "目前狀態", "全景", "車牌", "總數", "攝影機編號", "DVS連接埠", "拍攝模式", "攝影機名稱", "攝影機架設桿", "攝影機架設位置", "Y北緯", "x東經", "方位", "會勘完成日", "球型", "I.R", "COP", "POE SWITCH", "4G"];
@@ -941,6 +945,7 @@ function renderEditor(){
     const v=esc(d[k]); const id="f-"+k;
     const input = kind==="textarea" ? `<textarea id="${id}" data-k="${k}">${v}</textarea>`
       : kind==="date" ? `<input id="${id}" data-k="${k}" type="date" value="${v}"><small class="hint roc" data-roc="${k}">${v?"民國 "+rocDate(v):""}</small>`
+      : kind==="select" ? `<select id="${id}" data-k="${k}">${(SELECT_OPTS[k]||[]).map(([ov,ot])=>`<option value="${ov}" ${String(d[k]||"")===ov?"selected":""}>${ot}</option>`).join("")}</select>`
       : kind==="number" ? `<input id="${id}" data-k="${k}" type="number" min="0" inputmode="numeric" value="${v}">`
       : `<input id="${id}" data-k="${k}" value="${v}" ${k==="status"?'list="statusList"':""}${k==="drawTitle"?' placeholder="'+DRAW_TITLE+'" maxlength="30"':""} autocomplete="off">`;
     return `<div class="field ${wide?"wide":""} ${kind==="date"?"date":""}"><label for="${id}">${label}${d.autoFill&&d.autoFill[k]?'<span class="pill auto">自動</span>':""}</label>${input}</div>`;
@@ -1580,10 +1585,10 @@ function layoutCore(site, map, refP){
   // 圖例 (bottom-left, as in the template)
   // kani 2026-12-02: four rows of equal height; every symbol scaled to the same visual height and centred in its cell
   const LX=[0.33,0.879,2.054,2.559], RH=0.3, HH=0.3, LB=0.19, SYM_H=0.2, SYM_W=LX[1]-LX[0]-0.1;
-  const legDefs=[["22",{name:"圖例-主機"},"主機",c.box],["72",{name:"圖例-介面箱"},"介面箱",c.ifbox],
+  const legDefs=[["22",{name:"圖例-主機"},"主機位置",c.box],...(legendRows(site)===3?[]:[["72",{name:"圖例-介面箱"},"介面箱",c.ifbox]]),   // kani 2026-12-18：圖例兩種可設定（3 列＝不列介面箱）
     // legend cameras always face right (stencil draws 全景 aimed ~71° below right, 車牌 ~165° to the left)
     ["28",{name:"圖例-全景",angle:71.3*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增全景鏡頭",c.pano],
-    ["29",{name:"圖例-車牌",angle:165*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增車牌鏡頭",c.plate]]   // kani 2026-12-18：拿掉「新增球型鏡頭」，圖例留四列（總表球型數量照算）
+    ["29",{name:"圖例-車牌",angle:165*Math.PI/180,kidAngle:{8:-Math.PI/2}},"新增車道鏡頭",c.plate]]   // kani 2026-12-18：拿掉「新增球型鏡頭」，圖例留四列（總表球型數量照算）
     ;   // kani 2026-12-02: I.R、COP、POE SWITCH、4G are counted (總表) but not listed in the legend
   const bbox=(mid,a)=>{ const m=VTPL.masters[mid]; a=a||0; return [Math.abs(m.w*Math.cos(a))+Math.abs(m.h*Math.sin(a)), Math.abs(m.w*Math.sin(a))+Math.abs(m.h*Math.cos(a))]; };
   const leg=legDefs.map(([mid,o,name,q])=>{ const [bw,bh]=bbox(mid,o.angle), k=o.k||(o.angle?0.9:Math.min(SYM_H/bh, SYM_W/bw)); o=Object.assign({},o); delete o.k; /* cameras: the stencil frame is much larger than the drawn symbol */ return [mScaled(mid,k,Object.assign({lock:true},o)),name,q]; });
@@ -1591,7 +1596,7 @@ function layoutCore(site, map, refP){
   const legTop=ly; [["圖例",0],["名稱",1],["數量",2]].forEach(([t,i])=>box(LX[i],ly-HH,LX[i+1],ly,{text:t,size:11,bold:true,fill:HEAD_FILL,lw:0.75,name:"圖例表",lock:true}));
   ly-=HH;
   leg.forEach(([sym,name,qty])=>{
-    box(LX[0],ly-RH,LX[1],ly,{lw:0.75,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:0.75,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{text:String(qty||0),size:11,bold:true,lw:0.75,name:"圖例表",lock:true});
+    box(LX[0],ly-RH,LX[1],ly,{lw:0.75,name:"圖例表",lock:true}); box(LX[1],ly-RH,LX[2],ly,{text:name,size:11,bold:true,lw:0.75,name:"圖例表",lock:true}); box(LX[2],ly-RH,LX[3],ly,{lw:0.75,name:"圖例表",lock:true}); { const qx=(LX[2]+LX[3])/2, qy=ly-RH/2; box(qx-0.11,qy-0.085,qx+0.11,qy+0.085,{text:String(qty||0),size:10,bold:true,lw:0.75,name:"圖例表",lock:true}); }   // kani 2026-12-18：數量寫在小方框內
     items.push(Object.assign(sym,{x:(LX[0]+LX[1])/2,y:ly-RH/2})); ly-=RH;
   });
   items.push({kind:"rect",x:(LX[0]+LX[3])/2,y:(legTop+ly)/2,w:LX[3]-LX[0],h:legTop-ly,fill:null,stroke:INK,lw:1.5,name:"圖例外框",lock:true});
@@ -4575,7 +4580,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="118", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="119", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

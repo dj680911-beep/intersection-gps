@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><script>/* 資安 v105：只在 GitHub 版（與本機測試）加內容安全政策，限制程式只能連到下列網站 */(function(h){if(/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(h)){var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="default-src 'self'; script-src 'self' 'unsafe-inline' https://dj680911-beep.github.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://dj680911-beep.github.io; font-src 'self' data: https://fonts.gstatic.com https://dj680911-beep.github.io; img-src 'self' data: blob: https:; connect-src 'self' data: blob: https://dj680911-beep.github.io https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org https://api.nlsc.gov.tw https://wmts.nlsc.gov.tw https://maps.nlsc.gov.tw https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://overpass.osm.jp https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";document.head.appendChild(m);}})(location.hostname);</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口繪圖程式（測試版）</title><meta name="claude:search" content="路口監視設備的現場勘查紀錄工具。逐一新增路口，標記機箱、攝影機、介面箱等設備位置，產生 Visio 配置圖與繪圖總表 Excel，並可上傳到雲端資料夾。介面為藍色系的現場筆記本風格，手機與桌面皆可使用，也稱路口繪圖程式。">
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><script>/* 資安 v105：只在 GitHub 版（與本機測試）加內容安全政策，限制程式只能連到下列網站 */(function(h){if(/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(h)){var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="default-src 'self'; script-src 'self' 'unsafe-inline' https://dj680911-beep.github.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://dj680911-beep.github.io; font-src 'self' data: https://fonts.gstatic.com https://dj680911-beep.github.io; img-src 'self' data: blob: https:; connect-src 'self' data: blob: https://dj680911-beep.github.io https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org https://api.nlsc.gov.tw https://wmts.nlsc.gov.tw https://maps.nlsc.gov.tw https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://overpass.osm.jp https://graph.mapillary.com https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";document.head.appendChild(m);}})(location.hostname);</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口繪圖程式（測試版）</title><meta name="claude:search" content="路口監視設備的現場勘查紀錄工具。逐一新增路口，標記機箱、攝影機、介面箱等設備位置，產生 Visio 配置圖與繪圖總表 Excel，並可上傳到雲端資料夾。介面為藍色系的現場筆記本風格，手機與桌面皆可使用，也稱路口繪圖程式。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -2354,7 +2354,20 @@ function roadWarnHtml(d){
 /* ---------- kani 2026-12-17：附近桿子參考點（台電電桿＋路燈開放資料，另加 OpenStreetMap 號誌／路燈） ----------
    開放資料由 GitHub 每月切成 1 公里方格小檔（refpts/），只讀定位點附近的 1～4 格；只畫在預覽圖上（不進 Visio／PNG），點一下可帶入自動畫 */
 const REF_R=300, REFPTS_URL=new URL((/\/beta\//.test(location.pathname)?"../":"./")+"refpts/",location.href).href, refTileMem={}, refMem={};
-const REF_KIND={t:["台電桿","#8A6D3B"],l:["路燈","#2F7D9A"],s:["號誌","#B5473A"]};
+const REF_KIND={t:["台電桿","#8A6D3B"],l:["路燈","#2F7D9A"],s:["號誌","#B5473A"],p:["電桿(街景)","#6B5B95"]};
+/* kani 2026-12-18「能提升準確率的方式都要試」：Mapillary 開放街景的物件偵測（電桿／路燈／號誌）。
+   金鑰（Client Token，MLY| 開頭）由使用者自己到 mapillary.com/dashboard/developers 申請、存在這台裝置，不寫在程式裡；沒填就不查 */
+const MLY_KEY="intersection-beta-mly-v1", mlyToken=()=>{ try{ const t=String(localStorage.getItem(MLY_KEY)||"").trim(); return /^MLY\|[A-Za-z0-9|_-]{10,200}$/.test(t)?t:""; }catch(e){ return ""; } };
+const MLY_KIND={"object--support--utility-pole":"p","object--support--pole":"p","object--street-light":"l","object--traffic-light--general-upright":"s","object--traffic-light--general-horizontal":"s","object--traffic-light--pedestrians":"s","object--traffic-light--other":"s"};
+async function mlyFeatures(lat,lng,R){
+  const tk=mlyToken(); if(!tk||IN_ARTIFACT||navigator.onLine===false) return [];
+  const dLat=R/111320, dLng=R/(111320*Math.cos(lat*Math.PI/180)), bbox=[lng-dLng,lat-dLat,lng+dLng,lat+dLat].map(v=>v.toFixed(6)).join(",");
+  const u="https://graph.mapillary.com/map_features?fields=id,object_value,geometry&bbox="+bbox+"&object_values="+Object.keys(MLY_KIND).join(",")+"&limit=500";
+  const ac=new AbortController(), tm=setTimeout(()=>ac.abort(),8000);
+  try{ const r=await fetch(u,{headers:{Authorization:"OAuth "+tk},signal:ac.signal}); if(!r.ok){ state.mlyErr=r.status===401||r.status===403?"Mapillary 金鑰無效":"Mapillary 查詢失敗（"+r.status+"）"; return []; }
+    const j=await r.json(); state.mlyErr=null;
+    return ((j&&j.data)||[]).map(f=>{ const c=f.geometry&&f.geometry.coordinates; return c&&isFinite(c[0])&&isFinite(c[1])?{k:MLY_KIND[f.object_value]||"p",lat:+c[1],lng:+c[0]}:null; }).filter(Boolean);
+  }catch(e){ state.mlyErr="Mapillary 連不上"; return []; } finally{ clearTimeout(tm); } }
 function refTile(k){ if(!refTileMem[k]) refTileMem[k]=fetch(REFPTS_URL+k+".json").then(r=>r.ok?r.json():[]).then(a=>Array.isArray(a)?a:[]).catch(()=>{ setTimeout(()=>{ delete refTileMem[k]; },30000); return []; }); return refTileMem[k]; }
 async function loadRefs(site){
   const b=geomBase(site); if(!b) return [];
@@ -2367,6 +2380,9 @@ async function loadRefs(site){
   try{ const near=waysMem.find(x=>distM(x.lat,x.lng,+b.lat,+b.lng)<=120); const j=near?await near.p:null;
     ((j&&j.elements)||[]).filter(e=>e.type==="node"&&e.tags&&isFinite(e.lat)).forEach(e=>{ const k=e.tags.highway==="traffic_signals"?"s":"l", t=wgsToTwd97(e.lat,e.lon), ee=t[0]-bx, nn=t[1]-by;
       if(Math.hypot(ee,nn)<=REF_R&&!out.some(o=>Math.hypot(o.e-ee,o.n-nn)<3)) out.push({k,e:ee,n:nn,no:e.tags.ref||"",src:"OpenStreetMap"}); }); }catch(e){}
+  // Mapillary 街景偵測：跟已有的點 4 m 內視為同一支（偵測位置本身約有數公尺誤差）
+  try{ (await mlyFeatures(+b.lat,+b.lng,REF_R)).forEach(f=>{ const t=wgsToTwd97(f.lat,f.lng), ee=t[0]-bx, nn=t[1]-by;
+      if(Math.hypot(ee,nn)<=REF_R&&!out.some(o=>Math.hypot(o.e-ee,o.n-nn)<4)) out.push({k:f.k,e:ee,n:nn,no:"",src:"Mapillary 街景偵測"}); }); }catch(e){}
   return out;
 }
 function refsFor(site,onReady){
@@ -2391,8 +2407,9 @@ function refOverlay(d,L){
 function refBoxHtml(d){
   if(IN_ARTIFACT||!d||!geomBase(d)) return "";
   const c=refMem[geomKey(d)], n=c&&c.pts?c.pts.length:0, r=state.refSel;
-  const head=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:4px"><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="refOn" ${state.refOff||d.refHide?"":"checked"}> 顯示附近桿子參考點</label>${d.refHide&&!state.refOff?'<span class="hint" style="margin:0">出圖後已把沒用到的點拿掉，要再挑就打勾</span>':state.refOff?"":c&&c.pending?'<span class="hint" style="margin:0">讀取中…</span>':`<span class="hint" style="margin:0">${n?`${n} 個（<span style="color:${REF_KIND.t[1]}">●</span>台電桿 <span style="color:${REF_KIND.l[1]}">●</span>路燈 <span style="color:${REF_KIND.s[1]}">●</span>號誌），點一下看桿號`:"附近沒有資料"}</span>`}</div>`;
-  if(!r||state.refOff||d.refHide) return head;
+  const head=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:4px"><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="refOn" ${state.refOff||d.refHide?"":"checked"}> 顯示附近桿子參考點</label>${d.refHide&&!state.refOff?'<span class="hint" style="margin:0">出圖後已把沒用到的點拿掉，要再挑就打勾</span>':state.refOff?"":c&&c.pending?'<span class="hint" style="margin:0">讀取中…</span>':`<span class="hint" style="margin:0">${n?`${n} 個（<span style="color:${REF_KIND.t[1]}">●</span>台電桿 <span style="color:${REF_KIND.l[1]}">●</span>路燈 <span style="color:${REF_KIND.s[1]}">●</span>號誌${mlyToken()?` <span style="color:${REF_KIND.p[1]}">●</span>街景電桿`:""}），點一下看桿號`:"附近沒有資料"}</span>`}</div>`;
+  const mly=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><button type="button" class="btn small ghost" id="mlySet">🛰️ Mapillary 街景偵測：${mlyToken()?"已啟用":"未設定"}</button>${state.mlyErr?`<span class="hint" style="margin:0;color:#b3261e">${esc(state.mlyErr)}</span>`:""}</div>`;
+  if(!r||state.refOff||d.refHide) return head+mly;
   const [nm]=REF_KIND[r.k]||REF_KIND.t;
   return head+`<div class="msg" style="margin:4px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${esc(nm)}</b>${r.no?` 編號 <span class="mono">${esc(r.no)}</span>`:"（沒有編號）"}<small class="hint" style="margin:0">${esc(r.src)}，距路口 ${Math.round(Math.hypot(r.e,r.n))} m</small>
     <button type="button" class="btn small primary" id="refUse">✏️ 帶入自動畫</button><button type="button" class="btn small ghost" id="refClose">關閉</button></div>`;
@@ -2767,9 +2784,55 @@ function fxSiteFromDevs(d){
 /* kani 2026-12-17「生成圖面要快一點」：一拿到座標就在背景先抓周邊道路（Overpass，跟定位／門牌查詢不同伺服器，等定位完成後才開始，不拖慢定位），
    按「🗺️ 生成圖面」時路型與道路線幾乎是現成的 */
 function fxPrefetch(fix){ if(IN_ARTIFACT||!fix||!hasCoord(fix)||navigator.onLine===false) return; setTimeout(()=>{ try{ waysAround(+fix.lat,+fix.lng).catch(()=>{}); }catch(e){} },300); }
-function fxGenerate(d){
+/* kani 2026-12-18：元件自動吸附參考桿 — 桿號跟台電桿號一樣就直接用那支桿的座標；
+   不然找同類、GPS 誤差範圍內（8～15 m）最近的一支。已手動拖過、用參考點帶入、或按過「取消吸附」的不動 */
+const SNAP_KINDS={"台電桿":["t","p"],"引電桿":["t","p"],"路燈桿":["l","p"],"號誌桿":["s","p"],"中華桿":["p"],"其他桿":["p","t","l"]};
+const normNo=v=>String(v||"").replace(/[\s#＃－—-]/g,"").toUpperCase();
+async function fxSnapRefs(d){
+  if(!d||IN_ARTIFACT||!geomBase(d)) return 0;
+  let refs=[]; try{ refs=await loadRefs(d); }catch(e){} if(!refs.length) return 0;
+  const b=geomBase(d), [bx,by]=wgsToTwd97(+b.lat,+b.lng), used=new Set((d.refUsed||[]).map(u=>Math.round(u[0])+","+Math.round(u[1])));
+  let n=0;
+  fxGroups(d).forEach(([no,list])=>{
+    const mt=(list.find(x=>x.mount)||{}).mount||"", kinds=SNAP_KINDS[mt]; if(!kinds) return;
+    const loc=list.filter(x=>isGpsDev(x)&&hasCoord(x)); if(!loc.length||loc.some(x=>x.noSnap||x.llFrom==="ref"||x.pos||x.llFrom==="snap")) return;
+    const p=wgsToTwd97(+loc[0].lat,+loc[0].lng), e0=p[0]-bx, n0=p[1]-by, acc=+loc[0].acc||10, R=Math.max(8,Math.min(15,acc*1.5));
+    const free=refs.filter(r=>kinds.includes(r.k)&&!used.has(Math.round(r.e)+","+Math.round(r.n)));
+    const nn=normNo(no); let best=nn.length>=4?free.find(r=>r.k==="t"&&normNo(r.no)===nn):null, why="桿號相同";
+    if(!best){ why=""; let bd=R; free.forEach(r=>{ const dd=Math.hypot(r.e-e0,r.n-n0); if(dd<bd){ bd=dd; best=r; } }); }
+    if(!best) return;
+    const dist=Math.round(Math.hypot(best.e-e0,best.n-n0)), ll=twd97ToWgs(bx+best.e,by+best.n);
+    loc.forEach(x=>{ x.llOrig={lat:+x.lat,lng:+x.lng}; x.lat=+(+ll[0]).toFixed(6); x.lng=+(+ll[1]).toFixed(6); x.llFrom="snap";
+      x.snapInfo=`${REF_KIND[best.k][0]}${best.no?" "+best.no:""}（${why||"距 GPS "+dist+" m"}，${best.src}）`; });
+    used.add(Math.round(best.e)+","+Math.round(best.n)); d.refUsed=(d.refUsed||[]).concat([[best.e,best.n]]).slice(-200); n++;
+  });
+  return n;
+}
+function fxUnsnap(d,no){ (d.devices||[]).forEach(x=>{ if(String(x.pole||"").trim()===no&&x.llFrom==="snap"&&x.llOrig){ x.lat=x.llOrig.lat; x.lng=x.llOrig.lng; delete x.llOrig; delete x.snapInfo; delete x.llFrom; x.noSnap=1; } }); }
+function openMlyDialog(){
+  let dlg=$("#mlyDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
+  dlg=document.createElement("dialog"); dlg.id="mlyDlg"; dlg.className="dev-dlg";
+  dlg.innerHTML=`<form method="dialog" onsubmit="return false"><h3 style="margin:0 0 6px">🛰️ Mapillary 街景偵測</h3>
+    <p class="hint" style="margin:0 0 8px">Mapillary 是開放街景平台，會從大家上傳的街景照片自動偵測電桿、路燈、號誌的位置。填了金鑰，參考點和自動吸附就會多用這些偵測結果（臺灣部分路段才有街景）。</p>
+    <ol class="hint" style="margin:0 0 8px;padding-left:18px"><li>到 mapillary.com 登入 → Dashboard → Developers → Register application（用途填「路口繪圖參考」，權限只勾 Read）。</li><li>複製「Client Token」（MLY| 開頭）貼到下面。</li></ol>
+    <input id="mlyTok" type="password" style="width:100%" placeholder="MLY|…" autocomplete="off" spellcheck="false" value="${esc(mlyToken())}" aria-label="Mapillary Client Token">
+    <p class="hint" style="margin:6px 0 0">金鑰只存在這台裝置的瀏覽器，不會上傳、不寫進程式。這種金鑰本來就是給網頁用的唯讀金鑰。</p>
+    <div class="row" style="margin-top:12px;justify-content:space-between"><button class="btn small ghost" type="button" id="mlyOff">停用</button><button class="btn primary" type="button" id="mlySave">儲存</button></div></form>`;
+  document.body.appendChild(dlg); dlg.showModal();
+}
+document.addEventListener("click", e=>{
+  const t=e.target.closest&&e.target.closest("#mlySet,#mlySave,#mlyOff,[data-fxunsnap]"); if(!t) return;
+  if(t.id==="mlySet") return openMlyDialog();
+  if(t.dataset.fxunsnap!==undefined&&state.draft){ fxUnsnap(state.draft,t.dataset.fxunsnap); scheduleSave(); const dlg=$("#fxgDlg"); if(dlg){ try{dlg.close();}catch(_){} dlg.remove(); } renderEditor(); openFxGroupDialog(t.dataset.fxunsnap); return toast("已取消吸附，回到 GPS 位置"); }
+  const dlg=$("#mlyDlg"); if(!dlg) return;
+  if(t.id==="mlySave"){ const v=String(($("#mlyTok")||{}).value||"").trim(); if(v&&!/^MLY\|[A-Za-z0-9|_-]{10,200}$/.test(v)) return toast("金鑰格式不對（要 MLY| 開頭）"); try{ v?localStorage.setItem(MLY_KEY,v):localStorage.removeItem(MLY_KEY); }catch(_){} }
+  if(t.id==="mlyOff"){ try{ localStorage.removeItem(MLY_KEY); }catch(_){} }
+  try{dlg.close();}catch(_){} dlg.remove(); state.mlyErr=null; Object.keys(refMem).forEach(k=>delete refMem[k]); if(state.draft) refreshEditorBits(); toast(t.id==="mlySave"&&mlyToken()?"已啟用 Mapillary 街景偵測":"已停用 Mapillary 街景偵測");
+});
+async function fxGenerate(d){
   if(!d) return;
   fxSiteFromDevs(d);
+  if(hasCoord(d)){ const ns=await fxSnapRefs(d); if(ns){ fxSiteFromDevs(d); setTimeout(()=>toast(`📌 ${ns} 個附掛位置已吸附到附近的參考桿（附掛位置點一下可以取消）`),2600); } }
   if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在④座標按 GPS 或貼座標"); setTab("map"); return; }
   const bx=(d.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx); else geoFill(d,d);
   if((d.refUsed||[]).length){ d.refHide=1; state.refSel=null; }   // kani 2026-12-18：出圖後把沒點到的電桿／路燈參考點拿掉（用過參考點才收；勾「顯示附近桿子參考點」可再叫出來）
@@ -2857,7 +2920,7 @@ async function fxAdd(){
 function fxLocateGroup(no){
   const d=state.draft; if(!d) return; const list=(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&isGpsDev(x)); if(!list.length) return;
   toast("📍 定位中…");
-  gpsFix(f=>{ if(state.draft!==d) return; list.forEach(x=>{ x.lat=f.lat; x.lng=f.lng; x.acc=f.accuracy; delete x.pos; delete x.llFrom; delete x.gps0; });
+  gpsFix(f=>{ if(state.draft!==d) return; list.forEach(x=>{ x.lat=f.lat; x.lng=f.lng; x.acc=f.accuracy; delete x.pos; delete x.llFrom; delete x.gps0; delete x.llOrig; delete x.snapInfo; delete x.noSnap; });
     if(!hasCoord(d)){ d.lat=f.lat; d.lng=f.lng; d.fxLL=[+d.lat,+d.lng]; d.gpsAcc=f.accuracy; delete d.center; } fxPrefetch(f);
     const c=cornerFromOffset(offsetM(d,list[0])); if(c) (d.devices||[]).forEach(x=>{ if(String(x.pole||"").trim()===no||list.some(cm=>cm.id===x.cam)) x.corner=c; });
     scheduleSave(); fxRender(); toast(`「${no}」已定位（誤差約 ${f.accuracy} 公尺${f.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次，或到圖面拖到正確位置":""}）`); },
@@ -2922,7 +2985,7 @@ function openFxGroupDialog(no,msg){
       <div class="field"><label for="fxg-no">編號（桿號／門牌／名稱）</label><input id="fxg-no" value="${esc(no)}" maxlength="30" autocomplete="off"></div>
       <div class="field"><label for="fxg-addr">地址</label><input id="fxg-addr" value="${esc(g("addr"))}" maxlength="100" autocomplete="off"></div>
       <div class="field"><label for="fxg-place">相關敘述</label><input id="fxg-place" value="${esc(g("place"))}" maxlength="100" autocomplete="off" placeholder="例：中正路100號旁路燈桿"></div>
-      <div class="field"><label>座標</label><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">${!loc.length?"圖示元件，不需定位":ll?`★ ${fmt6(ll.lat)}, ${fmt6(ll.lng)}`:"⚠ 還沒定位"}</span>${gps&&loc.length?`<button type="button" class="btn small" data-fxgloc>📍 ${ll?"重新定位":"定位"}</button>`:""}</div></div>
+      <div class="field"><label>座標</label><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">${!loc.length?"圖示元件，不需定位":ll?`★ ${fmt6(ll.lat)}, ${fmt6(ll.lng)}`:"⚠ 還沒定位"}</span>${ll&&ll.snapInfo?`<span class="hint" style="margin:0;color:var(--ok,#2b7a4b)">📌 已吸附到 ${esc(ll.snapInfo)}</span><button type="button" class="btn small ghost" data-fxunsnap="${esc(no)}">取消吸附</button>`:""}${gps&&loc.length?`<button type="button" class="btn small" data-fxgloc>📍 ${ll?"重新定位":"定位"}</button>`:""}</div></div>
     </div>
     <div class="field" style="margin-top:10px"><label>安裝設備（點一下編輯）</label><div class="devs">${list.map(x=>fxTile(d,x)).join("")}</div></div>
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><select id="fxg-addsel" aria-label="要加入的設備">${FX_DEVS.map(([k,lab])=>`<option value="${k}">${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small" data-fxgadd>＋ 加入這個位置</button></div>
@@ -3446,7 +3509,7 @@ document.addEventListener("click", async e=>{
   if(t.id==="refClose"){ state.refSel=null; return refreshEditorBits(); }
   if(t.id==="refUse"&&state.draft&&state.refSel){ const d=state.draft, r=state.refSel, b=geomBase(d); if(!b) return;   // 帶入自動畫：種類、編號、座標
     const [bx,by]=wgsToTwd97(+b.lat,+b.lng), ll=twd97ToWgs(bx+r.e,by+r.n), fx=fxOf(d);
-    fx.mount={t:"台電桿",l:"路燈桿",s:"號誌桿"}[r.k]||"其他桿"; if(r.no) fx.no=r.no;
+    fx.mount={t:"台電桿",l:"路燈桿",s:"號誌桿",p:"其他桿"}[r.k]||"其他桿"; if(r.no) fx.no=r.no;
     fx.fix={lat:+(+ll[0]).toFixed(6),lng:+(+ll[1]).toFixed(6),src:"ref"}; d.refUsed=(d.refUsed||[]).concat([[r.e,r.n]]).slice(-200); scheduleSave(); fx.msg={kind:"ok",text:`已帶入參考點：${fx.mount}${r.no?" "+r.no:""}（座標取自${r.src}）。選好安裝設備後按「加入」`};
     state.refSel=null; renderEditor(); setTab("field"); return; }
   if(t.id==="btnBackup"){
@@ -4036,7 +4099,7 @@ async function fxAutoGenAll(list){
   let k=0;
   for(const st of todo){ k++; if(!state.sites.includes(st)) continue;
     toast(`自動生成圖面 ${k}/${todo.length}：${st.name||"路口"}…`);
-    try{ fxSiteFromDevs(st); fxAutoScale(st); const bx=(st.devices||[]).find(x=>x.type==="box"&&hasCoord(x));
+    try{ fxSiteFromDevs(st); try{ if(await fxSnapRefs(st)) fxSiteFromDevs(st); }catch(e){} fxAutoScale(st); const bx=(st.devices||[]).find(x=>x.type==="box"&&hasCoord(x));
       const keep=state.roadMsg; await Promise.all([geoFill(st,bx||st).catch(()=>{}), autoRoads(st).catch(()=>{})]); if(!(state.draft&&state.draft.id===st.id)) state.roadMsg=keep; }catch(e){}   // 別的路口的查詢結果不要蓋掉目前畫面上的訊息
     st.updatedAt=Date.now();
     try{ if(state.db) await state.db.collection("sites").doc(st.id).set(JSON.parse(JSON.stringify(st))); }catch(e){}

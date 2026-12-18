@@ -2778,13 +2778,14 @@ function fieldPaneHtml(d){
 async function fxAutoAddr(fx){ if(!fx.fix||String(fx.addr||"").trim()||navigator.onLine===false||IN_ARTIFACT) return;
   try{ const a=await osmAddress(fx.fix.lat,fx.fix.lng); if(a&&state.fx===fx&&!String(fx.addr||"").trim()){ fx.addr=cleanTxt(a,100); const el=$("#fx-addr"); if(el&&document.activeElement!==el) el.value=fx.addr; } }catch(e){} }
 /* kani 2026-12-17：比例尺自動 — 依所有已定位設備（含路口中心）的範圍挑能全部放進圖框的最小比例尺；手動拉過比例尺就不再自動 */
-const FX_SCALE_MIN=100;
+const FX_SCALE_MIN=40;   // kani 2026-12-18「依照我給你的定位自動調整出適合的比例尺」：設備集中時可放大到 40 m，元件不擠成一團
 function fxAutoScale(d){
   if(!d||d.scaleManual) return null;
   const box=(d.devices||[]).find(x=>x.type==="box"), o0=(d.frame&&isFinite(d.frame.e)&&isFinite(d.frame.n))?{e:+d.frame.e,n:+d.frame.n}:(box&&offsetM(d,box))||{e:0,n:0};
-  let far=Math.max(Math.abs(o0.e)/4.6,Math.abs(o0.n)/2.6);
-  (d.devices||[]).filter(isGpsDev).forEach(x=>{ const o=offsetM(d,x); if(o) far=Math.max(far,Math.abs(o.e-o0.e)/4.6,Math.abs(o.n-o0.n)/2.6); });
-  const want=Math.min(SCALE_MAX,Math.max(FX_SCALE_MIN,Math.ceil(far*5*1.2/SCALE_STEP)*SCALE_STEP));
+  const HW=3.6, HH=1.9;   // 圖框可用半寬／半高（吋），已扣掉元件本身的大小，避免定位點在邊上時元件超出圖框
+  let far=Math.max(Math.abs(o0.e)/HW,Math.abs(o0.n)/HH);
+  (d.devices||[]).filter(isGpsDev).forEach(x=>{ const o=offsetM(d,x); if(o) far=Math.max(far,Math.abs(o.e-o0.e)/HW,Math.abs(o.n-o0.n)/HH); });
+  const want=Math.min(SCALE_MAX,Math.max(FX_SCALE_MIN,Math.ceil(far*5*1.1/SCALE_STEP)*SCALE_STEP));
   if(want!==scaleOf(d)){ d.scaleM=want; return want; } return null;
 }
 /* kani 2026-12-17：全部填完按「🗺️ 生成圖面」一次做完：主機帶入區里門牌、查路型、比例尺自動，然後切到圖面 */

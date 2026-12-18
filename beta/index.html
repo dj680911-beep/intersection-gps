@@ -202,7 +202,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .paper svg{display:block;width:100%;height:auto}
 .paper.panning svg{cursor:grab;touch-action:none;outline:3px dashed #1E4F8F;outline-offset:-3px}
 .paper[data-zoom="2"] svg{width:200%;min-width:1120px}.paper[data-zoom="3"] svg{width:300%;min-width:1680px}
-.paper [data-blk]{cursor:grab}.paper .hit{fill:transparent}.paper .selbox{fill:none;stroke:#E8A317;stroke-width:3;stroke-dasharray:8 5;pointer-events:none}
+.paper [data-blk]{cursor:grab}.paper .hit{fill:transparent}.paper .rothdl{cursor:grab;touch-action:none}.paper .rothdl circle{fill:#E8A317;stroke:#fff;stroke-width:6}.paper .rothdl text{fill:#fff;font-size:62px;font-weight:700;pointer-events:none}.paper .rotline{stroke:#E8A317;stroke-width:4;stroke-dasharray:8 5;pointer-events:none}.paper .selbox{fill:none;stroke:#E8A317;stroke-width:3;stroke-dasharray:8 5;pointer-events:none}
 .adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px}
 .adj .pad{display:grid;grid-template-columns:repeat(3,38px);grid-template-rows:repeat(3,34px);gap:3px}
 .mapctl{margin:4px 0 0}
@@ -3392,12 +3392,33 @@ document.addEventListener("click", e=>{
 document.addEventListener("toggle", e=>{ if(e.target&&e.target.id==="moreLoc") state.locMore=e.target.open; }, true);
 
 /* ---------- manual adjustment of device positions on the preview ---------- */
+/* kani 2026-12-18「是否可以按著元件就可以直接旋轉」（測試版）：選取的元件上方出現 ⟳ 把手，按住把手繞圈就旋轉（按住元件本身仍是移動） */
+function rotHandle(k,x,y,w,h){ const cx=x+w/2, hy=Math.max(58,y-90);
+  return `<line class="rotline" x1="${cx}" y1="${y}" x2="${cx}" y2="${hy}"/><g class="rothdl" data-rothdl="${esc(k)}"><circle cx="${cx}" cy="${hy}" r="55"/><text x="${cx}" y="${hy+20}" text-anchor="middle">⟳</text></g>`; }
+(function(){
+  let rd=null;
+  const ang=(e,svg,c)=>{ const m=svg.getScreenCTM(); if(!m) return 0; const q=svg.createSVGPoint(); q.x=e.clientX; q.y=e.clientY; const p=q.matrixTransform(m.inverse()); return Math.atan2(p.y-c.y,p.x-c.x)*180/Math.PI; };
+  document.addEventListener("pointerdown",e=>{ const h=e.target.closest&&e.target.closest("#paper [data-rothdl]"); if(!h||!state.draft) return;
+    const svg=h.ownerSVGElement, k=h.dataset.rothdl, L=state.lastL, b=L&&L.blocks&&L.blocks[k]; if(!svg||!b) return;
+    const c={x:(b.x0+b.w/2)*100, y:(L.H-(b.y0+b.h/2))*100}, devs=adjDevs(state.draft); if(!devs.length) return;
+    rd={k,svg,c,a0:ang(e,svg,c),r0:devs.map(v=>[v,devRot(v)]),id:e.pointerId,da:0};
+    try{ svg.setPointerCapture(e.pointerId); }catch(_){} e.preventDefault(); e.stopImmediatePropagation(); },true);
+  document.addEventListener("pointermove",e=>{ if(!rd||e.pointerId!==rd.id) return; let da=ang(e,rd.svg,rd.c)-rd.a0; da=((da+180)%360+360)%360-180;
+    const r0=rd.r0[0][1], tgt=r0+da, snap=Math.round(tgt/15)*15; if(Math.abs(tgt-snap)<4) da=snap-r0;   // 接近 15° 倍數自動對齊
+    rd.da=Math.round(da);
+    rd.svg.querySelectorAll(`[data-blk="${CSS.escape(rd.k)}"]:not(.hit)`).forEach(g=>g.setAttribute("transform",`rotate(${rd.da} ${rd.c.x} ${rd.c.y})`));
+    const g=$("#adjDeg"); if(g) g.textContent=(((r0+rd.da+180)%360+360)%360-180)+"°"; e.preventDefault(); e.stopImmediatePropagation(); },{capture:true,passive:false});
+  const fin=e=>{ if(!rd||e.pointerId!==rd.id) return; const r=rd; rd=null; e.stopImmediatePropagation();
+    if(r.da){ r.r0.forEach(([v,a])=>{ v.rot=((a+r.da+180)%360+360)%360-180; }); scheduleSave(); }
+    refreshEditorBits(); };
+  document.addEventListener("pointerup",fin,true); document.addEventListener("pointercancel",fin,true);
+})();
 function paperHtml(d){
   const L=layoutSite(d,mapForPreview(d)); state.lastL=L;
   let svg=renderSVG(L);
   const S=100, H=L.H, extra=Object.entries(L.blocks||{}).sort((a,b)=>(b[1].range?1:0)-(a[1].range?1:0)).map(([k,b])=>{
     const pad=0.1, x=(b.x0-pad)*S, y=(H-(b.y0+b.h+pad))*S, w=(b.w+2*pad)*S, h=(b.h+2*pad)*S;
-    return `<rect class="hit" data-blk="${esc(k)}" x="${x}" y="${y}" width="${w}" height="${h}"/>`+(state.adjSel===k?`<rect class="selbox" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>`:"");
+    return `<rect class="hit" data-blk="${esc(k)}" x="${x}" y="${y}" width="${w}" height="${h}"/>`+(state.adjSel===k?`<rect class="selbox" x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>`+(IN_ARTIFACT?"":rotHandle(k,x,y,w,h)):"");
   }).join("");
   return svg.replace(/<\/svg>$/, refOverlay(d,L)+extra+"</svg>");
 }
@@ -4616,7 +4637,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="120", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="121", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

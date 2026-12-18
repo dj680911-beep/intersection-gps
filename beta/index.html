@@ -3340,11 +3340,12 @@ function adjRotate(val, abs){
     if(!under.some(([k])=>k!==L.refId)){ const near=Object.entries(L.blocks).filter(([k,b])=>k!==L.refId&&inB(b,0.1)); if(near.length) under=near; }   // a symbol next to 機箱1 wins over 機箱1's margin
     if(!under.length) return hitKey;
     under.sort((a,b)=>((a[0]===L.refId)-(b[0]===L.refId))||((b[1].range?0:1)-(a[1].range?0:1))||((z[b[0]]||0)-(z[a[0]]||0))||(a[1].w*a[1].h-b[1].w*b[1].h));
-    if(all){ const tight=under.filter(([k,b])=>inB(b,0)); return tight.length>1?tight.map(u=>u[0]):[under[0][0]]; }   // 真的疊在一起才列清單，邊緣碰到不算
+    if(all){ let tight=under.filter(([k,b])=>inB(b,0)); if(tight.some(([k,b])=>!b.range)) tight=tight.filter(([k,b])=>!b.range); return tight.length>1?tight.map(u=>u[0]):[under[0][0]]; }   // 拍攝範圍很大，點在範圍裡的元件不用每次都問   // 真的疊在一起才列清單，邊緣碰到不算
     return under[0][0];
   };
   /* kani 2026-12-18「元件疊在一起時，我會點不到別的」：點到重疊處 → 先跳出清單選要哪一個；選過的那個之後在同一處拖曳也優先抓它 */
-  const blkLabel=k=>{ const L=state.lastL, b=L&&L.blocks&&L.blocks[k], d=state.draft; if(!b||!d) return k; const ds=(b.devIds||[]).map(id=>d.devices.find(x=>x.id===id)).filter(Boolean); return ds.map(x=>devLabel(d,x)).join("、")||k; };
+  const refOf=k=>/^ref:/.test(k)?(state.refPts||[])[+k.slice(4)]:null, REF_NM={t:"台電桿",l:"路燈",s:"號誌",p:"街景偵測"};
+  const blkLabel=k=>{ const rr=refOf(k); if(rr) return `參考點：${REF_NM[rr.k]||"桿"}${rr.no?" "+rr.no:""}`; const L=state.lastL, b=L&&L.blocks&&L.blocks[k], d=state.draft; if(!b||!d) return k; const ds=(b.devIds||[]).map(id=>d.devices.find(x=>x.id===id)).filter(Boolean); return ds.map(x=>devLabel(d,x)).join("、")||k; };
   const blkIco=k=>{ const L=state.lastL, b=L&&L.blocks&&L.blocks[k], d=state.draft; const dv=b&&d&&(b.devIds||[]).map(id=>d.devices.find(x=>x.id===id)).find(Boolean); return dv?(icoImg(devIcoMid(dv),"ico")||""):""; };
   function openPickDlg(keys){
     let dlg=$("#pickDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
@@ -3353,6 +3354,7 @@ function adjRotate(val, abs){
       <div class="devs" style="display:flex;flex-direction:column;gap:6px">${keys.map(k=>`<button type="button" class="dev dev-row" data-pickblk="${esc(k)}">${blkIco(k)}<b>${esc(blkLabel(k))}</b></button>`).join("")}</div>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button type="button" class="btn ghost" data-pickclose>關閉</button></div>`;
     document.body.appendChild(dlg); dlg.addEventListener("click",ev=>{ const b=ev.target.closest("[data-pickblk],[data-pickclose]"); if(!b) return; dlg.close(); dlg.remove();
+      if(b.dataset.pickblk&&refOf(b.dataset.pickblk)){ state.refSel=refOf(b.dataset.pickblk); refreshEditorBits(); const rb=$("#refBox"); if(rb) rb.scrollIntoView({behavior:"smooth",block:"center"}); return; }
       if(b.dataset.pickblk){ state.adjSel=b.dataset.pickblk; refreshEditorBits(); const devs=adjDevs(state.draft); if(devs.length) openDevDialog(devs[0],{edit:true,group:devs}); } });
     try{ dlg.showModal(); }catch(e){ dlg.setAttribute("open",""); }
   }
@@ -3365,7 +3367,8 @@ function adjRotate(val, abs){
     if(rf){ const r=(state.refPts||[])[+rf.dataset.ref]; if(r){ state.refSel=r; refreshEditorBits(); } e.preventDefault(); return; }
     const el=e.target.closest&&e.target.closest("#paper [data-blk]"); if(!el) return;
     const svg=el.ownerSVGElement||el.closest("svg"), p=svgPt(svg,e); if(!p) return;
-    const under=pickBlk(el.getAttribute("data-blk"),p,true), hk=Array.isArray(under)?under:[under];
+    const under=pickBlk(el.getAttribute("data-blk"),p,true), hk=(Array.isArray(under)?under:[under]).slice();
+    try{ const seen=new Set(); document.elementsFromPoint(e.clientX,e.clientY).forEach(x=>{ const r=x.closest&&x.closest("#paper [data-ref]"); if(r&&!seen.has(r.dataset.ref)){ seen.add(r.dataset.ref); hk.push("ref:"+r.dataset.ref); } }); }catch(_){}   // kani 2026-12-18：被元件蓋住的路燈／桿子參考點也列進清單
     drag={key:hk.includes(state.adjSel)?state.adjSel:hk[0], under:hk, svg, x:p.x, y:p.y, dx:0, dy:0, id:e.pointerId, moved:false};
     try{ svg.setPointerCapture(e.pointerId); }catch(_){}
     e.preventDefault();
@@ -4416,7 +4419,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="105", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="107", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

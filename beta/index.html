@@ -265,6 +265,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .pf-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;max-height:50vh;overflow:auto}
 .pf-list li{display:flex;flex-direction:column;align-items:flex-start;gap:2px;border:1px solid var(--line);border-radius:8px;padding:6px 8px}
 .pf-list small{color:var(--danger);font-size:12px}
+.dragpal{display:flex;flex-wrap:wrap;gap:3px;margin:4px 0 6px;align-items:center}.dragpal [data-add]{touch-action:none;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;font-size:10px;line-height:1.1;padding:2px;width:43px;min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel);cursor:grab;white-space:nowrap;overflow:hidden}.dragpal img{height:16px;max-width:40px;width:auto;object-fit:contain;pointer-events:none}.dragpal .txt-ico{font-size:13px;line-height:16px}#secAdd [data-add]{touch-action:none}.drag-ghost{position:fixed;z-index:40;pointer-events:none;transform:translate(-50%,-50%);opacity:.85;background:var(--panel);border:2px solid #2A6FDB;border-radius:8px;padding:4px 6px;font-size:12px;display:flex;gap:4px;align-items:center}.drag-ghost img{height:24px}
 .map-legend{display:flex;flex-wrap:wrap;gap:12px;padding:8px 16px calc(8px + env(safe-area-inset-bottom,0px));font-size:12px;color:var(--muted);background:var(--panel);border-top:1px solid var(--line)}
 .map-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .ed-head .hist{display:flex;gap:4px}
@@ -1051,6 +1052,7 @@ function renderEditor(){
     <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
     <div id="roadWarn">${roadWarnHtml(d)}</div>
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
+    ${IN_ARTIFACT?"":dragPalHtml()}
     <div class="paper${state.panMap?" panning":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div id="refBox">${refBoxHtml(d)}</div>
     <div id="panBox">${panHtml(d)}</div>
@@ -3399,6 +3401,37 @@ function paperHtml(d){
   }).join("");
   return svg.replace(/<\/svg>$/, refOverlay(d,L)+extra+"</svg>");
 }
+/* ---------- kani 2026-12-18「元件是否能用拖曳方式至圖面」（測試版）：按住元件拖到配置圖上放開＝在那裡新增；只點一下照舊 ---------- */
+function dragPalHtml(){
+  const it=[["box"],["cam","全景"],["cam","車牌"],["ifbox"],...EXTRA_TYPES.map(k=>[k]),...EXTRA_TYPES2.map(k=>[k])];
+  return `<div class="dragpal" id="dragPal"><span class="hint" style="margin:0 2px 0 0;font-size:11px;width:100%">按住元件拖到圖上就新增（點一下照舊）：</span>${it.map(([k,kd])=>`<button type="button" data-add="${k}"${kd?` data-kind="${kd}"`:""} title="按住拖到圖面"><img src="${icoU(kd==="車牌"?"29":(ICON_MID[k]||TYPES[k].ico||TYPES[k].mid))}" alt=""><span>${kd?kd:TYPES[k].name}</span></button>`).join("")}<button type="button" data-add="label" title="按住拖到圖面"><span class="txt-ico">T</span><span>文字</span></button></div>`;
+}
+function dropDevAt(dev,pt){
+  const L=state.lastL; if(!L||!L.blocks) return;
+  const key=L.blocks[dev.id]?dev.id:Object.keys(L.blocks).find(k=>(L.blocks[k].devIds||[]).includes(dev.id)); if(!key) return;
+  const svg=document.querySelector("#paper svg"), els=svg&&[...svg.querySelectorAll(`[data-blk="${CSS.escape(key)}"]`)]; if(!els||!els.length) return;
+  const r=els.map(e=>e.getBoundingClientRect()).filter(r=>r.width||r.height); if(!r.length) return;
+  const cx=(Math.min(...r.map(q=>q.left))+Math.max(...r.map(q=>q.right)))/2, cy=(Math.min(...r.map(q=>q.top))+Math.max(...r.map(q=>q.bottom)))/2;
+  const m=svg.getScreenCTM(); if(!m) return; const P=(x,y)=>{ const q=svg.createSVGPoint(); q.x=x; q.y=y; return q.matrixTransform(m.inverse()); };
+  const a=P(cx,cy), b=P(pt.x,pt.y); state.adjSel=key; adjMove((b.x-a.x)/100, -(b.y-a.y)/100);
+}
+(function(){
+  let pd=null, ghost=null, eatClick=0;
+  const overPaper=e=>{ const el=document.querySelector("#paper svg"); if(!el) return false; const r=el.getBoundingClientRect(); return e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom; };   // 用範圍判斷，提示訊息蓋在上面也算
+  document.addEventListener("pointerdown",e=>{ const b=e.target.closest&&e.target.closest("#dragPal [data-add],#secAdd [data-add]"); if(!b||!state.draft||e.button>0) return; pd={b,x:e.clientX,y:e.clientY,id:e.pointerId,on:false}; },true);
+  document.addEventListener("pointermove",e=>{ if(!pd||e.pointerId!==pd.id) return;
+    if(!pd.on&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>8){ pd.on=true; try{ pd.b.releasePointerCapture&&pd.b.releasePointerCapture(e.pointerId); }catch(_){}
+      ghost=document.createElement("div"); ghost.className="drag-ghost"; ghost.innerHTML=pd.b.innerHTML.replace(/<small>.*?<\/small>/g,""); document.body.appendChild(ghost); }
+    if(pd.on){ ghost.style.left=e.clientX+"px"; ghost.style.top=e.clientY+"px"; ghost.style.borderColor=overPaper(e)?"#1E9E50":"#2A6FDB"; e.preventDefault(); } },{passive:false});
+  const fin=e=>{ if(!pd||e.pointerId!==pd.id) return; const d=pd; pd=null; if(ghost){ ghost.remove(); ghost=null; } if(!d.on) return;
+    eatClick=Date.now(); const paper=e.type==="pointerup"&&overPaper(e);
+    if(!paper){ toast("要放在配置圖上才會新增"); return; }
+    const t={dataset:Object.assign({},d.b.dataset),_drop:{x:e.clientX,y:e.clientY}};
+    document.dispatchEvent(Object.assign(new CustomEvent("devdrop"),{t}));
+  };
+  document.addEventListener("pointerup",fin,true); document.addEventListener("pointercancel",fin,true);
+  document.addEventListener("click",e=>{ if(Date.now()-eatClick<400&&e.target.closest&&e.target.closest("[data-add]")){ e.stopPropagation(); e.preventDefault(); } },true);
+})();
 function adjDevs(d){ const L=state.lastL, b=L&&L.blocks&&L.blocks[state.adjSel]; return b?b.devIds.map(id=>d.devices.find(x=>x.id===id)).filter(Boolean):[]; }
 /* kani 2026-12-04: 拖底圖 — slide the roads + NLSC map under the devices to line them up */
 function panHtml(d){
@@ -3672,6 +3705,20 @@ document.addEventListener("click", e=>{   // pop-up editor: switch between the s
 });
 
 /* ---------- events ---------- */
+function addFromBtn(t){
+    const busy=k=>state.draft.devices.filter(x=>x.corner===k&&!x.pos&&!hasCoord(x)).length;
+    const corner=["NE","NW","SE","SW"].reduce((a,k)=>busy(k)<busy(a)?k:a,"NE");   // drops onto the drawing where there is room
+    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam"){ const lc=[...state.draft.devices].reverse().find(x=>x.type==="cam"); dev.kind=t.dataset.kind||(lc&&lc.kind)||"全景"; dev.aim=1; }   /* kani 2026-12-14: same 拍攝模式 as the last camera; points at the junction */   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
+    if(dev.type==="ifbox"&&state.draft.ifboxPlace&&!state.draft.devices.some(x=>x.type==="ifbox")) dev.place=state.draft.ifboxPlace;   // kani 2026-12-14: 介面箱地點 = 圖面說明「介面箱」
+    state.draft.devices.push(dev); if(dev.type==="cam") syncCamRange(state.draft,dev);
+    state.openDev=dev.id; state.adjSel=dev.id; scheduleSave(); renderEditor();
+    if(t._drop){ dropDevAt(dev,t._drop); toast(`已加入 ${devLabel(state.draft,dev)}，放在你拖到的位置`); return; }   // kani 2026-12-18「元件是否能用拖曳方式至圖面」（測試版）
+    if(isGpsDev(dev)){ openDevDialog(dev); if(state.autoGps && !IN_ARTIFACT) locateDevice(state.draft, dev, true); }
+    else if(DEV_FIELDS[dev.type].some(f=>(SHOW_DEV[dev.type]||[]).includes(f[0])&&dev.type!=="range")) openDevDialog(dev);
+    else toast(`已加入 ${devLabel(state.draft,dev)}，可以直接拖到位置`);
+    return;
+  }
+document.addEventListener("devdrop",ev=>{ if(state.draft&&ev.t) addFromBtn(ev.t); });
 document.addEventListener("click", async e=>{
   const t=e.target.closest("button,[data-corner]"); if(!t) return;
   if(t.matches(".site")) return openSite(t.dataset.id);
@@ -3690,18 +3737,7 @@ document.addEventListener("click", async e=>{
     }
     scheduleSave(); renderEditor(); return;
   }
-  if(t.dataset.add){
-    const busy=k=>state.draft.devices.filter(x=>x.corner===k&&!x.pos&&!hasCoord(x)).length;
-    const corner=["NE","NW","SE","SW"].reduce((a,k)=>busy(k)<busy(a)?k:a,"NE");   // drops onto the drawing where there is room
-    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam"){ const lc=[...state.draft.devices].reverse().find(x=>x.type==="cam"); dev.kind=(lc&&lc.kind)||"全景"; dev.aim=1; }   /* kani 2026-12-14: same 拍攝模式 as the last camera; points at the junction */   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
-    if(dev.type==="ifbox"&&state.draft.ifboxPlace&&!state.draft.devices.some(x=>x.type==="ifbox")) dev.place=state.draft.ifboxPlace;   // kani 2026-12-14: 介面箱地點 = 圖面說明「介面箱」
-    state.draft.devices.push(dev); if(dev.type==="cam") syncCamRange(state.draft,dev);
-    state.openDev=dev.id; state.adjSel=dev.id; scheduleSave(); renderEditor();
-    if(isGpsDev(dev)){ openDevDialog(dev); if(state.autoGps && !IN_ARTIFACT) locateDevice(state.draft, dev, true); }
-    else if(DEV_FIELDS[dev.type].some(f=>(SHOW_DEV[dev.type]||[]).includes(f[0])&&dev.type!=="range")) openDevDialog(dev);
-    else toast(`已加入 ${devLabel(state.draft,dev)}，可以直接拖到位置`);
-    return;
-  }
+  if(t.dataset.add) return addFromBtn(t);
   if(t.id==="dlgAdj"){ const dlg=$("#devDlg"); if(dlg){ dlg.close(); dlg.remove(); } if(!wideEd()) state.tab="map"; renderEditor(); const a=$("#adj"); if(a) a.scrollIntoView({behavior:"smooth",block:"center"}); return; }
   if(t.id==="dlgDel"&&$("#devDlg")&&$("#devDlg").dataset.edit&&!t.dataset.sure){ t.dataset.sure="1"; t.textContent="再按一次確認刪除"; return; }   // edit mode: two taps so a slip doesn't delete
   if(t.id==="dlgDone"||t.id==="dlgDel"){
@@ -4580,7 +4616,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="119", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="120", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

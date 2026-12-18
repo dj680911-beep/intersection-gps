@@ -22,4 +22,9 @@ jobs:
           git add -A refpts
           if git diff --cached --quiet; then echo "沒有變動"; exit 0; fi
           git -c user.name="github-actions[bot]" -c user.email="41898+github-actions[bot]@users.noreply.github.com" commit -m "自動更新桿子參考點資料 $(date +%F)"
-          git push
+          # 下載要跑約 30 分鐘，期間 main 可能有新提交 → 先接上最新 main 再推，最多試 4 次
+          for i in 1 2 3 4; do
+            git pull --rebase -q origin main && git push && exit 0
+            sleep $((i*5))
+          done
+          exit 1

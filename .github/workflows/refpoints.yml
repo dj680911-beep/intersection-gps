@@ -1,4 +1,5 @@
 # kani 2026-12-17：每月自動更新「附近桿子參考點」資料（台電電桿＋臺北／新北路燈開放資料）
+# kani 2026-12-18：加 Mapillary 街景偵測（金鑰放 repo Secret MAPILLARY_TOKEN；沒設定就略過）
 name: 更新桿子參考點資料
 on:
   schedule:
@@ -13,6 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - name: 下載並切成小檔
+        env:
+          MAPILLARY_TOKEN: ${{ secrets.MAPILLARY_TOKEN }}
         run: python3 tools/build_refpoints.py
       - name: 有變動才存檔
         run: |

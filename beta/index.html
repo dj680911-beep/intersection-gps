@@ -2394,8 +2394,8 @@ async function loadRefs(site){
   const [bx,by]=wgsToTwd97(+b.lat,+b.lng), keys=[];
   for(let tx=Math.floor((bx-REF_R)/1000);tx<=Math.floor((bx+REF_R)/1000);tx++) for(let ty=Math.floor((by-REF_R)/1000);ty<=Math.floor((by+REF_R)/1000);ty++) keys.push([tx,ty]);
   const out=[];
-  (await Promise.all(keys.map(([tx,ty])=>refTile(tx+"_"+ty).then(a=>a.map(r=>({k:r[0],x:tx*1000+r[1],y:ty*1000+r[2],no:String(r[3]||"")}))))))
-    .flat().forEach(r=>{ const e=r.x-bx, n=r.y-by; if(Math.hypot(e,n)<=REF_R) out.push({k:r.k,e,n,no:r.no,src:"開放資料"}); });
+  (await Promise.all(keys.map(([tx,ty])=>refTile(tx+"_"+ty).then(a=>a.map(r=>({k:r[0],x:tx*1000+r[1],y:ty*1000+r[2],no:String(r[3]||""),m:r[4]==="m"}))))))
+    .flat().forEach(r=>{ const e=r.x-bx, n=r.y-by; if(Math.hypot(e,n)<=REF_R) out.push({k:r.k,e,n,no:r.no,src:r.m?"Mapillary 街景偵測（每月更新）":"開放資料"}); });   // kani 2026-12-18：Mapillary 改每月自動下載（GitHub Secret MAPILLARY_TOKEN）
   // OpenStreetMap 號誌、路燈（同一次道路查詢帶回來的，不另外查）；離開放資料的點 3 m 內視為同一支
   try{ const near=waysMem.find(x=>distM(x.lat,x.lng,+b.lat,+b.lng)<=120); const j=near?await near.p:null;
     ((j&&j.elements)||[]).filter(e=>e.type==="node"&&e.tags&&isFinite(e.lat)).forEach(e=>{ const k=e.tags.highway==="traffic_signals"?"s":"l", t=wgsToTwd97(e.lat,e.lon), ee=t[0]-bx, nn=t[1]-by;
@@ -2428,7 +2428,7 @@ function refBoxHtml(d){
   if(IN_ARTIFACT||!d||!geomBase(d)) return "";
   const c=refMem[geomKey(d)], n=c&&c.pts?c.pts.length:0, r=state.refSel;
   const head=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;font-size:13px;margin-top:4px"><label style="display:inline-flex;gap:4px;align-items:center"><input type="checkbox" id="refOn" ${state.refOff||d.refHide?"":"checked"}> 顯示附近桿子參考點</label>${d.refHide&&!state.refOff?'<span class="hint" style="margin:0">出圖後已把沒用到的點拿掉，要再挑就打勾</span>':state.refOff?"":c&&c.pending?'<span class="hint" style="margin:0">讀取中…</span>':`<span class="hint" style="margin:0">${n?`${n} 個（<span style="color:${REF_KIND.t[1]}">●</span>台電桿 <span style="color:${REF_KIND.l[1]}">●</span>路燈 <span style="color:${REF_KIND.s[1]}">●</span>號誌${mlyToken()?` <span style="color:${REF_KIND.p[1]}">●</span>街景電桿`:""}），點一下看桿號`:"附近沒有資料"}</span>`}</div>`;
-  const mly=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><button type="button" class="btn small ghost" id="mlySet">🛰️ Mapillary 街景偵測：${mlyToken()?"已啟用":"未設定"}</button>${state.mlyErr?`<span class="hint" style="margin:0;color:#b3261e">${esc(state.mlyErr)}</span>`:""}</div>`;
+  const mly=`<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin-top:4px"><button type="button" class="btn small ghost" id="mlySet">🛰️ Mapillary 街景偵測：每月自動更新${mlyToken()?"＋手機即時查詢":""}</button>${state.mlyErr?`<span class="hint" style="margin:0;color:#b3261e">${esc(state.mlyErr)}</span>`:""}</div>`;
   if(!r||state.refOff||d.refHide) return head+mly;
   const [nm]=REF_KIND[r.k]||REF_KIND.t;
   return head+`<div class="msg" style="margin:4px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${esc(nm)}</b>${r.no?` 編號 <span class="mono">${esc(r.no)}</span>`:"（沒有編號）"}<small class="hint" style="margin:0">${esc(r.src)}，距路口 ${Math.round(Math.hypot(r.e,r.n))} m</small>
@@ -2861,7 +2861,7 @@ function fxUnsnap(d,no){ (d.devices||[]).forEach(x=>{ if(String(x.pole||"").trim
 function openMlyDialog(){
   let dlg=$("#mlyDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
   dlg=document.createElement("dialog"); dlg.id="mlyDlg"; dlg.className="dev-dlg";
-  dlg.innerHTML=`<form method="dialog" onsubmit="return false"><h3 style="margin:0 0 6px">🛰️ Mapillary 街景偵測</h3>
+  dlg.innerHTML=`<form method="dialog" onsubmit="return false"><h3 style="margin:0 0 6px">🛰️ Mapillary 街景偵測</h3><p class="msg ok" style="margin:0 0 8px">已改成每月自動下載北北基宜桃的偵測結果，<b>手機不用設定</b>。下面填金鑰是選用：想在手機上即時查最新偵測才需要。</p>
     <p class="hint" style="margin:0 0 8px">Mapillary 是開放街景平台，會從大家上傳的街景照片自動偵測電桿、路燈、號誌的位置。填了金鑰，參考點和自動吸附就會多用這些偵測結果（臺灣部分路段才有街景）。</p>
     <ol class="hint" style="margin:0 0 8px;padding-left:18px"><li>到 mapillary.com 登入 → Dashboard → Developers → Register application（用途填「路口繪圖參考」，權限只勾 Read）。</li><li>複製「Client Token」（MLY| 開頭）貼到下面。</li></ol>
     <input id="mlyTok" type="password" style="width:100%" placeholder="MLY|…" autocomplete="off" spellcheck="false" value="${esc(mlyToken())}" aria-label="Mapillary Client Token">
@@ -4604,7 +4604,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="113", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="114", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -419,6 +419,7 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
     <button type="button" data-jump="tab:data">📍 資料</button>
     <button type="button" data-jump="tab:dev">🧰 設備</button>
     <button type="button" data-jump="tab:map">🗺️ 圖面</button>
+    <button type="button" data-jump="tab:field">✏️ 自動畫</button>
     <button type="button" data-jump="list">← 路口清單</button>
   </nav>
   <button type="button" class="fab-btn" id="fabBtn" aria-label="快速跳到" aria-expanded="false">☰</button>
@@ -4574,7 +4575,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="117", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="118", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

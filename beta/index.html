@@ -2752,7 +2752,7 @@ function fieldPaneHtml(d){
     <div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button type="button" class="btn small ghost" data-fxtpl>📥 下載清單範本</button><label class="btn small">📤 匯入清單（Excel）<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-fximport hidden></label><span class="hint" style="margin:0">攝影機一支一列（其他設備數量填同一列），同編號合成一個位置</span></div>
     <ol class="fx-list">
       <li><label class="fx-k" for="fx-mount">① 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>
-      <li><label class="fx-k" for="fx-no">② 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號或門牌（沒有可空白）">${fx.noAuto&&fx.noSrc?`<small id="fx-nosrc" class="hint" style="display:block;width:100%;margin:2px 0 0">自動帶入：${esc(fx.noSrc)}，可直接修改</small>`:""}</span></li>
+      <li><label class="fx-k" for="fx-no">② 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號或門牌（沒有可空白）">${fx.noAuto&&fx.noSrc?`<small id="fx-nosrc" class="hint" style="display:block;width:100%;margin:2px 0 0">自動帶入：${esc(fx.noSrc)}，可直接修改</small>`:""}${(fx.near||[]).length?`<span style="display:flex;flex-wrap:wrap;gap:4px;width:100%;margin-top:4px"><small class="hint" style="margin:0;align-self:center">附近：</small>${fx.near.map((r,i)=>`<button type="button" class="btn small ghost" data-fxnear="${i}">${esc((REF_MOUNT[r.k]||"桿").replace(/桿$/,""))} ${esc(r.no||"無編號")}・${Math.round(r.d)}m</button>`).join("")}</span>`:""}</span></li>
       <li><label class="fx-k" for="fx-addsel">③ 安裝設備</label><span class="fx-v"><select id="fx-addsel" data-fx="addSel">${FX_DEVS.map(([k,lab])=>`<option value="${k}" ${fx.addSel===k?"selected":""}>${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small primary" data-fxaddsel>＋ 加入</button></span></li>
     </ol>
     ${devRows?`<ul class="fx-list fx-sub">${devRows}</ul>`:`<p class="hint" style="margin:2px 0 0 4px">從下拉選設備按「＋ 加入」，數量可再用 −／＋ 調整。</p>`}
@@ -2780,18 +2780,24 @@ async function fxAutoAddr(fx){ fxAutoNo(fx); if(!fx.fix||String(fx.addr||"").tri
 /* kani 2026-12-18「編號由定位後資料自動帶入，再做修改」：定位後 ② 編號空白（或還是上次自動帶入的）→
    桿類找定位點附近同種類參考點的桿號（台電桿號、路燈編號…），民宅／機關／建物外牆／其他 用地址的門牌號；使用者改過就不再覆蓋 */
 const FX_HOUSE_M=["民宅","機關","建物外牆","其他"];
+const REF_MOUNT={t:"台電桿",l:"路燈桿",s:"號誌桿",p:"其他桿"}, REF_NOSRC={t:"台電桿號",l:"路燈編號",s:"號誌編號",p:"街景偵測"};
 async function fxAutoNo(fx){
-  if(!fx||!fx.fix||(String(fx.no||"").trim()&&!fx.noAuto)) return;
-  const fix=fx.fix, mt=fx.mount; let no="", src="";
-  const kinds=SNAP_KINDS[mt];
-  if(kinds&&!IN_ARTIFACT){ try{ const refs=await loadRefs({lat:fix.lat,lng:fix.lng}); const R=fix.src==="gps"?Math.max(8,Math.min(20,(+fix.acc||10)*1.5)):10;
-      let best=null; refs.forEach(r=>{ if(!kinds.includes(r.k)||!r.no) return; const d=Math.hypot(r.e,r.n); if(d<=R&&(!best||d<best.d)) best={d,r}; });
-      if(best){ no=best.r.no; src=({t:"台電桿號",l:"路燈編號",s:"號誌編號",p:"街景偵測"})[best.r.k]||"參考點"; src+=`（距 ${Math.round(best.d)} m）`; } }catch(e){} }
-  if(!no&&(FX_HOUSE_M.includes(mt)||!kinds)){ const m=String(fx.addr||"").match(/(\d+(?:之\d+)?號)/); if(m){ no=m[1]; src="地址門牌"; } }
-  if(state.fx!==fx||fx.fix!==fix||fx.mount!==mt||(String(fx.no||"").trim()&&!fx.noAuto)) return;   // 查的時候使用者已經改了
-  if(!no){ if(fx.noAuto){ fx.no=""; delete fx.noAuto; delete fx.noSrc; } }
-  else { fx.no=cleanTxt(no,30); fx.noAuto=1; fx.noSrc=src; }
-  const el=$("#fx-no"); if(el&&document.activeElement!==el){ fxRender(); }
+  if(!fx||!fx.fix) return;
+  const fix=fx.fix; let refs=[];
+  if(!IN_ARTIFACT){ try{ refs=await loadRefs({lat:fix.lat,lng:fix.lng}); }catch(e){} }
+  if(state.fx!==fx||fx.fix!==fix) return;
+  // kani 2026-12-18「可以先找一下定位附近的桿子先填入，後面再修正」：列出附近 30 m 內最近 4 支桿，點一下就換
+  fx.near=refs.map(r=>({k:r.k,no:r.no,d:Math.hypot(r.e,r.n)})).filter(r=>r.d<=30).sort((a,b)=>a.d-b.d).slice(0,4);
+  const R=fix.src==="gps"?Math.max(8,Math.min(20,(+fix.acc||10)*1.5)):10;
+  if(!fx.mount||fx.mountAuto){ const b=fx.near.find(r=>r.d<=R); if(b){ fx.mount=REF_MOUNT[b.k]||"其他桿"; fx.mountAuto=1; } }
+  if(!(String(fx.no||"").trim()&&!fx.noAuto)){
+    const mt=fx.mount, kinds=SNAP_KINDS[mt]; let no="", src="";
+    if(kinds){ const b=fx.near.find(r=>kinds.includes(r.k)&&r.no&&r.d<=R); if(b){ no=b.no; src=`${REF_NOSRC[b.k]||"參考點"}（距 ${Math.round(b.d)} m）`; } }
+    if(!no&&(FX_HOUSE_M.includes(mt)||!kinds)){ const m=String(fx.addr||"").match(/(\d+(?:之\d+)?號)/); if(m){ no=m[1]; src="地址門牌"; } }
+    if(!no){ if(fx.noAuto){ fx.no=""; delete fx.noAuto; delete fx.noSrc; } }
+    else { fx.no=cleanTxt(no,30); fx.noAuto=1; fx.noSrc=src+(fx.mountAuto?"，種類也自動選":""); }
+  }
+  const ae=document.activeElement; if(!(ae&&ae.closest&&ae.closest("#secField")&&/^(INPUT|TEXTAREA)$/.test(ae.tagName))) fxRender();
 }
 /* kani 2026-12-17：比例尺自動 — 依所有已定位設備（含路口中心）的範圍挑能全部放進圖框的最小比例尺；手動拉過比例尺就不再自動 */
 const FX_SCALE_MIN=40;   // kani 2026-12-18「依照我給你的定位自動調整出適合的比例尺」：設備集中時可放大到 40 m，元件不擠成一團
@@ -2977,7 +2983,7 @@ document.addEventListener("click", e=>{
 });
 document.addEventListener("input", e=>{ const t=e.target; if(!t.dataset||t.dataset.fx===undefined||!state.draft) return; const fx=fxOf(state.draft); fx[t.dataset.fx]=String(t.value||"").slice(0,300);
   if(t.dataset.fx==="no"){ delete fx.noAuto; delete fx.noSrc; const h=$("#fx-nosrc"); if(h) h.remove(); }
-  if(t.dataset.fx==="mount"&&fx.fix) fxAutoNo(fx); });
+  if(t.dataset.fx==="mount"){ delete fx.mountAuto; if(fx.fix) fxAutoNo(fx); } });
 document.addEventListener("change", async e=>{
   const t=e.target; if(!t.dataset||!state.draft) return; const d=state.draft;
   if(t.dataset.fx==="corner"){ fxOf(d).corner=CORNERS[t.value]?t.value:"NE"; return; }
@@ -2994,10 +3000,11 @@ document.addEventListener("change", async e=>{
     if(h!=null) fxAim(d,cam,h); scheduleSave(); fxRender(); toast(h!=null?`已設定「${devLabel(d,cam)}」方向 ${hdgTxt(h)}${n?"，照片已存":""}`:"讀不到指北方向，照片已存；方向可以到圖面再轉"); return; }
 });
 document.addEventListener("click", e=>{
-  const t=e.target.closest&&e.target.closest("[data-fxmount],[data-fxaddsel],[data-fxq],[data-fxgps],[data-fxpaste],[data-fxaddr],[data-fxpick],[data-fxfixclr],[data-fxreset],[data-fxadd],[data-fxggps],[data-fxshotclr],[data-fxautoscale],[data-fxgo],[data-fxtpl]"); if(!t||!state.draft) return;
+  const t=e.target.closest&&e.target.closest("[data-fxnear],[data-fxmount],[data-fxaddsel],[data-fxq],[data-fxgps],[data-fxpaste],[data-fxaddr],[data-fxpick],[data-fxfixclr],[data-fxreset],[data-fxadd],[data-fxggps],[data-fxshotclr],[data-fxautoscale],[data-fxgo],[data-fxtpl]"); if(!t||!state.draft) return;
   const d=state.draft, fx=fxOf(d);
   if(t.dataset.fxaddsel!==undefined){ const sel=$("#fx-addsel"), k=sel&&sel.value; if(!FX_DEVS.some(x=>x[0]===k)) return; fx.qty[k]=Math.min(FX_MAXQ,fxQ(fx,k)+1); return fxRender(); }
-  if(t.dataset.fxmount!==undefined){ fx.mount=fx.mount===t.dataset.fxmount?"":t.dataset.fxmount; return fxRender(); }
+  if(t.dataset.fxnear!==undefined){ const r=(fx.near||[])[+t.dataset.fxnear]; if(!r) return; fx.mount=REF_MOUNT[r.k]||"其他桿"; fx.no=cleanTxt(r.no||"",30); delete fx.mountAuto; delete fx.noAuto; delete fx.noSrc; return fxRender(); }
+  if(t.dataset.fxmount!==undefined){ delete fx.mountAuto; fx.mount=fx.mount===t.dataset.fxmount?"":t.dataset.fxmount; return fxRender(); }
   if(t.dataset.fxq){ const k=t.dataset.fxq; fx.qty[k]=Math.max(0,Math.min(FX_MAXQ,fxQ(fx,k)+(+t.dataset.s||0))); Object.keys(fx.shots).forEach(s=>{ const [sk,i]=s.split(":"); if(sk===k&&+i>=fx.qty[k]){ fxDrop({shots:{x:fx.shots[s]}}); delete fx.shots[s]; } }); return fxRender(); }
   if(t.dataset.fxgps!==undefined){ if(fx.locating) return; fx.locating=true; fxRender();
     return gpsFix(f=>{ fx.locating=false; if(state.fx!==fx) return; fx.fix={lat:+(+f.lat).toFixed(6),lng:+(+f.lng).toFixed(6),acc:f.accuracy,src:"gps"}; fxRender(); fxAutoAddr(fx); fxPrefetch(fx.fix); if(f.accuracy>GPS_WARN_M) toast(`誤差約 ${f.accuracy} 公尺偏大，建議到空曠處再按一次`); },
@@ -4423,7 +4430,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="108", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="109", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

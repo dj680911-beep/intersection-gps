@@ -283,7 +283,6 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
 #editor[data-tab="field"] [data-pane]:not([data-pane="field"]){display:none}
 #editor[data-tab="sketch"] [data-pane]:not([data-pane="sketch"]):not(#sec5){display:none}
 .tabs:has(> :nth-child(5)) button{font-size:13px;padding:9px 2px;white-space:nowrap;letter-spacing:-.3px}
-#editor:not([data-tab="sketch"]) #skImg{display:none}
 .fx-shot{display:flex;flex-direction:column;gap:4px;padding:8px 0;border-top:1px dashed var(--line)}
 .fx-shot small{display:block;color:var(--muted);font-size:12px}
 .fx-shot .photos{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
@@ -1056,6 +1055,7 @@ function renderEditor(){
     <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
     <div id="roadWarn">${roadWarnHtml(d)}</div>
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
+    ${IN_ARTIFACT?"":`<div id="skMini">${skMiniHtml(d)}</div>`}
     ${IN_ARTIFACT?"":dragPalHtml()}
     <div class="paper${state.panMap?" panning":""}${state.skAdj===d.id||(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)?" skadj":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div id="refBox">${refBoxHtml(d)}</div>
@@ -3469,11 +3469,12 @@ function sketchBarHtml(d){
     <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}
     <div class="row" style="margin:6px 0 0"><button class="btn primary" type="button" data-sk="done" style="width:100%">✅ 畫好了，到配置圖預覽修改</button></div>`;
 }
-function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const p=$("#paper"); if(p) p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); }
+function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return ""; const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
+function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const mi=$("#skMini"); if(mi) mi.innerHTML=skMiniHtml(d); const p=$("#paper"); if(p) p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); }
 function skImgSize(blob){ return new Promise((ok,no)=>{ const u=URL.createObjectURL(blob), i=new Image(); i.onload=()=>{ ok([i.naturalWidth,i.naturalHeight]); URL.revokeObjectURL(u); }; i.onerror=()=>{ URL.revokeObjectURL(u); no(new Error("這個檔案不是圖片")); }; i.src=u; }); }
 async function sketchPick(file){
   const d=state.draft, L=state.lastL; if(!d||!file) return;
-  if(!/^image\//.test(file.type||"")) return toast("請選 JPG／PNG 照片");
+  if(!/^image\//.test(file.type||"")&&!/\.(jpe?g|jfif|png|webp|gif|bmp)$/i.test(file.name||"")) return toast("請選 JPG／PNG 照片");
   if(file.size>25*1024*1024) return toast("照片太大（超過 25 MB）");
   try{
     const blob=await shrinkPhoto(file), [iw,ih]=await skImgSize(blob), id="sk_"+String(d.id).replace(/\W/g,"")+"_"+Date.now().toString(36);
@@ -4782,7 +4783,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="125", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="126", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

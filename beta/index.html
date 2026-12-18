@@ -1452,6 +1452,7 @@ function layoutCore(site, map, refP){
     if(d.type==="range"&&d.auto&&RANGE_AXIS[d.rk]!=null){ const c=(site.devices||[]).find(x=>x.id===d.cam), b=camBear(c); if(b!=null) return autoRot[d.id]=wrap180(b-RANGE_AXIS[d.rk]); }
     return 0; };
   const rot=(sh,d)=>{ if(d.type==="cam"&&!hasRot(d)&&roadPg.length&&isFinite(sh.x)){ const b0=camBear(d); if(b0!=null){ const b1=roadAim(sh.x,sh.y,b0); if(b1!==b0) camAdj[d.id]=b1; } }
+    if(d.type==="house"&&!hasRot(d)&&roadPg.length&&isFinite(sh.x)){ const a=roadDir(sh.x,sh.y); if(a!=null){ let an=a; while(an>Math.PI/2) an-=Math.PI; while(an<=-Math.PI/2) an+=Math.PI; sh.angle=an; } }   // kani 2026-12-18：民宅方格長邊順著最近的道路（正面朝路、跟道路垂直），字保持不倒；手動轉過的照舊
     const r=devRotL(d); if(r){ sh.angle=-r*Math.PI/180; (sh.children||[]).forEach(k=>{ if(k.name==="編號") k.angle=r*Math.PI/180; }); } return sh; };   // 鏡頭裡的編號保持正立   // d.rot = clockwise degrees
   const place=(b,x0,y0)=>{ const st=items.length, k=b.k||1;
     const place0=(bb,x,y)=>{ const s0=items.length; place00(bb,x,y); styleTexts(items.slice(s0), b.dev||(b.devs&&b.devs[0])); };

@@ -933,7 +933,7 @@ const wideEd=()=>matchMedia("(min-width:1200px)").matches;
 const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
 function setTab(k,scroll){ state.tab=k;
   // kani 2026-12-17「路型有問題」：有座標卻從沒查過路型（例：自動畫只按 GPS、沒按生成圖面）→ 切到圖面時自動查一次，不再停在示意十字路口
-  { const d=state.draft; if(k==="map"&&d&&hasCoord(d)&&!IN_ARTIFACT&&!d.roadAuto&&!state.roadBusy&&!(Array.isArray(d.arms)&&d.arms.length)){ state.roadTried=state.roadTried||{}; if(!state.roadTried[d.id]){ state.roadTried[d.id]=1; setTimeout(()=>autoRoads(d),0); } } } const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
+  { const d=state.draft; if(k==="map"&&d&&hasCoord(d)&&!IN_ARTIFACT&&!d.blankBase&&!d.roadAuto&&!state.roadBusy&&!(Array.isArray(d.arms)&&d.arms.length)){ state.roadTried=state.roadTried||{}; if(!state.roadTried[d.id]){ state.roadTried[d.id]=1; setTimeout(()=>autoRoads(d),0); } } } const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
 document.addEventListener("click", e=>{ const b=e.target.closest&&e.target.closest(".tabs [data-tab]"); if(b) setTab(b.dataset.tab); });
 function renderEditor(){
   const ed=$("#editor"), d=state.draft;
@@ -1172,6 +1172,7 @@ const norm360=b=>((Math.round(+b||0)%360)+360)%360;
 const angDiff=(a,b)=>{ const d=Math.abs(norm360(a)-norm360(b)); return d>180?360-d:d; };
 const compass=b=>["北","東北","東","東南","南","西南","西","西北"][Math.round(norm360(b)/45)%8];
 function armsOf(site){
+  if(site&&site.blankBase) return [];   // kani 12/18 手寫匯入「圖面應該要空白，不是預設十字路口」
   if(Array.isArray(site.arms)&&site.arms.length) return site.arms.map(a=>({bearing:norm360(a.bearing),name:a.name||"",widthM:+a.widthM||ROAD_W_DEFAULT}));
   return [{bearing:0,name:site.roadNS||""},{bearing:90,name:site.roadEW||""},{bearing:180,name:site.roadNS||""},{bearing:270,name:site.roadEW||""}].map(a=>Object.assign(a,{widthM:ROAD_W_DEFAULT}));
 }
@@ -1248,7 +1249,7 @@ function layoutSite(site, map){
   return r.refP? layoutCore(site,map,r.refP) : r;
 }
 function layoutCore(site, map, refP){
-  const geomWays=(!IN_ARTIFACT&&geomBase(site)&&geomMem[geomKey(site)])?geomMem[geomKey(site)].ways:null;
+  const geomWays=(!IN_ARTIFACT&&!site.blankBase&&geomBase(site)&&geomMem[geomKey(site)])?geomMem[geomKey(site)].ways:null;
   const W=PAGE.W,H=PAGE.H, items=[];
   const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
   const box=(x0,y0,x1,y1,o)=>items.push(Object.assign({kind:"rect",x:(x0+x1)/2,y:(y0+y1)/2,w:x1-x0,h:y1-y0,fill:"#FFFFFF",stroke:INK,lw:0.75},o||{}));
@@ -1998,7 +1999,7 @@ function svgFile(site,map){
 /* base maps: uploaded asset (kept with the site) or a this-session-only copy */
 /* ---------- kani 2026-12-02: 國土測繪中心（NLSC）圖資自動當底圖 — tiles fetched for the drawing's exact area and scale ---------- */
 const NLSC_LAYERS={EMAP:"通用版電子地圖",PHOTO2:"正射影像"};
-const autoMapOf=site=>site.autoMap===undefined?"EMAP":site.autoMap;      // default on for every 路口; "" = off
+const autoMapOf=site=>site.blankBase?"":site.autoMap===undefined?"EMAP":site.autoMap;      // default on for every 路口; "" = off
 const nlscCache={};   // key → {url,w,h,blob,geo} | {fail}
 const lon2px=(lon,z)=>(lon+180)/360*256*Math.pow(2,z);
 const lat2px=(lat,z)=>{ const s=Math.sin(lat*Math.PI/180); return (0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*256*Math.pow(2,z); };
@@ -2378,7 +2379,7 @@ async function fetchGeom(site){
 }
 /* kani 2026-12-17：圖面上方的路型提示 — 查不到實際道路時明白說「目前是示意路口」，並可重新查詢 */
 function roadWarnHtml(d){
-  if(IN_ARTIFACT||!d||!hasCoord(d)) return "";
+  if(IN_ARTIFACT||!d||!hasCoord(d)||d.blankBase) return "";
   const g=geomMem[geomKey(d)], hasGeom=!!(g&&g.ways&&g.ways.length);
   if(state.roadBusy) return `<p class="msg" style="margin:4px 0 0">🔎 正在依座標查詢實際道路與路型…</p>`;
   if(d.roadAuto&&hasGeom) return "";
@@ -3467,6 +3468,7 @@ function sketchBarHtml(d){
     <label class="hint" style="margin:0;display:inline-flex;align-items:center;gap:4px">透明度<input type="range" id="skOp" min="10" max="90" step="5" value="${op}" style="width:90px"><span id="skOpV">${op}%</span></label>
     ${pick("換圖")}
     <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}
+    <label class="hint" style="margin:6px 0 0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="skBlank"${d.blankBase?" checked":""}> 底圖空白（不畫道路、不貼地圖，只照手寫圖擺元件）</label>
     <div class="row" style="margin:6px 0 0"><button class="btn primary" type="button" data-sk="done" style="width:100%">✅ 畫好了，到配置圖預覽修改</button></div>`;
 }
 function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return ""; const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
@@ -3482,9 +3484,11 @@ async function sketchPick(file){
     const old=skGet(d.id); if(old&&old.id!==id){ photoDel(old.id).catch(()=>{}); if(photoURL[old.id]){ URL.revokeObjectURL(photoURL[old.id]); delete photoURL[old.id]; } }
     // 先放滿圖框（之後用兩點對位對準）
     const LL=L||layoutSite(d,mapForPreview(d)), s=Math.min((FR.x1-FR.x0)/iw,(FR.y1-FR.y0)/ih)*0.98, cx=(FR.x0+FR.x1)/2, cy=(FR.y0+FR.y1)/2;
-    const sk={id,iw,ih,op:old&&old.op||SK_OP0,show:true,a:[[0,ih/2],[iw,ih/2]],g:[skGeo(LL,{x:cx-iw*s/2,y:cy}),skGeo(LL,{x:cx+iw*s/2,y:cy})]};
+    const full=!old||d.blankBase, s2=Math.min(PAGE.W/iw,PAGE.H/ih), w2=iw*s2;   // kani 的手寫圖多是同一張 A4 圖框 → 預設整張對齊整頁，圖框大致就疊在一起
+    const sk={id,iw,ih,op:old&&old.op||SK_OP0,show:true,a:[[0,ih/2],[iw,ih/2]],g:full?[skGeo(LL,{x:PAGE.W/2-w2/2,y:PAGE.H/2}),skGeo(LL,{x:PAGE.W/2+w2/2,y:PAGE.H/2})]:[skGeo(LL,{x:cx-iw*s/2,y:cy}),skGeo(LL,{x:cx+iw*s/2,y:cy})]};
     if(!skSet(d.id,sk)) return; delete skMiss[id]; state.skDel=null;
-    refreshEditorBits(); toast("草圖已疊上，接著按「📍 兩點對位」對準道路");
+    if(!old){ d.blankBase=1; scheduleSave(); }   // kani 12/18：手寫匯入的圖面預設空白（不畫示意十字路口、不貼地圖）
+    render(); toast("草圖已疊上（整張對齊圖框），照著把元件拖上去；要微調按「✋ 調整草圖」");
   }catch(e){ toast("手寫草圖讀取失敗："+(e&&e.message||e)); }
 }
 function sketchAlignDlg(){
@@ -3562,6 +3566,7 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
   document.addEventListener("input",e=>{ if(e.target.id!=="skOp") return; const v=+e.target.value, im=document.getElementById("skImg"), t=$("#skOpV"); if(im) im.setAttribute("opacity",v/100); if(t) t.textContent=v+"%"; });
   document.addEventListener("change",e=>{ const d=state.draft; if(!d) return;
     if(e.target.id==="skOp"){ const sk=skGet(d.id); if(sk) skSet(d.id,{...sk,op:Math.max(0.1,Math.min(0.9,+e.target.value/100))}); return; }
+    if(e.target.id==="skBlank"){ if(e.target.checked) d.blankBase=1; else delete d.blankBase; scheduleSave(); render(); return; }
     if(e.target.id==="skFile"){ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) sketchPick(f); } });
 })();
 /* ---------- kani 2026-12-18「元件是否能用拖曳方式至圖面」（測試版）：按住元件拖到配置圖上放開＝在那裡新增；只點一下照舊 ---------- */
@@ -4783,7 +4788,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="126", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="127", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -1129,7 +1129,9 @@ function setMapRot(v){
 }
 let refreshRaf=0, panDrag=null;
 function refreshSoon(){ if(refreshRaf) return; refreshRaf=requestAnimationFrame(()=>{ refreshRaf=0; refreshEditorBits(); }); }   // kani 2026-12-04 ②
-function refreshEditorBits(){
+let typeRefT=0;
+document.addEventListener("compositionend",e=>{ const el=e.target; if(el&&el.dataset&&el.dataset.k&&!el.dataset.dev&&state.draft){ clearTimeout(typeRefT); typeRefT=setTimeout(refreshEditorBits,400); } });
+function refreshEditorBits(){ clearTimeout(typeRefT);
   const d=state.draft; if(!d) return;
   const h=$(".ed-head h2"); if(h) h.textContent=d.name||"未命名路口";
   const tb=$("#todoBar"); if(tb) tb.innerHTML=todoHtml(d);
@@ -3822,7 +3824,10 @@ document.addEventListener("input", e=>{
   else state.draft[k]=el.value;
   onSiteField(k,el.value);
   { const r=document.querySelector(`[data-roc="${k}"]`); if(r) r.textContent=el.value?"民國 "+rocDate(el.value):""; }
-  scheduleSave(); refreshEditorBits();
+  scheduleSave();
+  // kani 2026-12-18「圖面名稱改的時候感覺很慢」：打字時每個字都重畫整張配置圖（含底圖）→ 打字中先不重畫，停 0.4 秒或注音選字完成後才重畫一次
+  if((el.tagName==="INPUT"&&!["date","number"].includes(el.type))||el.tagName==="TEXTAREA"){ if(k==="name"){ const h=$(".ed-head h2"); if(h) h.textContent=el.value||"未命名路口"; } clearTimeout(typeRefT); if(e.isComposing) return; typeRefT=setTimeout(refreshEditorBits,400); return; }
+  refreshEditorBits();
 });
 document.addEventListener("toggle", e=>{ const b=e.target.closest&&e.target.closest("[data-devbox]"); if(b&&b.open) state.openDev=b.dataset.devbox; }, true);
 window.addEventListener("pagehide", ()=>{ if(state.dirty) flushSave(); });
@@ -4580,7 +4585,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="119", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="120", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

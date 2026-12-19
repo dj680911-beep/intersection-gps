@@ -1,6 +1,9 @@
 /* 路口設備紀錄（手機版）離線快取 — 和 index.html 放在同一個資料夾 */
 const CACHE = 'intersection-v1';
 const PAGE = new URL('./', self.registration.scope).href;
+const TILES = 'intersection-tiles-v1', TILE_MAX = 3000;
+let tilePuts = 0;
+async function trimTiles(cache) { const ks = await cache.keys(); if (ks.length > TILE_MAX) for (const k of ks.slice(0, ks.length - TILE_MAX + 300)) await cache.delete(k); }
 self.addEventListener('install', e => self.skipWaiting());
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
@@ -17,6 +20,16 @@ self.addEventListener('fetch', e => {
       if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
       try { return await net; } catch (err) { return new Response('<meta charset="utf-8"><p style="font:16px sans-serif;padding:20px">目前沒有網路，第一次開啟需要連上網路。</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); }
     })());
+    return;
+  }
+  // kani 2026-12-19 復盤⑤：國土測繪底圖瓦片存在手機（出發前預載後，到現場沒訊號也有底圖）；最多約 3000 張，超過刪最舊的
+  if (url.hostname === 'wmts.nlsc.gov.tw') {
+    e.respondWith(caches.open(TILES).then(async cache => {
+      const hit = await cache.match(req); if (hit) return hit;
+      const r = await fetch(req);
+      if (r.ok) e.waitUntil(cache.put(req, r.clone()).then(() => { if (++tilePuts % 100 === 0) return trimTiles(cache); }).catch(() => {}));
+      return r;
+    }));
     return;
   }
   // 匯出用的元件（/lib/ 自架程式庫，含 SRI 檢查）、字型：下載過一次就存在手機裡（網址有固定版本號，不會變）

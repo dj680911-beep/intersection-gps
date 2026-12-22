@@ -200,7 +200,7 @@ section.card h3 .step{font-family:var(--f-mono);font-size:11px;background:var(--
 .sw-power{background:#F79646;clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}.sw-net{background:#B4A7D6;border-radius:50%}
 .paper{background:#FFFFFF;border:1px solid var(--line);border-radius:6px;overflow-x:auto}
 .paper svg{display:block;width:100%;height:auto}
-#editor[data-tab="sketch"] .paper.skadj svg{touch-action:none;outline:3px dashed #E8A317;outline-offset:-3px}.paper.panning svg{cursor:grab;touch-action:none;outline:3px dashed #1E4F8F;outline-offset:-3px}
+#editor[data-tab="sketch"] .paper.skadj svg{touch-action:none;outline:3px dashed #E8A317;outline-offset:-3px}.paper.skln svg{touch-action:none;outline:3px dashed #1E6FD9;outline-offset:-3px}.paper.panning svg{cursor:grab;touch-action:none;outline:3px dashed #1E4F8F;outline-offset:-3px}
 .paper[data-zoom="2"] svg{width:200%;min-width:1120px}.paper[data-zoom="3"] svg{width:300%;min-width:1680px}
 .paper [data-blk]{cursor:grab}.paper .hit{fill:transparent}.paper .rothdl{cursor:grab;touch-action:none}.paper .rothdl circle{fill:#E8A317;stroke:#fff;stroke-width:6}.paper .rothdl text{fill:#fff;font-size:62px;font-weight:700;pointer-events:none}.paper .rotline{stroke:#E8A317;stroke-width:4;stroke-dasharray:8 5;pointer-events:none}.paper .selbox{fill:none;stroke:#E8A317;stroke-width:3;stroke-dasharray:8 5;pointer-events:none}
 .adj{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px;padding:8px;border:1px solid var(--line);border-radius:8px}
@@ -1201,7 +1201,7 @@ function renderEditor(){
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
     ${IN_ARTIFACT?"":`<div id="skMini">${skMiniHtml(d)}</div>`}
     ${IN_ARTIFACT?"":dragPalHtml()}
-    <div class="paper${state.panMap?" panning":""}${state.skAdj===d.id||(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)?" skadj":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
+    <div class="paper${state.panMap?" panning":""}${state.skAdj===d.id||(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)?" skadj":""}${state.skLn&&state.skLn.site===d.id?" skln":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div id="refBox">${refBoxHtml(d)}</div>
     <div id="panBox">${panHtml(d)}</div>
     <div class="mapctl">   <!-- kani 2026-12-11: 拖底圖 above 比例尺, everything tighter so the 圖面 tab fits one screen -->
@@ -3673,7 +3673,7 @@ function paperHtml(d){
   const S=100, H=L.H, rc=(b,pd)=>`x="${(b.hb.x0-pd)*S}" y="${(H-b.hb.y1-pd)*S}" width="${(b.hb.x1-b.hb.x0+2*pd)*S}" height="${(b.hb.y1-b.hb.y0+2*pd)*S}"`;
   const extra=Object.entries(L.blocks||{}).sort((a,b)=>(b[1].range?1:0)-(a[1].range?1:0)).map(([k,b])=>`<rect class="hit" data-blk="${esc(k)}" ${rc(b,b.range?0:0.2)}/>`).join("")
     +(L.blocks&&L.blocks[state.adjSel]?`<rect class="selbox" ${rc(L.blocks[state.adjSel],0.1)} rx="6"/>`+(IN_ARTIFACT?"":rotHandle(state.adjSel,L)):"");
-  return svg.replace(/<\/svg>$/, sketchSvg(d,L)+refOverlay(d,L)+extra+"</svg>");
+  return svg.replace(/<\/svg>$/, sketchSvg(d,L)+refOverlay(d,L)+extra+skLnOverlay(d,L)+"</svg>");
 }
 /* ---------- kani 2026-12-18「依照手寫圖面用目前元件生成圖面」（測試版）：手寫草圖照片半透明疊在配置圖上，兩點對位＋可微調，照著拖現有元件。
    照片只存這台手機（照片資料庫，key sk_…），對位資料存本機 SK_KEY（不進路口資料 → 不會上傳、不進備份、匯出 PNG/Visio 不含） ---------- */
@@ -3720,13 +3720,13 @@ function sketchBarHtml(d){
     <label class="hint" style="margin:0;display:inline-flex;align-items:center;gap:4px">透明度<input type="range" id="skOp" min="10" max="90" step="5" value="${op}" style="width:90px"><span id="skOpV">${op}%</span></label>
     ${pick("換圖")}
     <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}
-    <div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完照手繪圖畫道路線、放上元件</span></div>${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
-    ${Array.isArray(d.skLines)&&d.skLines.length?`<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">🛣️ 手繪道路線 ${d.skLines.length} 條</span><button class="btn small ghost" type="button" data-sk="lineclr">清除道路線</button></div>`:""}
+    <div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完放上元件和文字（道路線不用 AI，用「🛣️ 自動描線」）</span></div>${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
+    ${skLnBarHtml(d)}
     <label class="hint" style="margin:6px 0 0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="skBlank"${d.blankBase?" checked":""}> 底圖空白（不畫道路、不貼地圖，只照手寫圖擺元件）</label>
     <div class="row" style="margin:6px 0 0"><button class="btn primary" type="button" data-sk="done" style="width:100%">✅ 畫好了，到配置圖預覽修改</button></div>`;
 }
-function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return ""; const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
-function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const mi=$("#skMini"); if(mi) mi.innerHTML=skMiniHtml(d); const p=$("#paper"); if(p) p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); }
+function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return skLnBarHtml(d); const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>${skLnBarHtml(d)}`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
+function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const mi=$("#skMini"); if(mi) mi.innerHTML=skMiniHtml(d); const p=$("#paper"); if(p){ p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); p.classList.toggle("skln",!!(state.skLn&&state.skLn.site===d.id)); } }
 /* ---------- kani 2026-12-18「只要依照紅框做自動辨識」（測試版）：草圖繪圖區（FR＝表頭以下）裁切 → 測試用 Apps Script → Claude 辨識 → 直接放上元件（上方 ↩️ 復原可整批取消） ---------- */
 const AI_T={cht:["cht"],lamp:["lamp"],tpc:["tpc"],sig:["sig"],box:["box"],ifbox:["ifbox"],cam_pano:["cam","全景"],cam_plate:["cam","車牌"],house:["house"],net:["net"],label:["label"]};
 function aiFit(w,h){   // Claude 4.7 以後：長邊 ≤ 2576、視覺 token ≤ 4784 → 送出前自己縮好，回傳座標就是這張圖的像素
@@ -3788,8 +3788,9 @@ async function skApply(d,plan){
   histTrack(); const pre=hist.cur, und0=hist.undo.slice(), msg=[]; state.skNote=null; state.skAi=1; skRefresh();
   try{
     if(!String(d.name||"").trim()&&plan.place) d.name=plan.place;
-    if(plan.hasL){ if(plan.lines.length){ d.skLines=plan.lines; msg.push(`照手繪圖畫了 ${plan.lines.length} 條道路線`); } else msg.push("沒有辨識到道路線"); }
-    else state.skNote={site:d.id,text:"⚠️ 這次連到的 Apps Script 是舊版，只能放元件、不會畫道路線。要更新到第 8 版（貼新版程式碼、部署新版本）。"};
+    // kani 12/22「加路型線不用辨識吧？直接瞄就好了」：道路線改由手機直接描（skTraceImg），AI 回傳的線不用；還沒描過就順便描
+    if(!skLnList(d).length){ const sk=skGet(d.id), L=state.lastL, url=sk&&(photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null)), m=sk&&L&&skMatrix(sk,L);
+      if(url&&m){ try{ const got=skTraceImg(await skLoadImg(url),sk,m); if(got.length){ skLnSet(d,got,got.map(()=>0)); msg.push(`照手繪圖描了 ${got.length} 條道路線`); } }catch(e){} } }
     refreshEditorBits();
     let n=0, skip=plan.skip||0;
     for(const x of plan.devs){
@@ -3805,13 +3806,173 @@ async function skApply(d,plan){
     }
     scheduleSave(); if(pre!=null&&hist.cur!==pre){ hist.undo=und0.concat([pre]); if(hist.undo.length>60) hist.undo.shift(); hist.redo=[]; hist.cur=draftJson(); hist.t=Date.now(); histBtns(); }   // 整批一步復原（含道路線、元件）
     renderEditor();   // 方向、拖底圖的數字也要更新
-    toast((n?`🤖 放了 ${n} 個元件${skip?`（略過 ${skip} 個）`:""}`:"沒有辨識到元件，可改用手動拖曳")+(msg.length?"；"+msg.join("；"):"")+(n||plan.lines.length?"。不對可按上方 ↩️ 復原整批取消":""),8000);
+    toast((n?`🤖 放了 ${n} 個元件${skip?`（略過 ${skip} 個）`:""}`:"沒有辨識到元件，可改用手動拖曳")+(msg.length?"；"+msg.join("；"):"")+(n||skLnList(d).length?"。不對可按上方 ↩️ 復原整批取消":""),8000);
   }finally{ state.skAi=0; skRefresh(); }
 }
 function skPlace(dev,p){   // 用現有「拖曳新增」的放法：先畫出來，再把元件中心移到頁面座標 p
   refreshEditorBits(); const sv=document.querySelector("#paper svg"); if(!sv) return false; const m=sv.getScreenCTM(); if(!m) return false;
   const q=sv.createSVGPoint(); q.x=p.x*100; q.y=(state.lastL.H-p.y)*100; const s=q.matrixTransform(m);
   dropDevAt(dev,{x:s.x,y:s.y}); return true;
+}
+/* ---------- kani 2026-12-22「加路型線不用辨識吧？直接瞄就好了」「都要」「自動改出來的也可以刪除修改」「我也可以自己補上」：
+   不用 AI，在手機裡直接把手寫圖上的道路線描下來（深色、又長又順的線；字、小框、圈、紅筆範圍不描）。
+   描完每條線都能點選刪除、拖圓點改形狀、整條拖動，也能用手指自己補畫；自己畫的線（skLnH）重新自動描線時會留著 ---------- */
+const SKT_S=80;   // 描線用的解析度：每吋 80 像素
+function skTraceImg(im,sk,m){
+  const S=SKT_S, W=Math.round((FR.x1-FR.x0)*S), H=Math.round((FR.y1-FR.y0)*S), N=W*H, L=state.lastL;
+  const cv=document.createElement("canvas"); cv.width=W; cv.height=H; const g=cv.getContext("2d",{willReadFrequently:true});
+  g.fillStyle="#fff"; g.fillRect(0,0,W,H);
+  g.setTransform(S/100,0,0,S/100,-FR.x0*S,(FR.y1-L.H)*S); g.transform(...m); g.drawImage(im,0,0,+sk.iw,+sk.ih); g.setTransform(1,0,0,1,0,0);
+  const px=g.getImageData(0,0,W,H).data, lum=new Uint8Array(N);
+  for(let i=0;i<N;i++) lum[i]=Math.min(px[i*4],px[i*4+1],px[i*4+2]);   // 取 RGB 最小值：淡藍筆也看得出來
+  // 深色＝比附近（約 0.3 吋見方）平均暗 → 照片明暗不均也抓得到；紅筆（拍攝範圍）不算
+  const W1=W+1, I=new Float64Array(W1*(H+1));
+  for(let y=0;y<H;y++){ let r=0; for(let x=0;x<W;x++){ r+=lum[y*W+x]; I[(y+1)*W1+x+1]=I[y*W1+x+1]+r; } }
+  const R=12, ink=new Uint8Array(N);
+  for(let y=0;y<H;y++){ const ya=Math.max(0,y-R), yb=Math.min(H,y+R+1);
+    for(let x=0;x<W;x++){ const xa=Math.max(0,x-R), xb=Math.min(W,x+R+1), i=y*W+x;
+      const mean=(I[yb*W1+xb]-I[ya*W1+xb]-I[yb*W1+xa]+I[ya*W1+xa])/((yb-ya)*(xb-xa)), r=px[i*4], gg=px[i*4+1], b=px[i*4+2];
+      if(lum[i]<mean-18&&lum[i]<220&&!(r-Math.max(gg,b)>12)) ink[i]=1; } }
+  // 不描：圖框邊線、左下圖例表、「主機：」「介面箱：」兩格的印刷框線
+  const toU=x=>Math.round((x-FR.x0)*S), toV=y=>Math.round((FR.y1-y)*S);
+  const clr=(x0,y0,x1,y1)=>{ const u0=Math.max(0,toU(x0)), u1=Math.min(W-1,toU(x1)), v0=Math.max(0,toV(y1)), v1=Math.min(H-1,toV(y0)); for(let v=v0;v<=v1;v++) ink.fill(0,v*W+u0,v*W+u1+1); };
+  const e=0.08; clr(FR.x0,FR.y0,FR.x0+e,FR.y1); clr(FR.x1-e,FR.y0,FR.x1,FR.y1); clr(FR.x0,FR.y0,FR.x1,FR.y0+e); clr(FR.x0,FR.y1-e,FR.x1,FR.y1);
+  clr(0.27,0.13,2.62,1.75);
+  const b=0.06; [[2.675,0.701,6.125,1.114],[2.675,0.19,6.125,0.603]].forEach(([x0,y0,x1,y1])=>{ clr(x0-b,y0-b,x1+b,y0+b); clr(x0-b,y1-b,x1+b,y1+b); clr(x0-b,y0-b,x0+b,y1+b); clr(x1-b,y0-b,x1+b,y1+b); });
+  // 加粗 2 像素補淡筆的斷點 → 細化成 1 像素骨架（Zhang–Suen）
+  const sk1=new Uint8Array(N);
+  for(let y=2;y<H-2;y++) for(let x=2;x<W-2;x++){ const i=y*W+x; sk1[i]=ink[i]|ink[i-1]|ink[i+1]|ink[i-W]|ink[i+W]|ink[i-2]|ink[i+2]|ink[i-2*W]|ink[i+2*W]|ink[i-W-1]|ink[i-W+1]|ink[i+W-1]|ink[i+W+1]; }
+  const sk2=sk1, del=[];
+  for(let it=0;it<40;it++){ let ch=0;
+    for(const pass of [0,1]){ del.length=0;
+      for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const i=y*W+x; if(!sk2[i]) continue;
+        const p2=sk2[i-W],p3=sk2[i-W+1],p4=sk2[i+1],p5=sk2[i+W+1],p6=sk2[i+W],p7=sk2[i+W-1],p8=sk2[i-1],p9=sk2[i-W-1];
+        const B=p2+p3+p4+p5+p6+p7+p8+p9; if(B<2||B>6) continue;
+        const A=(!p2&&p3)+(!p3&&p4)+(!p4&&p5)+(!p5&&p6)+(!p6&&p7)+(!p7&&p8)+(!p8&&p9)+(!p9&&p2); if(A!==1) continue;
+        if(pass===0){ if(p2&&p4&&p6) continue; if(p4&&p6&&p8) continue; } else { if(p2&&p4&&p8) continue; if(p2&&p6&&p8) continue; }
+        del.push(i); }
+      for(const i of del) sk2[i]=0; ch+=del.length; }
+    if(!ch) break; }
+  // 骨架 → 線段：端點、分岔點（交叉數 ≠ 2）之間各走成一段
+  const NB=[-W,-W+1,1,W+1,W,W-1,-1,-W-1];
+  const cn=i=>{ let c=0; for(let k=0;k<8;k++) if(!sk2[i+NB[k]]&&sk2[i+NB[(k+1)%8]]) c++; return c; };
+  const node=new Uint8Array(N), seen=new Uint8Array(N);
+  for(let y=1;y<H-1;y++) for(let x=1;x<W-1;x++){ const i=y*W+x; if(sk2[i]&&cn(i)!==2) node[i]=1; }
+  const paths=[];
+  const walk=(a,q)=>{ const p=[a,q]; seen[q]=1; let prev=a, cur=q;
+    for(let n=0;n<20000;n++){ if(node[cur]) break; let nx=-1;
+      for(const o of NB){ const j=cur+o; if(!sk2[j]||j===prev||j===a&&p.length<3) continue; if(node[j]){ nx=j; break; } if(!seen[j]&&nx<0) nx=j; }
+      if(nx<0) break; for(const o of NB){ const j=cur+o; if(j!==nx&&sk2[j]&&!node[j]&&!seen[j]&&Math.abs((j%W)-(nx%W))<=1&&Math.abs(((j/W)|0)-((nx/W)|0))<=1) seen[j]=1; }
+      p.push(nx); if(node[nx]) break; seen[nx]=1; prev=cur; cur=nx; }
+    return p; };
+  for(let i=0;i<N;i++) if(node[i]) for(const o of NB){ const j=i+o; if(sk2[j]&&!node[j]&&!seen[j]) paths.push(walk(i,j)); }
+  // （沒有端點的封閉圈＝圈、框，不描）
+  const dp=(pts,tol)=>{ if(pts.length<3) return pts.slice(); const keep=new Uint8Array(pts.length); keep[0]=keep[pts.length-1]=1; const st=[[0,pts.length-1]];
+    while(st.length){ const [s,t]=st.pop(); const [ax,ay]=pts[s], [bx,by]=pts[t], dx=bx-ax, dy=by-ay, l=Math.hypot(dx,dy)||1; let md=-1, mi=-1;
+      for(let k=s+1;k<t;k++){ const d=Math.abs((pts[k][0]-ax)*dy-(pts[k][1]-ay)*dx)/l; if(d>md){ md=d; mi=k; } }
+      if(md>tol){ keep[mi]=1; st.push([s,mi],[mi,t]); } }
+    return pts.filter((_,k)=>keep[k]); };
+  const len=p=>{ let s=0; for(let k=1;k<p.length;k++) s+=Math.hypot(p[k][0]-p[k-1][0],p[k][1]-p[k-1][1]); return s; };
+  const ang=(a,b)=>{ let d=Math.abs(Math.atan2(a[1],a[0])-Math.atan2(b[1],b[0])); if(d>Math.PI) d=2*Math.PI-d; return d; };
+  // 在急轉彎處切開（道路線是又長又順的線；字、框的轉角很多）
+  let pcs=[];
+  for(const p of paths){ if(p.length<4) continue; const q=dp(p.map(i=>[i%W,(i/W)|0]),1.6); let cur=[q[0]];
+    for(let k=1;k<q.length;k++){ cur.push(q[k]); if(k<q.length-1&&ang([q[k][0]-q[k-1][0],q[k][1]-q[k-1][1]],[q[k+1][0]-q[k][0],q[k+1][1]-q[k][1]])>38*Math.PI/180){ pcs.push(cur); cur=[q[k]]; } }
+    pcs.push(cur); }
+  pcs=pcs.filter(p=>len(p)>=0.12*S);
+  // 端點方向（往外）：取端點往內約 0.25 吋的點
+  const endDir=(p,atEnd)=>{ const q=atEnd?p.slice().reverse():p, o=q[0]; let t=q[q.length-1], acc=0; for(let k=1;k<q.length;k++){ acc+=Math.hypot(q[k][0]-q[k-1][0],q[k][1]-q[k-1][1]); if(acc>=0.25*S){ t=q[k]; break; } } const dx=o[0]-t[0], dy=o[1]-t[1], l=Math.hypot(dx,dy)||1; return [dx/l,dy/l]; };
+  // 被字、斑馬線、元件切斷的同一條線接回來：端點靠近（≤0.3 吋）、方向一致（≤20°）
+  const E=[]; pcs.forEach((p,i)=>{ E.push({i,end:0,pt:p[0],d:endDir(p,false)}); E.push({i,end:1,pt:p[p.length-1],d:endDir(p,true)}); });
+  const G=0.3*S, cell=new Map(), ck=(x,y)=>((x/G)|0)+","+((y/G)|0);
+  E.forEach((e,k)=>{ const key=ck(e.pt[0],e.pt[1]); (cell.get(key)||cell.set(key,[]).get(key)).push(k); });
+  const cand=[];
+  E.forEach((a,ka)=>{ const cx=(a.pt[0]/G)|0, cy=(a.pt[1]/G)|0;
+    for(let gx=cx-1;gx<=cx+1;gx++) for(let gy=cy-1;gy<=cy+1;gy++) for(const kb of cell.get(gx+","+gy)||[]){ if(kb<=ka) continue; const b=E[kb]; if(b.i===a.i) continue;
+      const vx=b.pt[0]-a.pt[0], vy=b.pt[1]-a.pt[1], dist=Math.hypot(vx,vy); if(dist>G) continue;
+      const t1=ang(a.d,[-b.d[0],-b.d[1]]); if(t1>20*Math.PI/180) continue;
+      if(dist>3&&(ang(a.d,[vx,vy])>25*Math.PI/180||ang([-b.d[0],-b.d[1]],[vx,vy])>25*Math.PI/180)) continue;
+      cand.push({ka,kb,c:dist+t1*40}); } });
+  cand.sort((x,y)=>x.c-y.c);
+  const used=new Uint8Array(E.length), par=pcs.map((_,i)=>i), fd=i=>par[i]===i?i:(par[i]=fd(par[i])), link=E.map(()=>-1);
+  for(const c of cand){ if(used[c.ka]||used[c.kb]) continue; const ra=fd(E[c.ka].i), rb=fd(E[c.kb].i); if(ra===rb) continue; used[c.ka]=used[c.kb]=1; link[c.ka]=c.kb; link[c.kb]=c.ka; par[ra]=rb; }
+  const done=new Uint8Array(pcs.length), chains=[];
+  pcs.forEach((_,i)=>{ if(done[i]) return; // 找鏈的起頭（起點端沒接東西）
+    let s=i, se=0, guard=0; while(link[s*2+se]>=0&&guard++<5000){ const o=E[link[s*2+se]]; s=o.i; se=1-o.end; if(s===i) break; }
+    let pts=[], ci=s, ce=se; guard=0;
+    while(ci>=0&&!done[ci]&&guard++<5000){ done[ci]=1; const p=ce===0?pcs[ci]:pcs[ci].slice().reverse(); pts=pts.concat(pts.length?p:p); const out=link[ci*2+(1-ce)]; if(out<0) break; const o=E[out]; ci=o.i; ce=o.end; }
+    chains.push(pts); });
+  // 留下：夠長（≥0.8 吋）、夠順（整條轉彎合計 ≤ 50°、彎曲不大）
+  let lines=[];
+  // 圓角轉彎（0.4 吋內轉超過 40°）切開，兩邊直線各自留；大圈（範圍、圓）弧度平均，不會被切、整段轉太多就不要
+  const sturn=(a,b)=>{ let t=Math.atan2(b[1],b[0])-Math.atan2(a[1],a[0]); while(t>Math.PI) t-=2*Math.PI; while(t<-Math.PI) t+=2*Math.PI; return t; };
+  const bend=q=>{ const s0=[0], t=[0]; for(let k=1;k<q.length;k++) s0.push(s0[k-1]+Math.hypot(q[k][0]-q[k-1][0],q[k][1]-q[k-1][1]));
+    for(let k=1;k<q.length-1;k++) t.push(sturn([q[k][0]-q[k-1][0],q[k][1]-q[k-1][1]],[q[k+1][0]-q[k][0],q[k+1][1]-q[k][1]])); t.push(0);
+    let bk=-1, bv=40*Math.PI/180; for(let k=1;k<q.length-1;k++){ let w=0; for(let j=1;j<q.length-1;j++) if(Math.abs(s0[j]-s0[k])<=0.2*S) w+=t[j]; if(Math.abs(w)>bv){ bv=Math.abs(w); bk=k; } }
+    return {bk,t}; };
+  const parts=[]; const cut=(q,dep)=>{ if(q.length<3||dep>12){ parts.push(q); return; } const {bk}=bend(q); if(bk<0){ parts.push(q); return; } cut(q.slice(0,bk+1),dep+1); cut(q.slice(bk),dep+1); };
+  for(const c of chains) if(len(c)>=0.8*S) cut(dp(c,2),0);
+  for(const p of parts){ const L0=len(p); if(L0<0.8*S) continue; const q=dp(p,0.04*S); let turn=0;
+    for(let k=1;k<q.length-1;k++) turn+=sturn([q[k][0]-q[k-1][0],q[k][1]-q[k-1][1]],[q[k+1][0]-q[k][0],q[k+1][1]-q[k][1]]);
+    const chord=Math.hypot(q[q.length-1][0]-q[0][0],q[q.length-1][1]-q[0][1]);
+    if(Math.abs(turn)>50*Math.PI/180||chord<0.85*L0) continue; lines.push(q); }
+  lines.sort((a,b)=>len(b)-len(a)); lines=lines.slice(0,60);
+  // 轉角補齊：兩條線端點靠近（≤0.4 吋）又大致垂直 → 兩端延伸到交點
+  const ends=[]; lines.forEach((p,i)=>{ ends.push({i,k:0,d:endDir(p,false)}); ends.push({i,k:1,d:endDir(p,true)}); });
+  const ept=e=>e.k?lines[e.i][lines[e.i].length-1]:lines[e.i][0], cj=new Uint8Array(ends.length);
+  for(let a=0;a<ends.length;a++) for(let bb=a+1;bb<ends.length;bb++){ const A=ends[a], B=ends[bb]; if(A.i===B.i||cj[a]||cj[bb]) continue; const pa=ept(A), pb=ept(B);
+    if(Math.hypot(pa[0]-pb[0],pa[1]-pb[1])>0.4*S) continue; const t=ang(A.d,B.d); if(t<50*Math.PI/180||t>130*Math.PI/180) continue;
+    const den=A.d[0]*B.d[1]-A.d[1]*B.d[0]; if(Math.abs(den)<1e-6) continue; const ta=((pb[0]-pa[0])*B.d[1]-(pb[1]-pa[1])*B.d[0])/den, tb=((pb[0]-pa[0])*A.d[1]-(pb[1]-pa[1])*A.d[0])/den;
+    if(ta<-0.05*S||tb<-0.05*S||ta>0.4*S||tb>0.4*S) continue; const X=[pa[0]+A.d[0]*ta,pa[1]+A.d[1]*ta];
+    const set=(e)=>{ const l=lines[e.i]; if(e.k) l[l.length-1]=X; else l[0]=X; }; set(A); set(B); cj[a]=cj[bb]=1; }
+  // 靠近繪圖區邊緣（≤0.3 吋）又朝外的端點 → 拉到邊（道路一路畫出圖外）
+  ends.forEach((e,k)=>{ if(cj[k]) return; const p=ept(e), [dx,dy]=e.d, lim=[[0.08*S,-1,0],[W-0.08*S,1,0],[0.08*S,0,-1],[H-0.08*S,0,1]];
+    for(const [edge,sx,sy] of lim){ const dirc=sx?dx*sx:dy*sy; if(dirc<0.8) continue; const gap=sx?(sx>0?edge-p[0]:p[0]-edge):(sy>0?edge-p[1]:p[1]-edge); if(gap<0||gap>0.3*S) continue;
+      const t=gap/dirc; const X=[p[0]+dx*t,p[1]+dy*t], l=lines[e.i]; if(e.k) l[l.length-1]=X; else l[0]=X; break; } });
+  return lines.map(p=>p.slice(0,40).map(([u,v])=>[+(FR.x0+u/S).toFixed(3),+(FR.y1-v/S).toFixed(3)]));
+}
+async function sketchTrace(quiet){   // 「🛣️ 自動描線」：只換掉自動描的線，自己畫的留著；整批一步復原
+  const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!d||!L||!sk) return 0;
+  const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url){ if(!quiet) toast("手寫草圖不在這台手機"); return 0; }
+  const m=skMatrix(sk,L); if(!m) return 0;
+  let got; try{ got=skTraceImg(await skLoadImg(url),sk,m); }catch(e){ if(!quiet) toast("自動描線失敗："+String(e&&e.message||e).slice(0,80)); return 0; }
+  histTrack(); const hand=skLnList(d).filter((_,i)=>skLnHand(d,i)), n0=skLnList(d).length-hand.length;
+  skLnSet(d,hand.concat(got),hand.map(()=>1).concat(got.map(()=>0))); if(state.skLn) state.skLn.sel=-1;
+  scheduleSave(); refreshEditorBits(); skRefresh();
+  if(!quiet||got.length) toast(got.length?`🛣️ 照手繪圖描了 ${got.length} 條道路線${hand.length?`（你自己畫的 ${hand.length} 條留著）`:""}。多的點一下刪除、少的用「✏️ 編修道路線」自己補畫`:(n0?"這次沒描到道路線，已清掉原本自動描的線":"沒描到道路線，可用「✏️ 編修道路線」自己用手指畫"),8000);
+  return got.length;
+}
+const skLnList=d=>Array.isArray(d.skLines)?d.skLines:[];
+const skLnHand=(d,i)=>!!(Array.isArray(d.skLnH)&&d.skLnH[i]);
+function skLnSet(d,lines,hand){ if(lines.length){ d.skLines=lines; d.skLnH=lines.map((_,i)=>hand&&hand[i]?1:0); } else { delete d.skLines; delete d.skLnH; } }
+function skLnBarHtml(d){   // 道路線那一列（手寫匯入、配置圖預覽都有）
+  const sk=skGet(d.id), n=skLnList(d).length, ln=state.skLn&&state.skLn.site===d.id?state.skLn:null, h=skLnList(d).filter((_,i)=>skLnHand(d,i)).length;
+  if(!n&&!ln&&!(sk&&!skMiss[sk.id])) return "";
+  const sel=ln&&ln.sel>=0&&ln.sel<n?ln.sel:-1;
+  return `<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">🛣️ 道路線 ${n} 條${h?`（自己畫 ${h}）`:""}</span>
+    ${sk&&!skMiss[sk.id]?`<button class="btn small" type="button" data-sk="trace">🛣️ ${n-h>0?"重新自動描線":"自動描線"}</button>`:""}
+    <button class="btn small${ln?" primary":""}" type="button" data-sk="lnedit" aria-pressed="${!!ln}">✏️ 編修道路線${ln?"：開":""}</button>
+    ${n?`<button class="btn small ghost" type="button" data-sk="lineclr">${state.skLnClr===d.id?"再按一次全部清除":"清除全部"}</button>`:""}</div>
+    ${ln?`<p class="hint" style="margin:4px 0">✏️ 編修中：在圖上<b>用手指拖曳＝補畫一條線</b>（放開自動拉直）；<b>點一下線＝選取</b>，再拖圓點改形狀、拖線整條移動。元件這時拖不動，好了再按一次「✏️ 編修道路線」。</p>
+      <div class="row" style="gap:6px;margin:2px 0 4px;align-items:center"><span class="hint" style="margin:0">${sel>=0?`已選第 ${sel+1} 條${skLnHand(d,sel)?"（自己畫的）":"（自動描的）"}`:"還沒選線"}</span><button class="btn small danger" type="button" data-sk="lndel"${sel>=0?"":" disabled"}>🗑️ 刪除這條</button><button class="btn small ghost" type="button" data-sk="lnunsel"${sel>=0?"":" disabled"}>取消選取</button></div>`:""}`;   // 這列一直留著，選線時圖面不會跳
+}
+function skLnOverlay(d,L){   // 編修中：選到的線變藍、頂點圓點
+  const ln=state.skLn; if(IN_ARTIFACT||!ln||ln.site!==d.id||!["sketch","map"].includes(tabOf())) return "";
+  const P=q=>`${(q[0]*100).toFixed(1)},${((L.H-q[1])*100).toFixed(1)}`, ls=skLnList(d); let s="";
+  if(ln.sel>=0&&ls[ln.sel]){ const l=ls[ln.sel]; s+=`<polyline points="${l.map(P).join(" ")}" fill="none" stroke="#1E6FD9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" style="pointer-events:none"/>`+l.map(q=>`<circle cx="${(q[0]*100).toFixed(1)}" cy="${((L.H-q[1])*100).toFixed(1)}" r="7" fill="#fff" stroke="#1E6FD9" stroke-width="3" style="pointer-events:none"/>`).join(""); }
+  if(ln.draw&&ln.draw.length>1) s+=`<polyline id="skLnDraw" points="${ln.draw.map(q=>P([q.x,q.y])).join(" ")}" fill="none" stroke="#E8A317" stroke-width="4" stroke-linecap="round" style="pointer-events:none"/>`;
+  else s+=`<polyline id="skLnDraw" points="" fill="none" stroke="#E8A317" stroke-width="4" stroke-linecap="round" style="pointer-events:none"/>`;
+  return s;
+}
+function skLnHit(d,p,tol){   // 點到哪一條線（頁面吋）
+  let best=-1, bd=tol; skLnList(d).forEach((l,i)=>{ for(let k=1;k<l.length;k++){ const [ax,ay]=l[k-1], [bx,by]=l[k], dx=bx-ax, dy=by-ay, t=Math.max(0,Math.min(1,((p.x-ax)*dx+(p.y-ay)*dy)/((dx*dx+dy*dy)||1))), dd=Math.hypot(ax+dx*t-p.x,ay+dy*t-p.y); if(dd<bd){ bd=dd; best=i; } } });
+  return best;
+}
+function skLnSimplify(pts,tol){   // 手指畫的線：去抖、拉直（容許約半根手指寬）
+  const dp=(a,tol)=>{ if(a.length<3) return a.slice(); let md=-1, mi=-1; const [x0,y0]=a[0], [x1,y1]=a[a.length-1], dx=x1-x0, dy=y1-y0, l=Math.hypot(dx,dy)||1;
+    for(let k=1;k<a.length-1;k++){ const dd=Math.abs((a[k][0]-x0)*dy-(a[k][1]-y0)*dx)/l; if(dd>md){ md=dd; mi=k; } }
+    return md>tol?dp(a.slice(0,mi+1),tol).slice(0,-1).concat(dp(a.slice(mi),tol)):[a[0],a[a.length-1]]; };
+  return dp(pts,tol||0.05).slice(0,40).map(([x,y])=>[+Math.min(FR.x1,Math.max(FR.x0,x)).toFixed(3),+Math.min(FR.y1,Math.max(FR.y0,y)).toFixed(3)]);
 }
 /* kani 12/22：在手機裡找手寫圖的外框（最外層、橫跨六成以上的深色線）→ 對到圖面外框 OUT；照片不送出去 */
 function skFrameFind(im){
@@ -3864,7 +4025,8 @@ async function sketchPick(file){
     const base={id,iw,ih,op:old&&old.op||SK_OP0,show:true}, sk=f?skFrameSk(base,f):skPageSk(base);
     if(!skSet(d.id,sk)) return; delete skMiss[id]; state.skDel=null;
     if(!old){ d.blankBase=1; scheduleSave(); }   // kani 12/18：手寫匯入的圖面預設空白（不畫示意十字路口、不貼地圖）
-    render(); toast(f?"草圖已疊上：手寫圖外框已對齊圖面外框，可以按「🤖 AI 自動辨識」":"找不到手寫圖外框，已整張對齊整頁；要對準請按「✋ 調整草圖」或「📍 兩點對位」");
+    render(); toast(f?"草圖已疊上：手寫圖外框已對齊圖面外框":"找不到手寫圖外框，已整張對齊整頁；要對準請按「✋ 調整草圖」或「📍 兩點對位」，再按「🛣️ 自動描線」");
+    if(f) setTimeout(()=>sketchTrace(true),50);   // kani 12/22：對好外框就直接描道路線（不用 AI）
   }catch(e){ toast("手寫草圖讀取失敗："+(e&&e.message||e)); }
 }
 function sketchAlignDlg(){
@@ -3931,13 +4093,18 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
     const sgn=e.deltaY<0?1:-1, n=e.shiftKey?skXform(q=>{ const a=sgn*3*Math.PI/180, x=q.x-c.x, y=q.y-c.y; return {x:c.x+x*Math.cos(a)-y*Math.sin(a), y:c.y+x*Math.sin(a)+y*Math.cos(a)}; }):skXform(q=>{ const k=sgn>0?1.06:1/1.06; return {x:c.x+(q.x-c.x)*k, y:c.y+(q.y-c.y)*k}; });
     if(n){ skSet(d.id,n); skApplyLive(n); } },{passive:false});
   document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("[data-sk]"); const d=state.draft; if(!b||!d) return; const sk=skGet(d.id), a=b.dataset.sk;
-    if(a!=="del") state.skDel=null;
+    if(a!=="del") state.skDel=null; if(a!=="lineclr") state.skLnClr=null;
+    if(["align","adj","ai","del","done"].includes(a)) state.skLn=null;
     if(a==="show"&&sk){ skSet(d.id,{...sk,show:sk.show===false}); if(sk.show!==false){ state.skAdj=null; state.skAlign=null; } refreshEditorBits(); return; }
     if(a==="align"){ state.skAdj=null; state.skAlign=null; skRefresh(); return sketchAlignDlg(); }
     if(a==="cancel"){ state.skAlign=null; skRefresh(); return; }
     if(a==="frame") return sketchFrame();
     if(a==="ai"){ state.skAdj=null; state.skAlign=null; return sketchAi(); }
-    if(a==="lineclr"){ if(Array.isArray(d.skLines)){ histTrack(); delete d.skLines; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已清除手繪道路線（可按 ↩️ 復原）"); } return; }
+    if(a==="lineclr"){ if(state.skLnClr!==d.id){ state.skLnClr=d.id; skRefresh(); return; } state.skLnClr=null; if(Array.isArray(d.skLines)){ histTrack(); skLnSet(d,[]); if(state.skLn) state.skLn.sel=-1; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已清除全部道路線（可按 ↩️ 復原）"); } return; }
+    if(a==="trace"){ b.disabled=true; b.textContent="⏳ 描線中…"; setTimeout(()=>sketchTrace(),30); return; }
+    if(a==="lnedit"){ state.skAdj=null; state.skAlign=null; state.adjSel=null; state.panMap=false; state.skLn=state.skLn&&state.skLn.site===d.id?null:{site:d.id,sel:-1}; refreshEditorBits(); skRefresh(); return; }
+    if(a==="lnunsel"){ if(state.skLn) state.skLn.sel=-1; refreshEditorBits(); skRefresh(); return; }
+    if(a==="lndel"){ const ln=state.skLn, ls=skLnList(d); if(ln&&ln.sel>=0&&ls[ln.sel]){ histTrack(); const hs=ls.map((_,i)=>skLnHand(d,i)?1:0); ls.splice(ln.sel,1); hs.splice(ln.sel,1); skLnSet(d,ls.slice(),hs); ln.sel=-1; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已刪除這條線（可按 ↩️ 復原）"); } return; }
     if(a==="done"){ state.skAdj=null; state.skAlign=null; flushSave(); setTab("map"); refreshEditorBits(); const s5=$("#sec5"); if(s5) s5.scrollIntoView({behavior:"smooth",block:"start"}); return; }   // kani 12/18「畫好就直接進配置圖預覽修改」
     if(a==="adj"){ state.skAlign=null; state.skAdj=state.skAdj===d.id?null:d.id; if(state.skAdj){ state.panMap=false; } refreshEditorBits(); return; }
     if(a==="del"){ if(state.skDel!==d.id){ state.skDel=d.id; skRefresh(); return; } state.skDel=null; state.skAdj=null; state.skAlign=null;
@@ -3947,6 +4114,39 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
     if(e.target.id==="skOp"){ const sk=skGet(d.id); if(sk) skSet(d.id,{...sk,op:Math.max(0.1,Math.min(0.9,+e.target.value/100))}); return; }
     if(e.target.id==="skBlank"){ if(e.target.checked) d.blankBase=1; else delete d.blankBase; scheduleSave(); render(); return; }
     if(e.target.id==="skFile"){ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) sketchPick(f); } });
+})();
+(function(){   // ✏️ 編修道路線：拖曳＝補畫、點一下＝選取、拖圓點＝改形狀、拖選到的線＝整條移動
+  if(IN_ARTIFACT) return;
+  let op=null;
+  const on=()=>{ const d=state.draft, ln=state.skLn; return d&&ln&&ln.site===d.id&&["sketch","map"].includes(tabOf())?ln:null; };
+  const pagePt=e=>{ const sv=document.querySelector("#paper svg"), L=state.lastL; if(!sv||!L) return null; const m=sv.getScreenCTM(); if(!m) return null; const q=sv.createSVGPoint(); q.x=e.clientX; q.y=e.clientY; const r=q.matrixTransform(m.inverse()); return {x:r.x/100,y:L.H-r.y/100}; };
+  const tolIn=()=>{ const sv=document.querySelector("#paper svg"); const w=sv&&sv.getBoundingClientRect().width||600; return Math.max(0.08,Math.min(0.35,14/(w/PAGE.W))); };   // 約手指 14 像素
+  const drawLive=()=>{ const el=document.getElementById("skLnDraw"), L=state.lastL; if(el&&L&&op&&op.pts) el.setAttribute("points",op.pts.map(q=>`${(q.x*100).toFixed(1)},${((L.H-q.y)*100).toFixed(1)}`).join(" ")); };
+  document.addEventListener("pointerdown",e=>{ const ln=on(); if(!ln||!(e.target.closest&&e.target.closest("#paper svg"))||op) return;
+    e.stopImmediatePropagation(); e.preventDefault(); const p=pagePt(e), d=state.draft; if(!p) return; const tol=tolIn(), ls=skLnList(d);
+    try{ e.target.closest("#paper svg").setPointerCapture(e.pointerId); }catch(_){}
+    if(ln.sel>=0&&ls[ln.sel]){ const l=ls[ln.sel]; let vi=-1, vd=tol*1.3; l.forEach((q,k)=>{ const dd=Math.hypot(q[0]-p.x,q[1]-p.y); if(dd<vd){ vd=dd; vi=k; } });
+      if(vi>=0){ op={id:e.pointerId,kind:"vtx",vi,p0:p,moved:false}; return; }
+      if(skLnHit(d,p,tol)===ln.sel){ op={id:e.pointerId,kind:"move",p0:p,orig:l.map(q=>q.slice()),moved:false}; return; } }
+    op={id:e.pointerId,kind:"draw",p0:p,pts:[p],moved:false}; },true);
+  document.addEventListener("pointermove",e=>{ if(!op||e.pointerId!==op.id) return; const p=pagePt(e), d=state.draft, ln=on(); if(!p||!d||!ln) return; e.preventDefault(); e.stopImmediatePropagation();
+    if(Math.hypot(p.x-op.p0.x,p.y-op.p0.y)>0.06) op.moved=true; if(!op.moved) return;
+    const cl=(x,y)=>[+Math.min(FR.x1,Math.max(FR.x0,x)).toFixed(3),+Math.min(FR.y1,Math.max(FR.y0,y)).toFixed(3)];
+    if(op.kind==="draw"){ const lp=op.pts[op.pts.length-1]; if(Math.hypot(p.x-lp.x,p.y-lp.y)>0.02){ op.pts.push(p); drawLive(); } return; }
+    const l=skLnList(d)[ln.sel]; if(!l) return;
+    if(op.kind==="vtx") l[op.vi]=cl(p.x,p.y); else { const dx=p.x-op.p0.x, dy=p.y-op.p0.y; op.orig.forEach((q,k)=>{ l[k]=cl(q[0]+dx,q[1]+dy); }); }
+    op.live=1; clearTimeout(op.t); op.t=setTimeout(()=>refreshEditorBits(),30); },{capture:true,passive:false});
+  const up=e=>{ if(!op||e.pointerId!==op.id) return; e.stopImmediatePropagation(); const o=op; op=null; const d=state.draft, ln=on(); if(!d||!ln) return; clearTimeout(o.t);
+    if(o.kind==="draw"){
+      if(!o.moved){ ln.sel=skLnHit(d,o.p0,tolIn()); refreshEditorBits(); skRefresh(); return; }   // 點一下＝選取／取消選取
+      let pts=skLnSimplify(o.pts.map(q=>[q.x,q.y]),Math.max(0.05,tolIn()*0.5)); if(pts.length<2||Math.hypot(pts[0][0]-pts[pts.length-1][0],pts[0][1]-pts[pts.length-1][1])<0.15&&pts.length<3){ drawLive(); refreshEditorBits(); return; }
+      // 兩端靠近其他線的端點（≤0.15 吋）就接上
+      const ends=[]; skLnList(d).forEach(l=>{ ends.push(l[0],l[l.length-1]); });
+      [0,pts.length-1].forEach(k=>{ let b=null, bd=0.15; ends.forEach(q=>{ const dd=Math.hypot(q[0]-pts[k][0],q[1]-pts[k][1]); if(dd<bd){ bd=dd; b=q; } }); if(b) pts[k]=b.slice(); });
+      histTrack(); const ls=skLnList(d).slice(), hs=ls.map((_,i)=>skLnHand(d,i)?1:0); ls.push(pts); hs.push(1); skLnSet(d,ls,hs); ln.sel=ls.length-1;
+      scheduleSave(); refreshEditorBits(); skRefresh(); return; }
+    if(o.moved){ scheduleSave(); } refreshEditorBits(); skRefresh(); };
+  document.addEventListener("pointerup",up,true); document.addEventListener("pointercancel",up,true);
 })();
 /* ---------- kani 2026-12-18「元件是否能用拖曳方式至圖面」（測試版）：按住元件拖到配置圖上放開＝在那裡新增；只點一下照舊 ---------- */
 function dragPalHtml(){
@@ -5179,7 +5379,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="136", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="138", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

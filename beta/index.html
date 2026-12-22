@@ -450,7 +450,7 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
  * 【v6 測試版】手寫匯入「🤖 AI 自動辨識」：指令碼屬性新增「CLAUDE_API_KEY」＝Claude（Anthropic）API 金鑰（不寫在程式裡）。
  *   只收裁切後的繪圖區圖片、轉給 Claude 辨識後回傳元件清單；不存圖、不寫試算表。
  */
-var VERSION = 7;                             // 工具用來確認程式碼是不是最新版（6：測試版手寫 AI 辨識；7：多回傳路名、路口方向、路口名稱）
+var VERSION = 8;                             // 工具用來確認程式碼是不是最新版（6：測試版手寫 AI 辨識；7：路名方向；8：照手繪圖描道路線）
 var SHEET = '工作表1';                       // 總表工作表名稱（找不到時用第一個工作表）
 var KEY_HDR = '路口識別碼（自動，勿改）';     // 工具自動使用，請勿修改
 var FOLDER_NAME = '路口繪圖資料';            // 沒設定 FOLDER_ID 時自動建立的資料夾名稱
@@ -638,18 +638,18 @@ var RC_PROMPT = [
   '- 方框內寫「網」= net（網路點）。',
   '- 其他手寫說明文字（例如 (90)、(90)x2、6分左2、COPx3、路名、地標或建築名稱）= label，text 填文字內容（照寫，不要翻譯）。',
   '不要回傳：道路線、行車箭頭、斑馬線、左下角圖例表、下方「主機：」「介面箱：」欄位與其中文字。',
-  // kani 2026-12-22「路型的線也要畫」：另外回傳路口中心、各道路方向與路名，App 用來查實際路型並把圖面轉到跟手繪圖同方向
-  '另外回傳道路資訊（只看手繪的道路線，不放進 items）：',
-  '- cx, cy：主要路口（最多道路交會、通常有最多攝影機的那個）中心的像素座標；看不出來兩個都填 -1。',
-  '- roads：從這個路口中心往外的每一支道路（十字路口 4 支、T 字路口 3 支；同一條直路的兩端算兩支），name 填圖上寫的路名（例如 中山一路、14巷），沒寫就空白；angle 是這支道路從路口往外的方向，單位度，0＝圖片正上方、順時針增加（90＝右、180＝下、270＝左）。',
+  // kani 2026-12-22「依照手繪圖畫線就好」：把手繪的道路線描下來，App 照原位置畫
+  '另外回傳 lines：圖上手繪的道路線（路緣、道路邊線；彎的路也要照彎）。每條線用 pts 折線點表示（這張圖片的像素），沿著線取點：直線取兩端，彎曲處多取幾點，每條最多 40 點。',
+  '  lines 只放道路線；不要放外框、表頭、圖例表、下方說明欄、民宅／範圍方框、拍攝範圍橢圓、箭頭、斑馬線、文字底線。',
   '- place：如果有第二張圖（表頭「路口名稱」欄），照寫上面的手寫路口名稱；沒有或看不清楚就空白。',
   '看不清楚時寫最可能的答案，但不要編造圖上沒有的符號。非攝影機項目 rx、ry、rw、rh、ra 填 0。'
 ].join('\n');
-var RC_SCHEMA = { type: 'object', additionalProperties: false, required: ['items', 'cx', 'cy', 'roads', 'place'], properties: { items: { type: 'array', items: {
+var RC_SCHEMA = { type: 'object', additionalProperties: false, required: ['items', 'lines', 'place'], properties: { items: { type: 'array', items: {
   type: 'object', additionalProperties: false, required: ['type', 'x', 'y', 'rx', 'ry', 'rw', 'rh', 'ra', 'text'],
   properties: { type: { type: 'string', enum: RC_TYPES }, x: { type: 'number' }, y: { type: 'number' }, rx: { type: 'number' }, ry: { type: 'number' }, rw: { type: 'number' }, rh: { type: 'number' }, ra: { type: 'number' }, text: { type: 'string' } } } },
-  cx: { type: 'number' }, cy: { type: 'number' }, place: { type: 'string' },
-  roads: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'angle'], properties: { name: { type: 'string' }, angle: { type: 'number' } } } } } };
+  place: { type: 'string' },
+  lines: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['pts'], properties: { pts: { type: 'array', items: {
+    type: 'object', additionalProperties: false, required: ['x', 'y'], properties: { x: { type: 'number' }, y: { type: 'number' } } } } } } } } };
 
 function recognize_(p) {
   var key = PropertiesService.getScriptProperties().getProperty('CLAUDE_API_KEY');
@@ -664,13 +664,13 @@ function recognize_(p) {
   if (n >= 5) return { ok: false, version: VERSION, error: '一分鐘內辨識太多次，請稍等一下再試' };
   cache.put(ck, String(n + 1), 120);
   var body = {
-    model: CLAUDE_MODEL, max_tokens: 16000,
+    model: CLAUDE_MODEL, max_tokens: 32000,
     fallbacks: 'default',
     output_config: { effort: 'low', format: { type: 'json_schema', schema: RC_SCHEMA } },
     system: RC_PROMPT,
     messages: [{ role: 'user', content: [
       { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: r.b64 } },
-      { type: 'text', text: '第一張圖片是繪圖區，' + w + '×' + h + ' 像素（座標都用這張的像素）。請辨識繪圖區內的元件與道路。' + (hd ? '第二張是表頭「路口名稱」欄，只用來填 place。' : '沒有第二張圖，place 填空白。') }] }]
+      { type: 'text', text: '第一張圖片是繪圖區，' + w + '×' + h + ' 像素（座標都用這張的像素）。請辨識繪圖區內的元件與手繪道路線。' + (hd ? '第二張是表頭「路口名稱」欄，只用來填 place。' : '沒有第二張圖，place 填空白。') }] }]
   };
   if (hd) body.messages[0].content.splice(1, 0, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: hd.b64 } });
   var res;
@@ -694,12 +694,12 @@ function recognize_(p) {
     var cl = function (v, a, b) { v = +v || 0; return Math.max(a, Math.min(b, v)); };
     return { type: it.type, x: +it.x, y: +it.y, rx: +it.rx || 0, ry: +it.ry || 0, rw: cl(it.rw, 0, 2576), rh: cl(it.rh, 0, 2576), ra: cl(it.ra, -90, 90), text: String(it.text || '').slice(0, 40) };
   });
-  var roads = (out && Array.isArray(out.roads) ? out.roads : []).filter(function (x) { return x && isFinite(x.angle); }).slice(0, 8).map(function (x) {
-    return { name: String(x.name || '').slice(0, 20), angle: ((+x.angle % 360) + 360) % 360 };
-  });
-  var cx = isFinite(out && out.cx) ? +out.cx : -1, cy = isFinite(out && out.cy) ? +out.cy : -1;
-  if (cx < 0 || cy < 0 || cx > w || cy > h) { cx = -1; cy = -1; }
-  return { ok: true, version: VERSION, items: items, cx: cx, cy: cy, roads: roads, place: hd ? String(out && out.place || '').slice(0, 40) : '', model: String(j.model || '') };
+  var lines = (out && Array.isArray(out.lines) ? out.lines : []).slice(0, 60).map(function (l) {
+    return (l && Array.isArray(l.pts) ? l.pts : []).filter(function (q) { return q && isFinite(q.x) && isFinite(q.y); }).slice(0, 40).map(function (q) {
+      return { x: Math.max(0, Math.min(w, +q.x)), y: Math.max(0, Math.min(h, +q.y)) };
+    });
+  }).filter(function (l) { return l.length >= 2; }).map(function (l) { return { pts: l }; });
+  return { ok: true, version: VERSION, items: items, lines: lines, place: hd ? String(out && out.place || '').slice(0, 40) : '', model: String(j.model || '') };
 }
 
 </script>
@@ -1231,7 +1231,7 @@ function renderEditor(){
 function addrResHtml(K){ K=K||"addrRes"; const r=state[K]; if(!r) return "";
   if(r.busy) return `<p class="hint" style="margin:4px 0">搜尋中…${r.step?esc(r.step):""}</p>`;
   if(r.err) return `<p class="msg err" style="margin:4px 0">${esc(r.err)}</p>`;
-  return `<p class="hint" style="margin:4px 0">${r.note?esc(r.note)+"；":""}點一下要用的結果：</p><div style="display:flex;flex-direction:column;gap:4px">${r.list.map((x,i)=>`<button type="button" class="btn small" style="text-align:left;justify-content:flex-start;white-space:normal" ${K==="addrRes"?"data-addrpick":K==="skAddrRes"?"data-skpick":"data-fxpick"}="${i}">📍 ${esc(x.label)}</button>`).join("")}</div>`; }
+  return `<p class="hint" style="margin:4px 0">${r.note?esc(r.note)+"；":""}點一下要用的結果：</p><div style="display:flex;flex-direction:column;gap:4px">${r.list.map((x,i)=>`<button type="button" class="btn small" style="text-align:left;justify-content:flex-start;white-space:normal" ${K==="addrRes"?"data-addrpick":"data-fxpick"}="${i}">📍 ${esc(x.label)}</button>`).join("")}</div>`; }
 const fullHalf=t=>String(t||"").replace(/[\uFF10-\uFF19]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s+/g," ").trim();
 /* kani 2026-12-09 (定位搜尋很慢): each request now gives up after 8 s, a new search cancels the old one,
    answers are remembered (same address again = instant), and 台→臺 is applied first so fewer retries are needed */
@@ -1546,6 +1546,9 @@ function layoutCore(site, map, refP){
     roadOutline(faces.filter(f=>f.pts.length>=3),CL,ROAD_EDGE_IN,ROAD_EDGE).forEach(x=>roadItems.push(x));
     labels.forEach(l=>roadItems.push(l));
   }
+  // kani 2026-12-22「依照手繪圖畫線就好」：AI 從手寫草圖描下的道路線（頁面吋），用道路邊線的線型照原位置畫
+  if(Array.isArray(site.skLines)) site.skLines.forEach(l=>{ if(!Array.isArray(l)||l.length<2) return; const pts=l.filter(q=>Array.isArray(q)&&isFinite(q[0])&&isFinite(q[1])).map(q=>[Math.min(FR.x1,Math.max(FR.x0,+q[0])),Math.min(FR.y1,Math.max(FR.y0,+q[1]))]);
+    if(pts.length>=2) roadItems.push({kind:"poly",pts,stroke:ROAD_EDGE,lw:ROAD_EDGE_IN,cap:"round",x:0,y:0,w:0,h:0,name:"道路線"}); });
   items.unshift(...roadItems);   // kani 2026-12-10: roads always at the very bottom of the drawing
   cx=ocx; cy=ocy;                                            // back to the objects' (unturned) frame
   // north arrow
@@ -3658,7 +3661,7 @@ function sketchBarHtml(d){
   const pick=lab=>`<label class="btn small" style="cursor:pointer">${lab}<input type="file" id="skFile" accept="image/*" hidden></label>`;
   if(!sk) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">${pick("📝 手寫草圖")}<span class="hint" style="margin:0">拍手寫圖或選相簿，半透明疊在配置圖上，照著拖元件（只存這台手機）</span></div>`;
   if(skMiss[sk.id]) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px"><span class="hint" style="margin:0">📝 手寫草圖不在這台手機</span>${pick("重新選圖")}<button class="btn small ghost" type="button" data-sk="del">移除</button></div>`;
-  const op=Math.round((+sk.op||SK_OP0)*100), show=sk.show!==false, pend=state.skPend&&state.skPend.site===d.id?state.skPend:null;
+  const op=Math.round((+sk.op||SK_OP0)*100), show=sk.show!==false;
   const tip=al?`<p class="msg" style="margin:4px 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">📍 在<b>配置圖</b>上點手寫圖第 <b>${al.p.length+1}</b> 點對應的位置 <button class="btn small ghost" type="button" data-sk="cancel">取消</button></p>`
     :adj?`<p class="hint" style="margin:4px 0">✋ 調整中：單指拖曳＝移動草圖、雙指＝縮放＋旋轉（電腦：滾輪縮放、Shift＋滾輪旋轉）。這時元件不會被拖到，好了再按一次「✋ 調整草圖」。</p>`:"";
   return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">
@@ -3669,16 +3672,11 @@ function sketchBarHtml(d){
     <label class="hint" style="margin:0;display:inline-flex;align-items:center;gap:4px">透明度<input type="range" id="skOp" min="10" max="90" step="5" value="${op}" style="width:90px"><span id="skOpV">${op}%</span></label>
     ${pick("換圖")}
     <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}
-    <div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show||pend?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完畫上實際路型、轉成手繪圖方向、放上元件</span></div>${pend?skPendHtml(pend):""}${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
+    <div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完照手繪圖畫道路線、放上元件</span></div>${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
+    ${Array.isArray(d.skLines)&&d.skLines.length?`<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">🛣️ 手繪道路線 ${d.skLines.length} 條</span><button class="btn small ghost" type="button" data-sk="lineclr">清除道路線</button></div>`:""}
     <label class="hint" style="margin:6px 0 0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="skBlank"${d.blankBase?" checked":""}> 底圖空白（不畫道路、不貼地圖，只照手寫圖擺元件）</label>
     <div class="row" style="margin:6px 0 0"><button class="btn primary" type="button" data-sk="done" style="width:100%">✅ 畫好了，到配置圖預覽修改</button></div>`;
 }
-function skPendHtml(p){   // kani 12/22：沒座標時用手寫路口名稱找位置，使用者點一個才套用
-  return `<div style="margin:6px 0 0;padding:6px 8px;border:1px solid #E8A317;background:#FFF8E6;border-radius:6px">
-    <p class="hint" style="margin:0 0 4px">🤖 辨識到 <b>${p.devs.length}</b> 個元件${p.place?`，手寫路口名稱「<b>${esc(p.place)}</b>」`:""}。這個路口還沒有座標，選對的位置後會畫上實際路型並轉成手繪圖方向：</p>
-    <div class="row" style="gap:6px;flex-wrap:wrap"><input type="text" id="skPlaceQ" value="${esc(skPlaceQ(p))}" style="flex:1;min-width:140px" aria-label="搜尋路口位置"><button class="btn small" type="button" data-sk="search">🔍 搜尋</button></div>
-    <div id="skAddrRes">${addrResHtml("skAddrRes")}</div>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin-top:4px"><button class="btn small" type="button" data-sk="nolocate">先不定位，直接放元件</button><button class="btn small ghost" type="button" data-sk="pendcancel">取消</button></div></div>`; }
 function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return ""; const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
 function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const mi=$("#skMini"); if(mi) mi.innerHTML=skMiniHtml(d); const p=$("#paper"); if(p) p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); }
 /* ---------- kani 2026-12-18「只要依照紅框做自動辨識」（測試版）：草圖繪圖區（FR＝表頭以下）裁切 → 測試用 Apps Script → Claude 辨識 → 直接放上元件（上方 ↩️ 復原可整批取消） ---------- */
@@ -3707,15 +3705,15 @@ async function sketchAi(){
     const [cw,ch]=aiFit(bx1-bx0,by1-by0), cv=document.createElement("canvas"); cv.width=cw; cv.height=ch;
     const g=cv.getContext("2d"); g.fillStyle="#fff"; g.fillRect(0,0,cw,ch); g.drawImage(im,bx0,by0,bx1-bx0,by1-by0,0,0,cw,ch);
     const b64=cv.toDataURL("image/jpeg",0.88).split(",")[1];
-    // kani 12/22：另裁表頭「路口名稱」那一格（只有這格，不含所屬單位、現勘人員、印章、勘察時間），給 AI 讀手寫路口名稱來定位
+    // kani 12/22：另裁表頭「路口名稱」那一格（只有這格，不含所屬單位、現勘人員、印章、勘察時間），給 AI 讀手寫路口名稱（空白時填進路口名稱）
     let head=null; { const hc=[[2.324+0.03,6.92+0.03],[6.08-0.03,6.92+0.03],[6.08-0.03,7.386-0.03],[2.324+0.03,7.386-0.03]].map(([x,y])=>toImg(x,y));
       const hx0=Math.max(0,Math.floor(Math.min(...hc.map(q=>q[0])))), hy0=Math.max(0,Math.floor(Math.min(...hc.map(q=>q[1])))), hx1=Math.min(sk.iw,Math.ceil(Math.max(...hc.map(q=>q[0])))), hy1=Math.min(sk.ih,Math.ceil(Math.max(...hc.map(q=>q[1]))));
       if(skFixed(sk)&&sk.frame&&hx1-hx0>=40&&hy1-hy0>=10){   // 只有抓到圖框外框時才裁（白紙沒有這格，不送）
         const k=Math.min(1,900/(hx1-hx0)), hw=Math.round((hx1-hx0)*k), hh=Math.max(10,Math.round((hy1-hy0)*k)), c2=document.createElement("canvas"); c2.width=hw; c2.height=hh;
         const g2=c2.getContext("2d"); g2.fillStyle="#fff"; g2.fillRect(0,0,hw,hh); g2.drawImage(im,hx0,hy0,hx1-hx0,hy1-hy0,0,0,hw,hh); head={b64:c2.toDataURL("image/jpeg",0.85).split(",")[1],w:hw,h:hh}; } }
     let j; try{ j=await gasPost(cfg.url,{recognize:Object.assign({b64,w:cw,h:ch},head?{head}:{})}); }
-    catch(err){ const msg=String(err&&err.message||err); throw new Error(/標題格式不對|資料格式不對/.test(msg)?"測試用 Apps Script 還是舊版，請貼上新版程式碼（第 7 版）並部署新版本":msg); }
-    const items=Array.isArray(j&&j.items)?j.items:null; if(!items) throw new Error("測試用 Apps Script 還是舊版，請貼上新版程式碼（第 7 版）並部署新版本");
+    catch(err){ const msg=String(err&&err.message||err); throw new Error(/標題格式不對|資料格式不對/.test(msg)?"測試用 Apps Script 還是舊版，請貼上新版程式碼（第 8 版）並部署新版本":msg); }
+    const items=Array.isArray(j&&j.items)?j.items:null; if(!items) throw new Error("測試用 Apps Script 還是舊版，請貼上新版程式碼（第 8 版）並部署新版本");
     const sx=(bx1-bx0)/cw, sy=(by1-by0)/ch, clampP=p=>({x:Math.min(FR.x1-0.1,Math.max(FR.x0+0.1,p.x)), y:Math.min(FR.y1-0.1,Math.max(FR.y0+0.1,p.y))});
     const un=(x,y)=>toPage(bx0+x*sx, by0+y*sy);   // 不夾邊的換算（方向、長度用）
     const raw=(x,y)=>toPage(bx0+Math.min(cw,Math.max(0,+x))*sx, by0+Math.min(ch,Math.max(0,+y))*sy), pg=(x,y)=>clampP(raw(x,y));
@@ -3730,61 +3728,21 @@ async function sketchAi(){
         const w=2*Math.hypot(c1.x-c0.x,c1.y-c0.y), h=2*Math.hypot(c2.x-c0.x,c2.y-c0.y);
         if(w>=0.3&&h>=0.2&&w<=6&&h<=6) ell={w:+w.toFixed(2),h:+h.toFixed(2),a:Math.round(Math.atan2(c1.y-c0.y,c1.x-c0.x)*180/Math.PI)}; }
       devs.push({t,txt,p:pg(it.x,it.y),rp,ell}); }
-    const v7=Array.isArray(j.roads), C=v7&&+j.cx>=0&&+j.cy>=0?raw(j.cx,j.cy):null;
-    const px0=C?+j.cx:cw/2, py0=C?+j.cy:ch/2, q0=un(px0,py0);   // 方向用不夾邊的換算，草圖若有轉角也跟著換
-    const roads=v7?j.roads.filter(r=>r&&isFinite(r.angle)).slice(0,8).map(r=>{ const a=(+r.angle)*Math.PI/180, q=un(px0+Math.sin(a)*60, py0-Math.cos(a)*60);
-      return {name:cleanTxt(r.name,20), ang:norm360(Math.atan2(q.x-q0.x,q.y-q0.y)*180/Math.PI)}; }):[];
-    const plan={site:d.id, devs, skip, C, roads, place:v7?cleanTxt(j.place,40):"", fixed:skFixed(sk), v7};
-    if(v7&&!hasCoord(d)&&!IN_ARTIFACT&&(plan.place||roads.some(r=>r.name))){   // 沒座標：先用手寫路口名稱找位置，選好再一次畫路、轉向、放元件
-      state.skPend=plan; state.skAi=0; skRefresh(); toast(`🤖 辨識到 ${devs.length} 個元件，請在「📝 手寫匯入」選路口位置`);
-      return addrSearch(skPlaceQ(plan),"skAddrRes");
-    }
+    // v8：手繪道路線 lines[{pts:[{x,y}]}] → 頁面吋（夾在繪圖區內）
+    const hasL=Array.isArray(j.lines), lines=hasL?j.lines.slice(0,60).map(l=>(Array.isArray(l&&l.pts)?l.pts:[]).filter(q=>q&&isFinite(q.x)&&isFinite(q.y)).slice(0,40).map(q=>{ const r=pg(q.x,q.y); return [+r.x.toFixed(3),+r.y.toFixed(3)]; })).filter(l=>l.length>=2):[];
+    const plan={site:d.id, devs, skip, lines, hasL, place:typeof j.place==="string"?cleanTxt(j.place,40):""};
     await skApply(d,plan);
   }catch(err){ toast("AI 辨識失敗："+String(err&&err.message||err).slice(0,120)); }
   finally{ state.skAi=0; skRefresh(); }
 }
-/* kani 12/22「路型的線也要畫」「依照實際路型美化」「路型方向依照手繪圖的方向就好」：
-   有座標 → 查實際路型畫上（取消空白底圖）→ 轉圖面方向讓實際道路跟手繪道路同向（草圖不轉）→ 拖底圖讓路口對到手繪路口中心 → 放元件；整批一步復原 */
-const skNm=v=>fullHalf(v).replace(/\s/g,"").replace(/台/g,"臺").replace(/[一二三四五六七八九十\d]+段$/,"");
-const skNmEq=(a,b)=>{ a=skNm(a); b=skNm(b); if(!a||!b) return null; return a===b||(/^\d/.test(a)&&b.endsWith(a))||(/^\d/.test(b)&&a.endsWith(b)); };
-function skPlaceQ(plan){ const p=String(plan.place||"").replace(/[（(].*$/,"").replace(/路口$|口$/,"路").replace(/路路$/,"路");
-  const first=p.split(/[、,，\/／與和及&＆]/).map(v=>v.trim()).filter(Boolean)[0]||(plan.roads.find(r=>r.name)||{}).name||"";
-  const d=state.draft; return [d&&d.district||"", first].join(" ").trim(); }
-function skRotFit(sr,arms){   // sr：手繪道路 {name,ang 頁面上順時針角度}；arms：實際道路 {name,bearing}。找圖面方向 r 讓 bearing+r ≈ ang
-  sr=sr.filter(r=>isFinite(r.ang)); arms=(arms||[]).filter(a=>isFinite(a.bearing)); if(!sr.length||!arms.length) return null;
-  const dif=(x,y)=>{ const v=Math.abs((((x-y)%360)+540)%360-180); return v; };
-  const pen=(i,j)=>{ const e=skNmEq(sr[i].name,arms[j].name); return e===false?30:0; };
-  const match=r=>sr.map((s,i)=>{ let bj=-1, bc=1e9; arms.forEach((a,j)=>{ const c=dif(a.bearing+r,s.ang)+pen(i,j); if(c<bc){ bc=c; bj=j; } }); return {i,j:bj,c:bc,d:dif(arms[bj].bearing+r,s.ang)}; });
-  let best=null; sr.forEach(s=>arms.forEach(a=>{ const r=s.ang-a.bearing, m=match(r), c=m.reduce((t,x)=>t+x.c,0)/m.length; if(!best||c<best.c) best={r,c,m}; }));
-  // 用配對好的道路取角度差的圓周平均再細修一次
-  let sx=0, sy=0; best.m.forEach(x=>{ const t=(sr[x.i].ang-arms[x.j].bearing)*Math.PI/180; sx+=Math.sin(t); sy+=Math.cos(t); });
-  const r2=Math.atan2(sx,sy)*180/Math.PI, m2=match(r2);
-  return {rot:norm360(r2), err:m2.reduce((t,x)=>t+x.d,0)/m2.length, named:m2.filter(x=>skNmEq(sr[x.i].name,arms[x.j].name)===true).length};
-}
-async function skApply(d,plan,pick){
-  histTrack(); const pre=hist.cur, und0=hist.undo.slice(), msg=[]; state.skPend=null; state.skNote=null; state.skAi=1; skRefresh();
+/* kani 12/22「依照手繪圖畫線就好」（取代「依照實際路型美化」）：照手繪圖畫道路線、放元件，不定位、不查實際路型、不轉方向；整批一步復原 */
+async function skApply(d,plan){
+  histTrack(); const pre=hist.cur, und0=hist.undo.slice(), msg=[]; state.skNote=null; state.skAi=1; skRefresh();
   try{
-    if(pick){ d.lat=+(+pick.lat).toFixed(6); d.lng=+(+pick.lon).toFixed(6); delete d.center; delete d.rotDeg; delete d.mapOff; geoFill(d, boxPt(d)||d); }
-    if(plan.v7&&!String(d.name||"").trim()&&plan.place) d.name=plan.place;
-    if(!plan.v7) msg.push(hasCoord(d)?"Apps Script 還是第 6 版，路型照畫但不會轉成手繪方向":"Apps Script 還是第 6 版，不會依路口名稱定位、畫路型；請把測試版連線改到第 7 版的測試用總表");
-    if(hasCoord(d)&&!IN_ARTIFACT){   // kani 12/22「路型沒有跟著畫」：有座標就畫實際路型，不管 Apps Script 是第幾版
-      const had=Array.isArray(d.arms)&&d.arms.length&&d.roadAuto; delete d.blankBase;
-      if(!had){ toast("🛣️ 查實際路型中…"); await autoRoads(d); }
-      if(!(Array.isArray(d.arms)&&d.arms.length)){ d.blankBase=1; msg.push("查不到實際路型，底圖維持空白"); }
-      else if(plan.v7&&plan.fixed&&plan.roads.length){
-        const f=skRotFit(plan.roads,d.arms);
-        if(f&&f.err<=25){ const r=norm360(f.rot); if(r) d.rotDeg=r; else delete d.rotDeg; msg.push(`圖面方向已轉成跟手繪圖一樣（${r}°${f.named?`，${f.named} 條路名對上`:""}）`); }
-        else msg.push("手繪道路方向跟實際路型對不起來，方向沒有改；可在圖面分頁自己轉");
-      }
-    }
+    if(!String(d.name||"").trim()&&plan.place) d.name=plan.place;
+    if(plan.hasL){ if(plan.lines.length){ d.skLines=plan.lines; msg.push(`照手繪圖畫了 ${plan.lines.length} 條道路線`); } else msg.push("沒有辨識到道路線"); }
+    else state.skNote={site:d.id,text:"⚠️ 這次連到的 Apps Script 是舊版，只能放元件、不會畫道路線。要更新到第 8 版（貼新版程式碼、部署新版本）。"};
     refreshEditorBits();
-    if(plan.fixed&&plan.C&&hasCoord(d)&&!d.blankBase&&state.lastL){   // 拖底圖：把實際路口移到手繪路口中心（元件、草圖都不動）
-      const L=state.lastL, o=d.mapOff||{e:0,n:0}, lim=mapOffLim(L.mPerIn);
-      const e=(+o.e||0)+(plan.C.x-L.rcx)*L.mPerIn, n=(+o.n||0)+(plan.C.y-L.rcy)*L.mPerIn, c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
-      const ne={e:c(e),n:c(n)}; if(ne.e||ne.n) d.mapOff=ne; else delete d.mapOff;
-      if(ne.e!==Math.round(e*10)/10||ne.n!==Math.round(n*10)/10) msg.push("手繪路口離圖面中心太遠，底圖只移到上限，請用「🗺️ 拖底圖」再對一下");
-      refreshEditorBits();
-    }
     let n=0, skip=plan.skip||0;
     for(const x of plan.devs){
       const t=x.t, dev={id:uid(),type:t[0],corner:"NE",ai:1};
@@ -3797,11 +3755,9 @@ async function skApply(d,plan,pick){
       if(!skPlace(dev,x.p)){ skip++; continue; } n++;
       if(rp){ const r=d.devices.find(v=>v.type==="range"&&v.cam===dev.id); if(r){ if(x.ell) r.ell=x.ell; skPlace(r,rp); } }
     }
-    scheduleSave(); if(pre!=null&&hist.cur!==pre){ hist.undo=und0.concat([pre]); if(hist.undo.length>60) hist.undo.shift(); hist.redo=[]; hist.cur=draftJson(); hist.t=Date.now(); histBtns(); }   // 整批一步復原（含座標、路型、方向、拖底圖）
-    if(!plan.v7&&!hasCoord(d)) state.skNote={site:d.id,text:"⚠️ 這次連到的 Apps Script 還是第 6 版，只能放元件：不會讀表頭路口名稱定位，也不會畫實際路型、轉方向。請到「⚙️ 設定／檢查雲端連線」改填第 7 版（測試用總表）的網址和驗證碼，按「儲存並測試」，再按上方 ↩️ 復原這批元件、重新按「🤖 AI 自動辨識」（不復原會重複放元件）。"};
-    else if(plan.v7&&!hasCoord(d)) state.skNote={site:d.id,text:"⚠️ 這個路口還沒有座標，所以沒有畫實際路型。到「📍 資料」定位（GPS／貼座標／地址）後，按上方 ↩️ 復原這批元件、再按一次「🤖 AI 自動辨識」，就會畫路型並轉成手繪方向。"};
+    scheduleSave(); if(pre!=null&&hist.cur!==pre){ hist.undo=und0.concat([pre]); if(hist.undo.length>60) hist.undo.shift(); hist.redo=[]; hist.cur=draftJson(); hist.t=Date.now(); histBtns(); }   // 整批一步復原（含道路線、元件）
     renderEditor();   // 方向、拖底圖的數字也要更新
-    toast((n?`🤖 放了 ${n} 個元件${skip?`（略過 ${skip} 個）`:""}`:"沒有辨識到元件，可改用手動拖曳")+(msg.length?"；"+msg.join("；"):"")+(n?"。不對可按上方 ↩️ 復原整批取消":""),8000);
+    toast((n?`🤖 放了 ${n} 個元件${skip?`（略過 ${skip} 個）`:""}`:"沒有辨識到元件，可改用手動拖曳")+(msg.length?"；"+msg.join("；"):"")+(n||plan.lines.length?"。不對可按上方 ↩️ 復原整批取消":""),8000);
   }finally{ state.skAi=0; skRefresh(); }
 }
 function skPlace(dev,p){   // 用現有「拖曳新增」的放法：先畫出來，再把元件中心移到頁面座標 p
@@ -3933,9 +3889,7 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
     if(a==="cancel"){ state.skAlign=null; skRefresh(); return; }
     if(a==="frame") return sketchFrame();
     if(a==="ai"){ state.skAdj=null; state.skAlign=null; return sketchAi(); }
-    if(a==="search"){ const q=$("#skPlaceQ"); return addrSearch(q?q.value:"","skAddrRes"); }
-    if(a==="nolocate"){ const p=state.skPend; if(p&&p.site===d.id) return skApply(d,p); return; }
-    if(a==="pendcancel"){ state.skPend=null; state.skAddrRes=null; skRefresh(); return; }
+    if(a==="lineclr"){ if(Array.isArray(d.skLines)){ histTrack(); delete d.skLines; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已清除手繪道路線（可按 ↩️ 復原）"); } return; }
     if(a==="done"){ state.skAdj=null; state.skAlign=null; flushSave(); setTab("map"); refreshEditorBits(); const s5=$("#sec5"); if(s5) s5.scrollIntoView({behavior:"smooth",block:"start"}); return; }   // kani 12/18「畫好就直接進配置圖預覽修改」
     if(a==="adj"){ state.skAlign=null; state.skAdj=state.skAdj===d.id?null:d.id; if(state.skAdj){ state.panMap=false; } refreshEditorBits(); return; }
     if(a==="del"){ if(state.skDel!==d.id){ state.skDel=d.id; skRefresh(); return; } state.skDel=null; state.skAdj=null; state.skAlign=null;
@@ -4294,8 +4248,6 @@ document.addEventListener("click", async e=>{
   }
   if(t.dataset.del){ e.preventDefault(); const x=t.dataset.del; state.draft.devices=state.draft.devices.filter(d=>d.id!==x&&d.cam!==x); scheduleSave(); return renderEditor(); }
   if(t.id==="btnAddr") return addrSearch($("#f-addr").value);
-  if(t.dataset.skpick!==undefined){ const r=((state.skAddrRes||{}).list||[])[+t.dataset.skpick], p=state.skPend, d=state.draft; if(!r||!p||!d||p.site!==d.id) return;
-    state.skAddrRes=null; return skApply(d,p,r); }
   if(t.dataset.addrpick!==undefined){ const r=(state.addrRes||{}).list[+t.dataset.addrpick]; if(!r) return;
     state.draft.lat=+(+r.lat).toFixed(6); state.draft.lng=+(+r.lon).toFixed(6); delete state.draft.center;
     state.coordMsg={kind:"ok",text:`已套用住址搜尋結果：${r.label}（地址定位約到路段或門牌，建議到現場再用 GPS 確認）`}; state.addrRes=null; scheduleSave(); renderEditor(); geoFill(state.draft, boxPt(state.draft)||state.draft); return autoRoads(state.draft); }
@@ -5178,7 +5130,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="131", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="132", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

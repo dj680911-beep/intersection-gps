@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><script>/* 資安 v105：只在 GitHub 版（與本機測試）加內容安全政策，限制程式只能連到下列網站 */(function(h){if(/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(h)){var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="default-src 'self'; script-src 'self' 'unsafe-inline' https://dj680911-beep.github.io; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://dj680911-beep.github.io; font-src 'self' data: https://fonts.gstatic.com https://dj680911-beep.github.io; img-src 'self' data: blob: https:; connect-src 'self' data: blob: https://dj680911-beep.github.io https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org https://api.nlsc.gov.tw https://wmts.nlsc.gov.tw https://maps.nlsc.gov.tw https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://overpass.osm.jp https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";document.head.appendChild(m);}})(location.hostname);</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口繪圖程式（測試版）</title><meta name="claude:search" content="路口監視設備的現場勘查紀錄工具。逐一新增路口，標記機箱、攝影機、介面箱等設備位置，產生 Visio 配置圖與繪圖總表 Excel，並可上傳到雲端資料夾。介面為藍色系的現場筆記本風格，手機與桌面皆可使用，也稱路口繪圖程式。">
+<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8"><script>/* 資安 v105：只在 GitHub 版（與本機測試）加內容安全政策，限制程式只能連到下列網站 */(function(h){if(/(^|\.)github\.io$|^localhost$|^127\.0\.0\.1$/.test(h)){var m=document.createElement("meta");m.httpEquiv="Content-Security-Policy";m.content="default-src 'self'; script-src 'self' 'unsafe-inline' https://dj680911-beep.github.io; script-src-attr 'none'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://dj680911-beep.github.io; font-src 'self' data: https://fonts.gstatic.com https://dj680911-beep.github.io; img-src 'self' data: blob: https://dj680911-beep.github.io https://wmts.nlsc.gov.tw; connect-src 'self' data: blob: https://dj680911-beep.github.io https://script.google.com https://script.googleusercontent.com https://nominatim.openstreetmap.org https://api.nlsc.gov.tw https://wmts.nlsc.gov.tw https://maps.nlsc.gov.tw https://overpass-api.de https://overpass.private.coffee https://overpass.kumi.systems https://overpass.osm.jp https://fonts.googleapis.com https://fonts.gstatic.com; worker-src 'self'; frame-src 'none'; object-src 'none'; base-uri 'none'; form-action 'self'";document.head.appendChild(m);}})(location.hostname);</script><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#1E4F8F"><style>:root{color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style></head><body><title>路口繪圖程式（測試版）</title><meta name="claude:search" content="路口監視設備的現場勘查紀錄工具。逐一新增路口，標記機箱、攝影機、介面箱等設備位置，產生 Visio 配置圖與繪圖總表 Excel，並可上傳到雲端資料夾。介面為藍色系的現場筆記本風格，手機與桌面皆可使用，也稱路口繪圖程式。">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500&display=swap">
@@ -350,6 +350,7 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
       <button class="btn span2" id="btnPreload" type="button" title="有網路時先把清單路口的路型、底圖、門牌抓好，到現場訊號差也很快">📶 出發前預載（路型／底圖／門牌）</button>
     </div>
     <p class="hint" id="upMsg" hidden style="margin:0;font-size:12px"></p>
+    <p class="hint" id="bkMsg" hidden style="margin:0;font-size:12px;color:var(--danger,#B42318)"></p>
     <div class="actions three">
       <button class="btn small ghost" id="btnBackup" type="button">匯出資料備份</button>
       <label class="btn small ghost" for="f-import">匯入資料備份</label>
@@ -449,8 +450,11 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
  *   想換一組：在指令碼屬性刪掉 TOKEN，再執行一次 testDrive。
  * 【v6 測試版】手寫匯入「🤖 AI 自動辨識」：指令碼屬性新增「CLAUDE_API_KEY」＝Claude（Anthropic）API 金鑰（不寫在程式裡）。
  *   只收裁切後的繪圖區圖片、轉給 Claude 辨識後回傳元件清單；不存圖、不寫試算表。
+ *   每天最多辨識 100 次（避免費用失控）；要調整就在指令碼屬性新增「AI_DAILY_MAX」＝次數。
+ * 【v9】寫入改成「只動這次上傳的路口那幾列」：不再先清空整張表，你自己加的欄位、公式、右側備註都會保留；
+ *   資料不合格的路口只略過那一個，其他照常寫入。
  */
-var VERSION = 8;                             // 工具用來確認程式碼是不是最新版（6：測試版手寫 AI 辨識；7：路名方向；8：照手繪圖描道路線）
+var VERSION = 9;                             // 工具用來確認程式碼是不是最新版（6：測試版手寫 AI 辨識；7：路名方向；8：照手繪圖描道路線；9：安全寫入、保留自訂欄、AI 每日上限）
 var SHEET = '工作表1';                       // 總表工作表名稱（找不到時用第一個工作表）
 var KEY_HDR = '路口識別碼（自動，勿改）';     // 工具自動使用，請勿修改
 var FOLDER_NAME = '路口繪圖資料';            // 沒設定 FOLDER_ID 時自動建立的資料夾名稱
@@ -495,6 +499,8 @@ function sameStr_(a, b) {                     // 逐字比對，不提早結束
 }
 // 以 = + - @ 開頭的文字會被試算表當成公式執行，前面加 ' 當成純文字
 function safe_(v) { return (typeof v === 'string' && /^[=+\-@\t\r]/.test(v)) ? "'" + v : v; }
+// v9：含數字的文字（桿號 0123、編號 12-3）前面加 '，避免被試算表自動改成數字或日期
+function text_(v) { return (typeof v === 'string' && v && v.charAt(0) !== "'" && (/[0-9]/.test(v) || /^(true|false)$/i.test(v))) ? "'" + v : safe_(v); }
 
 function testDrive() {
   Logger.log('驗證碼（貼到工具的「驗證碼」欄）：' + token_());
@@ -506,114 +512,173 @@ function testDrive() {
 
 function norm_(h) { return String(h || '').replace(/\s+/g, ''); }
 
+var BAD_TOKEN = '驗證碼不對，已拒絕（請到「⚙️ 設定／檢查雲端連線」貼上正確的驗證碼）';
 function doPost(e) {
-  var p0 = null; try { p0 = JSON.parse(e.postData.contents); } catch (e0) {}
-  if (p0 && p0.recognize) {                         // v6：AI 辨識不碰試算表，不用等鎖（辨識要 20–60 秒）
-    var tk0 = PropertiesService.getScriptProperties().getProperty('TOKEN');
-    if (!tk0 || !sameStr_(p0.token, tk0)) return out_({ ok: false, version: VERSION, badToken: true, error: '驗證碼不對，已拒絕（請到「⚙️ 設定／檢查雲端連線」貼上正確的驗證碼）' });
-    try { return out_(recognize_(p0)); } catch (e1) { return out_({ ok: false, version: VERSION, error: '辨識失敗，請再試一次' }); }
+  // v9：先看格式和驗證碼，通過才排隊等鎖（沒有驗證碼的請求不會卡住正常上傳）
+  var p = null; try { p = JSON.parse(e.postData.contents); } catch (e0) {}
+  if (!p || typeof p !== 'object') return out_({ ok: false, version: VERSION, error: '資料格式不對' });
+  var tk = PropertiesService.getScriptProperties().getProperty('TOKEN');
+  if (!tk) return out_({ ok: false, version: VERSION, error: '還沒產生驗證碼：請在 Apps Script 編輯器選 testDrive 按 ▶ 執行一次，把執行紀錄裡的驗證碼貼到工具' });
+  if (typeof p.token !== 'string' || !sameStr_(p.token, tk)) return out_({ ok: false, version: VERSION, badToken: true, error: BAD_TOKEN });
+  if (p.recognize) {                                // AI 辨識不碰試算表，不用等鎖（辨識要 20–60 秒）
+    try { return out_(recognize_(p)); } catch (e1) { console.error(e1); return out_({ ok: false, version: VERSION, error: '辨識失敗，請再試一次' }); }
   }
   var lock = LockService.getScriptLock();
-  lock.waitLock(30000);
+  if (!lock.tryLock(30000)) return out_({ ok: false, version: VERSION, busy: true, error: '另一筆上傳還在進行，請稍後再試' });
   try {
-    var p = JSON.parse(e.postData.contents);
-    var tk = PropertiesService.getScriptProperties().getProperty('TOKEN');
-    if (!tk) return out_({ ok: false, version: VERSION, error: '還沒產生驗證碼：請在 Apps Script 編輯器選 testDrive 按 ▶ 執行一次，把執行紀錄裡的驗證碼貼到工具' });
-    if (!p || !sameStr_(p.token, tk)) return out_({ ok: false, version: VERSION, badToken: true, error: '驗證碼不對，已拒絕（請到「⚙️ 設定／檢查雲端連線」貼上正確的驗證碼）' });
-    if (p.upload) {                                 // 一鍵上傳：檔案存進雲端資料夾
-      var fd;
-      try { fd = folder_(); }
-      catch (e2) { return out_({ ok: false, version: VERSION, error: '打不開雲端資料夾（' + String(e2 && e2.message || e2) + '）。請在 Apps Script 編輯器執行一次 testDrive 授權，或檢查指令碼屬性 FOLDER_ID。' }); }
-      var list = p.upload.files;
-      if (!Array.isArray(list) || !list.length || list.length > 20) return out_({ ok: false, version: VERSION, error: '上傳內容格式不對' });
-      for (var j = 0; j < list.length; j++) {             // 先全部檢查，再寫入
-        var f0 = list[j];
-        if (!f0 || !TYPES[f0.mime]) return out_({ ok: false, version: VERSION, error: '不接受這種檔案類型：' + String(f0 && f0.mime).slice(0, 60) });
-        if (typeof f0.b64 !== 'string' || !/^[A-Za-z0-9+\/=]+$/.test(f0.b64)) return out_({ ok: false, version: VERSION, error: '檔案內容格式不對：' + String(f0.name).slice(0, 60) });
-        if (f0.b64.length * 3 / 4 > MAX_BYTES) return out_({ ok: false, version: VERSION, error: '檔案超過 20MB：' + String(f0.name).slice(0, 60) });
-      }
-      var urls = list.map(function (f) {
-        return fd.createFile(Utilities.newBlob(Utilities.base64Decode(f.b64), f.mime, cleanName_(f.name, f.mime))).getUrl();
-      });
-      return out_({ ok: true, version: VERSION, files: urls, folderUrl: fd.getUrl() });
-    }
-    var sh = sheet_(), ssUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
-    if (!sh) return out_({ ok: false, error: '找不到工作表' });
-    if (p.ping) {
-      var drive = '', driveErr = '', folderUrl = '';
-      try { var fp = folder_(); drive = fp.getName(); folderUrl = fp.getUrl(); } catch (e3) { driveErr = String(e3 && e3.message || e3); }
-      return out_({ ok: true, ping: true, version: VERSION, sheet: SpreadsheetApp.getActiveSpreadsheet().getName(), sheetUrl: ssUrl, drive: drive, folderUrl: folderUrl, driveErr: driveErr });
-    }
-    // 寫入前檢查格式
-    if (!Array.isArray(p.headers) || !p.headers.length || p.headers.length > 200 || !p.headers.every(function (h) { return typeof h === 'string' && h.length <= 60; }))
-      return out_({ ok: false, error: '標題格式不對' });
-    if (!Array.isArray(p.sites || []) || !Array.isArray(p.remove || [])) return out_({ ok: false, error: '資料格式不對' });
-    var badSite = (p.sites || []).some(function (s) {
-      return !s || !/^[\w-]{1,80}$/.test(String(s.id)) || !Array.isArray(s.rows) || s.rows.length > 200 ||
-        s.rows.some(function (r) { return !Array.isArray(r) || r.length > p.headers.length || r.some(function (v) { return v !== null && typeof v === 'object' || String(v).length > 2000; }); });
-    });
-    if (badSite || (p.remove || []).some(function (id) { return !/^[\w-]{1,80}$/.test(String(id)); })) return out_({ ok: false, error: '路口資料格式不對，已拒絕寫入' });
-
-    // 空白試算表：第 2 列自動寫入標題
-    if (sh.getLastRow() < 2 || sh.getRange(2, 1, 1, sh.getMaxColumns()).getValues()[0].every(function (v) { return v === '' || v === null; })) {
-      if (sh.getMaxColumns() < p.headers.length + 1) sh.insertColumnsAfter(sh.getMaxColumns(), p.headers.length + 1 - sh.getMaxColumns());
-      sh.getRange(2, 1, 1, p.headers.length + 1).setValues([p.headers.concat([KEY_HDR])]).setFontWeight('bold');
-    }
-
-    // where each column sits now (by row-2 header name; repeated names such as Y北緯 matched in order)
-    var hd = sh.getRange(2, 1, 1, sh.getMaxColumns()).getValues()[0].map(function (v) { return String(v || '').trim(); });
-    var key = hd.indexOf(KEY_HDR);
-    if (key < 0) {
-      var last = hd.length; while (last > 0 && !hd[last - 1]) last--;
-      key = last;
-      if (sh.getMaxColumns() < key + 1) sh.insertColumnsAfter(sh.getMaxColumns(), key + 1 - sh.getMaxColumns());
-      sh.getRange(2, key + 1).setValue(KEY_HDR);
-    }
-    var seen = {}, map = (p.headers || []).map(function (h) {
-      var n = norm_(h), k = seen[n] = (seen[n] || 0) + 1, c = 0;
-      for (var i = 0; i < hd.length; i++) if (norm_(hd[i]) === n && ++c === k) return i;
-      return -1;
-    });
-    var num = -1; hd.forEach(function (h, i) { if (num < 0 && norm_(h) === '編號') num = i; });
-    var width = key + 1; map.forEach(function (i) { if (i + 1 > width) width = i + 1; });
-
-    var incoming = {}, order = [];
-    (p.sites || []).forEach(function (s) {
-      var id = String(s.id);
-      incoming[id] = (s.rows || []).map(function (r) {
-        var a = []; for (var i = 0; i < width; i++) a.push('');
-        map.forEach(function (ci, i) { if (ci >= 0 && r[i] !== null && r[i] !== undefined && r[i] !== '') a[ci] = safe_(r[i]); });
-        a[key] = id;
-        return a;
-      });
-      order.push(id);
-    });
-    var removed = {};
-    (p.remove || []).forEach(function (id) { removed[String(id)] = true; });
-
-    var lastRow = Math.max(sh.getLastRow(), 2);
-    var old = lastRow >= 3 ? sh.getRange(3, 1, lastRow - 2, width).getValues() : [];
-    var outRows = [], done = {};
-    old.forEach(function (r) {
-      var id = String(r[key] || '');
-      if (id && (incoming[id] || removed[id])) {
-        if (incoming[id] && !done[id]) { outRows = outRows.concat(incoming[id]); done[id] = true; }
-        return;                                   // drop the old rows of this 路口
-      }
-      if (r.some(function (v) { return v !== '' && v !== null; })) outRows.push(r.map(safe_));
-    });
-    order.forEach(function (id) { if (!done[id]) outRows = outRows.concat(incoming[id]); });
-    if (num >= 0) outRows.forEach(function (r, i) { r[num] = i + 1; });   // 有「編號」欄才逐列編號
-
-    if (old.length) sh.getRange(3, 1, old.length, width).clearContent();
-    if (outRows.length) sh.getRange(3, 1, outRows.length, width).setValues(outRows);
-    return out_({ ok: true, version: VERSION, rows: outRows.length, sheetUrl: ssUrl });
+    if (p.upload) return out_(upload_(p.upload));
+    if (p.ping) return out_(ping_());
+    return out_(writeSites_(p));
   } catch (err) {
-    console.error(err);                           // 詳細原因只留在 Apps Script 執行紀錄
-    return out_({ ok: false, error: '處理失敗，請到 Apps Script「執行作業」查看原因' });
+    console.error(err);                             // 詳細原因只留在 Apps Script 執行紀錄
+    return out_({ ok: false, version: VERSION, error: '處理失敗，請到 Apps Script「執行作業」查看原因' });
   } finally {
     lock.releaseLock();
   }
+}
+
+// 一鍵上傳：檔案存進雲端資料夾
+function upload_(u) {
+  var fd;
+  try { fd = folder_(); }
+  catch (e2) { console.error(e2); return { ok: false, version: VERSION, error: '打不開雲端資料夾。請在 Apps Script 編輯器執行一次 testDrive 授權，或檢查指令碼屬性 FOLDER_ID。' }; }
+  var list = u.files;
+  if (!Array.isArray(list) || !list.length || list.length > 20) return { ok: false, version: VERSION, error: '上傳內容格式不對' };
+  for (var j = 0; j < list.length; j++) {             // 先全部檢查，再寫入
+    var f0 = list[j];
+    if (!f0 || !Object.prototype.hasOwnProperty.call(TYPES, f0.mime)) return { ok: false, version: VERSION, error: '不接受這種檔案類型：' + String(f0 && f0.mime).slice(0, 60) };
+    if (typeof f0.b64 !== 'string' || !/^[A-Za-z0-9+\/=]+$/.test(f0.b64)) return { ok: false, version: VERSION, error: '檔案內容格式不對：' + String(f0.name).slice(0, 60) };
+    if (f0.b64.length * 3 / 4 > MAX_BYTES) return { ok: false, version: VERSION, error: '檔案超過 20MB：' + String(f0.name).slice(0, 60) };
+  }
+  var urls = list.map(function (f) {
+    var name = cleanName_(f.name, f.mime), bytes = Utilities.base64Decode(f.b64);
+    var same = fd.getFilesByName(name);               // v9：斷線重傳時，同檔名同大小就不重複建立
+    while (same.hasNext()) { var x = same.next(); if (x.getSize() === bytes.length) return x.getUrl(); }
+    return fd.createFile(Utilities.newBlob(bytes, f.mime, name)).getUrl();
+  });
+  return { ok: true, version: VERSION, files: urls, folderUrl: fd.getUrl() };
+}
+
+function ping_() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet(), drive = '', driveErr = '', folderUrl = '';
+  if (!sheet_()) return { ok: false, version: VERSION, error: '找不到工作表' };
+  try { var fp = folder_(); drive = fp.getName(); folderUrl = fp.getUrl(); } catch (e3) { console.error(e3); driveErr = '打不開雲端資料夾'; }
+  return { ok: true, ping: true, version: VERSION, sheet: ss.getName(), sheetUrl: ss.getUrl(), drive: drive, folderUrl: folderUrl, driveErr: driveErr };
+}
+
+var ID_RE = /^[\w-]{1,80}$/;
+function siteBad_(s, n) {                             // 一個路口的資料檢查；回傳原因，沒問題回 ''
+  if (!s || !ID_RE.test(String(s.id))) return '識別碼格式不對';
+  if (!Array.isArray(s.rows)) return '資料格式不對';
+  if (s.rows.length > 200) return '超過 200 列';
+  for (var i = 0; i < s.rows.length; i++) {
+    var r = s.rows[i];
+    if (!Array.isArray(r) || r.length > n) return '欄位數不對';
+    for (var j = 0; j < r.length; j++) {
+      if (r[j] !== null && typeof r[j] === 'object') return '欄位格式不對';
+      if (String(r[j]).length > 2000) return '有欄位超過 2000 字';
+    }
+  }
+  return '';
+}
+
+// v9：只動這次上傳的路口。順序＝補列 → 寫值 → 刪多餘的列；中途失敗時，其他路口都還在，重傳一次就會補齊
+function writeSites_(p) {
+  var sh = sheet_(), ssUrl = SpreadsheetApp.getActiveSpreadsheet().getUrl();
+  if (!sh) return { ok: false, version: VERSION, error: '找不到工作表' };
+  if (!Array.isArray(p.headers) || !p.headers.length || p.headers.length > 200 || !p.headers.every(function (h) { return typeof h === 'string' && h.length <= 60; }))
+    return { ok: false, version: VERSION, error: '標題格式不對' };
+  if (!Array.isArray(p.sites || []) || !Array.isArray(p.remove || [])) return { ok: false, version: VERSION, error: '資料格式不對' };
+
+  var skipped = [], want = Object.create(null), order = [];
+  (p.sites || []).forEach(function (s) {
+    var why = siteBad_(s, p.headers.length);
+    if (why) { skipped.push({ id: String(s && s.id || '').slice(0, 80), why: why }); return; }
+    var id = String(s.id); if (!want[id]) order.push(id); want[id] = s.rows;
+  });
+  (p.remove || []).forEach(function (id) {
+    id = String(id); if (!ID_RE.test(id)) { skipped.push({ id: id.slice(0, 80), why: '識別碼格式不對' }); return; }
+    if (!want[id]) order.push(id); want[id] = [];
+  });
+
+  // 空白試算表：第 2 列自動寫入標題
+  if (sh.getLastRow() < 2 || sh.getRange(2, 1, 1, sh.getMaxColumns()).getValues()[0].every(function (v) { return v === '' || v === null; })) {
+    if (sh.getMaxColumns() < p.headers.length + 1) sh.insertColumnsAfter(sh.getMaxColumns(), p.headers.length + 1 - sh.getMaxColumns());
+    sh.getRange(2, 1, 1, p.headers.length + 1).setValues([p.headers.concat([KEY_HDR])]).setFontWeight('bold');
+  }
+  // where each column sits now (by row-2 header name; repeated names such as Y北緯 matched in order)
+  var hd = sh.getRange(2, 1, 1, sh.getMaxColumns()).getValues()[0].map(function (v) { return String(v || '').trim(); });
+  var key = hd.indexOf(KEY_HDR);
+  if (key < 0) {
+    var last = hd.length; while (last > 0 && !hd[last - 1]) last--;
+    key = last;
+    if (sh.getMaxColumns() < key + 1) sh.insertColumnsAfter(sh.getMaxColumns(), key + 1 - sh.getMaxColumns());
+    sh.getRange(2, key + 1).setValue(KEY_HDR);
+  }
+  var seen = Object.create(null), map = p.headers.map(function (h) {
+    var n = norm_(h), k = seen[n] = (seen[n] || 0) + 1, c = 0;
+    for (var i = 0; i < hd.length; i++) if (norm_(hd[i]) === n && ++c === k) return i;
+    return -1;
+  });
+  var num = -1; hd.forEach(function (h, i) { if (num < 0 && norm_(h) === '編號') num = i; });
+
+  // 表格欄 → 資料欄；只寫這些欄，其他欄（自己加的、公式）完全不碰
+  var from = Object.create(null); map.forEach(function (ci, i) { if (ci >= 0 && ci !== key) from[ci] = i; });
+  var cols = Object.keys(from).map(Number).concat([key]).sort(function (a, b) { return a - b; });
+  var segs = []; cols.forEach(function (c) { var g = segs[segs.length - 1]; if (g && g.to === c - 1) g.to = c; else segs.push({ at: c, to: c }); });
+  function cellOf(c, row, id) { if (c === key) return id; var v = row[from[c]]; return v === null || v === undefined ? '' : text_(v); }
+
+  function readKeys() { var n = sh.getLastRow(); return n < 3 ? [] : sh.getRange(3, key + 1, n - 2, 1).getValues().map(function (r) { return String(r[0] || ''); }); }
+  function rowsOf(keys) { var m = Object.create(null); keys.forEach(function (id, i) { if (id && want[id]) (m[id] = m[id] || []).push(i + 3); }); return m; }
+
+  // ① 列數變多的路口：在它最後一列下面補列（由下往上，列號才不會跑掉），先填識別碼
+  var at = rowsOf(readKeys()), grow = [];
+  order.forEach(function (id) { var a = at[id]; if (a && want[id].length > a.length) grow.push({ row: a[a.length - 1], n: want[id].length - a.length, id: id }); });
+  grow.sort(function (a, b) { return b.row - a.row; }).forEach(function (g) {
+    sh.insertRowsAfter(g.row, g.n);
+    var ks = []; for (var i = 0; i < g.n; i++) ks.push([g.id]);
+    sh.getRange(g.row + 1, key + 1, g.n, 1).setValues(ks);
+  });
+
+  // ② 寫值：相鄰的列合成一次寫入；新路口接在最後面
+  if (grow.length) at = rowsOf(readKeys());
+  var put = [], drop = [], next = 3;                  // 新路口接在「識別碼欄以左」最後一列有內容的下面（右側的圖例、勾選框不算）
+  if (sh.getLastRow() >= 3) sh.getRange(3, 1, sh.getLastRow() - 2, key + 1).getValues().forEach(function (r, i) { if (r.some(function (v) { return v !== '' && v !== null; })) next = i + 4; });
+  order.forEach(function (id) {
+    var a = at[id] || [];
+    want[id].forEach(function (r, i) { put.push({ row: i < a.length ? a[i] : next++, id: id, v: r }); });
+    for (var i = want[id].length; i < a.length; i++) drop.push(a[i]);
+  });
+  if (next - 1 > sh.getMaxRows()) sh.insertRowsAfter(sh.getMaxRows(), next - 1 - sh.getMaxRows());
+  put.sort(function (a, b) { return a.row - b.row; });
+  for (var i = 0; i < put.length;) {
+    var j = i + 1; while (j < put.length && put[j].row === put[j - 1].row + 1) j++;
+    var run = put.slice(i, j);
+    segs.forEach(function (g) {
+      sh.getRange(run[0].row, g.at + 1, run.length, g.to - g.at + 1).setValues(run.map(function (x) {
+        var o = []; for (var c = g.at; c <= g.to; c++) o.push(cellOf(c, x.v, x.id)); return o;
+      }));
+    });
+    i = j;
+  }
+
+  // ③ 最後才刪多餘的列（列數變少、或路口已刪除），由下往上、相鄰的一次刪
+  drop.sort(function (a, b) { return b - a; });
+  if (drop.length && sh.getMaxRows() - drop.length < 3) sh.insertRowsAfter(sh.getMaxRows(), 1);   // 試算表不能把標題以下的列全部刪光
+  for (var d = 0; d < drop.length;) {
+    var q = d + 1; while (q < drop.length && drop[q] === drop[q - 1] - 1) q++;
+    sh.deleteRows(drop[q - 1], q - d); d = q;
+  }
+
+  // ④ 有「編號」欄才逐列編號（只編有內容的列）
+  var total = 0, lr = sh.getLastRow();
+  if (lr >= 3) {
+    var all = sh.getRange(3, 1, lr - 2, key + 1).getValues(), nums = all.map(function (r) {
+      return [r.some(function (v, c) { return c !== num && v !== '' && v !== null; }) ? ++total : ''];
+    });
+    if (num >= 0 && nums.some(function (v, i) { return v[0] !== all[i][num]; })) sh.getRange(3, num + 1, nums.length, 1).setValues(nums);
+  }
+  return { ok: true, version: VERSION, rows: total, skipped: skipped, sheetUrl: ssUrl };
 }
 
 function out_(o) {
@@ -651,6 +716,18 @@ var RC_SCHEMA = { type: 'object', additionalProperties: false, required: ['items
   lines: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['pts'], properties: { pts: { type: 'array', items: {
     type: 'object', additionalProperties: false, required: ['x', 'y'], properties: { x: { type: 'number' }, y: { type: 'number' } } } } } } } } };
 
+// v9：每日辨識上限（預設 100 次；指令碼屬性 AI_DAILY_MAX 可調，0＝停用 AI）。用掉一次回 true，超過回 false
+function aiDay_() {
+  var pr = PropertiesService.getScriptProperties(), m = pr.getProperty('AI_DAILY_MAX'), max = m === null || m === '' || !isFinite(+m) ? 100 : +m;
+  var lock = LockService.getScriptLock(), got = lock.tryLock(10000);
+  try {
+    var day = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyyMMdd'), a = String(pr.getProperty('AI_DAY') || '').split(':'), n = a[0] === day ? +a[1] || 0 : 0;
+    if (n >= max) return false;
+    pr.setProperty('AI_DAY', day + ':' + (n + 1));
+    return true;
+  } finally { if (got) lock.releaseLock(); }
+}
+
 function recognize_(p) {
   var key = PropertiesService.getScriptProperties().getProperty('CLAUDE_API_KEY');
   if (!key) return { ok: false, version: VERSION, error: 'Apps Script 還沒放 Claude 金鑰：左側 ⚙️ 專案設定 › 指令碼屬性 › 新增「CLAUDE_API_KEY」，值貼上金鑰，再部署新版本' };
@@ -663,6 +740,7 @@ function recognize_(p) {
   var cache = CacheService.getScriptCache(), ck = 'rc_' + Math.floor(Date.now() / 60000), n = +(cache.get(ck) || 0);
   if (n >= 5) return { ok: false, version: VERSION, error: '一分鐘內辨識太多次，請稍等一下再試' };
   cache.put(ck, String(n + 1), 120);
+  if (!aiDay_()) return { ok: false, version: VERSION, error: '今天的 AI 辨識次數已用完，明天再試（上限可在指令碼屬性 AI_DAILY_MAX 調整）' };
   var body = {
     model: CLAUDE_MODEL, max_tokens: 32000,
     fallbacks: 'default',
@@ -685,6 +763,7 @@ function recognize_(p) {
   if (code === 529 || code >= 500) return { ok: false, version: VERSION, error: 'Claude 服務忙碌，請稍後再試' };
   if (code !== 200 || !j) return { ok: false, version: VERSION, error: 'Claude 回應錯誤（HTTP ' + code + '）' + (j && j.error && j.error.message ? '：' + String(j.error.message).slice(0, 120) : '') };
   if (j.stop_reason === 'refusal') return { ok: false, version: VERSION, error: '這張圖沒有辨識出來，請改用手動拖曳' };
+  if (j.stop_reason === 'schema_enforcement_failed') return { ok: false, version: VERSION, error: '辨識結果格式不對，請再試一次' };
   if (j.stop_reason === 'max_tokens') return { ok: false, version: VERSION, error: '辨識結果太長沒有完成，請再試一次' };
   var txt = (j.content || []).filter(function (b) { return b && b.type === 'text'; }).map(function (b) { return b.text; }).join('');
   var out; try { out = JSON.parse(txt); } catch (e) { return { ok: false, version: VERSION, error: '辨識結果格式不對，請再試一次' }; }
@@ -852,7 +931,6 @@ const fmt6 = v => (v===""||v==null||isNaN(v)) ? "" : Number(v).toFixed(6);
 /* ---------- state & storage ---------- */
 const state = { autoGps:!IN_ARTIFACT, mapMem:{}, sites:[], sel:null, draft:null, dirty:false, q:"", mode:"cam", corner:"NE", db:null, store:"local", confirmDel:false, coordMsg:null };
 const LS_KEY="intersection-beta-sites-v1";
-function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ return []; } }
 /* kani 2026-12-19 復盤①：手機 localStorage 只有約 5MB，路口多了會存不進去（以前失敗也顯示「已存」）。
    現在每次存檔同時寫一份到 IndexedDB（容量大很多）；開啟時兩邊取較新的那份。兩邊都失敗才跳紅字警告。 */
 const LS_T_KEY=LS_KEY+"-t", LOCAL_IDB=LS_KEY+"-idb";
@@ -864,21 +942,73 @@ function localIdb(){
     r.onsuccess=()=>res(r.result); r.onerror=()=>{ localIdbP=null; rej(r.error||new Error("indexedDB")); }; });
 }
 function idbTx(store, mode, fn){ return localIdb().then(db=>new Promise((res,rej)=>{ const tx=db.transaction(store,mode), r=fn(tx.objectStore(store)); let out; if(r) r.onsuccess=()=>{ out=r.result; }; tx.oncomplete=()=>res(out); tx.onerror=tx.onabort=()=>rej(tx.error||new Error("indexedDB")); })); }
-async function localSites(){
-  let ls=null, lt=0; try{ ls=JSON.parse(localStorage.getItem(LS_KEY)||"null"); lt=+localStorage.getItem(LS_T_KEY)||0; }catch(e){}
-  let ix=null; try{ ix=await idbTx("s","readonly",st=>st.get("all")); }catch(e){}
-  if(ix&&typeof ix.json==="string"&&(!Array.isArray(ls)||(+ix.t||0)>lt)){ try{ const a=JSON.parse(ix.json); if(Array.isArray(a)) return a; }catch(e){} }
-  return Array.isArray(ls)?ls:[];
+/* kani 2026-12-23 資安復盤④：同時開兩個分頁時，以前後存的會整份蓋掉先存的。
+   現在存檔前先看手機裡的資料是不是被別的分頁改過；有的話逐一路口比「最後修改時間」合併，再寫回去。
+   diskSync.t＝這一頁最後看到的存檔時間；known＝當時手機裡有哪些路口（用來分辨「別頁刪掉的」和「我新增的」）。 */
+const LS_PART_KEY=LS_KEY+"-p";
+const diskSync={t:0, known:new Map(), idbBad:false};
+const snapSites=list=>new Map(list.map(s=>[s.id,+s.updatedAt||0]));
+function mergeSites(mine, disk, known){   // 同一路口取較新的；一邊刪除時，只有另一邊之後又改過才保留
+  const a=new Map(mine.map(s=>[s.id,s])), b=new Map(disk.filter(s=>s&&s.id).map(s=>[s.id,s])), out=[]; let changed=false;
+  a.forEach((m,id)=>{ const d=b.get(id), mt=+m.updatedAt||0;
+    if(d){ if((+d.updatedAt||0)>mt){ out.push(normalize(d)); changed=true; } else out.push(m); }
+    else if(!known.has(id)||mt>known.get(id)) out.push(m); else changed=true; });
+  b.forEach((d,id)=>{ if(!a.has(id)&&(!known.has(id)||(+d.updatedAt||0)>known.get(id))){ out.push(normalize(d)); changed=true; } });
+  return {list:out.sort((x,y)=>(x.createdAt||0)-(y.createdAt||0)), changed};
 }
-function lsLoad(){ try{ return JSON.parse(localStorage.getItem(LS_KEY)||"[]"); }catch(e){ return []; } }
+async function diskRead(){   // idbOk＝大容量儲存區讀得到（讀不到時不能當作「沒有資料」）
+  let ls=null, lt=0, part=false; try{ ls=JSON.parse(localStorage.getItem(LS_KEY)||"null"); lt=+localStorage.getItem(LS_T_KEY)||0; part=!!localStorage.getItem(LS_PART_KEY); }catch(e){}
+  if(!Array.isArray(ls)) ls=null;
+  let ix=null, il=null, idbOk=false; try{ ix=await idbTx("s","readonly",st=>st.get("all")); idbOk=true; }catch(e){}
+  if(ix&&typeof ix.json==="string"){ try{ const a=JSON.parse(ix.json); if(Array.isArray(a)) il=a; }catch(e){} }
+  const it=il?+ix.t||0:0, t=Math.max(lt,it);
+  if(ls&&il&&part) return {list:mergeSites(ls,il,new Map()).list, t, idbOk};   // 上次讀不到大容量區時存的，內容可能不完整 → 兩邊合併
+  if(il&&(!ls||it>lt)) return {list:il, t, idbOk};
+  return {list:ls||[], t, idbOk};
+}
+async function localSites(){ const r=await diskRead(); const list=r.list.filter(x=>x&&typeof x==="object"); diskSync.t=r.t; diskSync.known=snapSites(list); diskSync.idbBad=!r.idbOk; return list; }
+function takeMerged(m){   // 合併後畫面跟著更新；正在編輯、還沒存的內容不動
+  state.sites=m.list; if(!m.changed) return;
+  const d=state.draft;
+  if(d&&!state.dirty&&!saving){ const f=state.sites.find(x=>x.id===d.id);
+    if(!f){ state.draft=null; state.sel=null; render(); toast("這個路口已在另一個分頁刪除"); return; }
+    if((+f.updatedAt||0)>(+d.updatedAt||0)){ state.draft=normalize(JSON.parse(JSON.stringify(f))); histReset(); render(); toast("這個路口剛在另一個分頁修改過，已換成最新內容"); return; } }
+  renderList();
+}
+let tabBus=null, tabTold=false;
+async function tabPull(){   // 別的分頁存檔了 → 讀進來合併
+  if(state.db) return; const r=await diskRead(); if(state.db||r.t<=diskSync.t) return;
+  const m=mergeSites(state.sites, r.list, diskSync.known); diskSync.t=r.t; diskSync.known=snapSites(r.list.filter(x=>x&&x.id)); takeMerged(m);
+}
+function tabStart(){
+  if(IN_ARTIFACT) return;
+  const tell=()=>{ if(tabTold) return; tabTold=true; toast("這個程式已在另一個分頁開啟：兩邊的修改會自動合併，但同一個路口請只在一個分頁編輯",6000); };
+  if(typeof BroadcastChannel==="function"){ try{ tabBus=new BroadcastChannel(LS_KEY);
+    tabBus.onmessage=e=>{ const k=e.data&&e.data.k; if(k==="hi"){ tabBus.postMessage({k:"here"}); tell(); } else if(k==="here") tell(); else if(k==="saved") tabPull().catch(()=>{}); };
+    tabBus.postMessage({k:"hi"}); }catch(e){ tabBus=null; } }
+  const look=()=>{ if(!document.hidden) tabPull().catch(()=>{}); };   // 從背景切回來再對一次
+  document.addEventListener("visibilitychange",look); window.addEventListener("pageshow",e=>{ if(e.persisted) look(); });
+}
 function lsSave(){
+  let lt=0; try{ lt=+localStorage.getItem(LS_T_KEY)||0; }catch(e){}
+  if(lt>diskSync.t){ let d=null; try{ d=JSON.parse(localStorage.getItem(LS_KEY)||"null"); }catch(e){}
+    if(Array.isArray(d)) takeMerged(mergeSites(state.sites,d,diskSync.known)); }
   let json; try{ json=JSON.stringify(state.sites); }catch(e){ return saveFailed(e); }
-  const t=Date.now(), seq=++idbSeq; let lsOk=false;
-  try{ localStorage.setItem(LS_KEY, json); localStorage.setItem(LS_T_KEY, String(t)); lsOk=true; localSaveBad=false; }catch(e){}
-  idbTx("s","readwrite",st=>st.put({t,json},"all")).then(()=>{
+  const seen=Math.max(diskSync.t,lt), t=Math.max(Date.now(),seen+1), seq=++idbSeq, base=diskSync.known, snap=snapSites(state.sites); let lsOk=false;
+  try{ if(diskSync.idbBad) localStorage.setItem(LS_PART_KEY,"1"); localStorage.setItem(LS_KEY, json); localStorage.setItem(LS_T_KEY, String(t)); lsOk=true; localSaveBad=false; }catch(e){}
+  diskSync.t=t; if(lsOk) diskSync.known=snap;
+  let late=null;   // 大容量區裡有更新的資料（另一個分頁存的，或開啟時沒讀到）→ 在同一次交易裡合併
+  idbTx("s","readwrite",st=>{ const g=st.get("all"); g.onsuccess=()=>{ const ix=g.result; let j=json, tt=t;
+      if(ix&&typeof ix.json==="string"&&((+ix.t||0)>seen||diskSync.idbBad)){ try{ const d=JSON.parse(ix.json); if(Array.isArray(d)){ const m=mergeSites(state.sites,d,diskSync.idbBad?new Map():base); if(m.changed){ late=m; tt=Math.max(t,(+ix.t||0)+1); j=JSON.stringify(m.list); } } }catch(e){} }
+      if(!ix||(+ix.t||0)<=tt) st.put({t:tt,json:j},"all"); if(late) late.t=tt; late&&(late.json=j); }; }).then(()=>{
+    diskSync.idbBad=false;
+    if(late){ diskSync.t=Math.max(diskSync.t,late.t); diskSync.known=snapSites(late.list); try{ localStorage.setItem(LS_KEY,late.json); localStorage.setItem(LS_T_KEY,String(late.t)); }catch(e){} takeMerged(late); }
+    else if(seq===idbSeq) diskSync.known=snap;
+    if(seq===idbSeq){ try{ localStorage.removeItem(LS_PART_KEY); }catch(e){} }
+    if(tabBus) tabBus.postMessage({k:"saved"});
     if(!lsOk&&seq===idbSeq&&localSaveBad){ localSaveBad=false; setSync("ok","已存在這台裝置"); }
     if(!lsOk&&!lsFullWarned){ lsFullWarned=true; toast("資料量變大了，已自動改存到手機的大容量儲存區（資料沒有遺失）"); }
-  }).catch(e=>{ if(!lsOk&&seq===idbSeq) saveFailed(e); });
+  }).catch(e=>{ if(lsOk){ if(tabBus) tabBus.postMessage({k:"saved"}); } else if(seq===idbSeq) saveFailed(e); });
 }
 function saveFailed(e){
   localSaveBad=true;
@@ -890,6 +1020,7 @@ function setSync(kind, text){ if(localSaveBad&&kind!=="err"&&kind!=="busy"){ kin
 
 function normalize(s){
   const r=normalize0(s);
+  r.devices=Array.isArray(r.devices)?r.devices.filter(d=>d&&typeof d==="object"&&!Array.isArray(d)):[];   // 資安復盤⑯：壞掉的設備資料不要讓整份清單打不開
   (r.devices||[]).forEach(d=>{ if(d&&d.type==="range"&&d.rk==="車牌範圍(圓)") d.rk="車牌範圍"; });   // kani 2026-12-17：車牌範圍維持正方形（測試版短暫用過的圓形改回）
   // kani 2026-12-10: I.R／COP／POE SWITCH／4G — one symbol per unit now; old 「數量 N」 becomes N symbols (copies set beside the first)
   if(Array.isArray(r.devices)&&r.devices.some(d=>d&&COUNT_TYPES.includes(d.type)&&(parseInt(d.qty,10)||1)>1)){
@@ -3192,7 +3323,7 @@ async function fxAdd(){
     const g=shots.gen; if(g&&g.files&&g.files.length) np+=await fxSavePhotos(main,g.files,meta);
   } finally { fxDrop({shots}); }
   if(state.draft===d0){ scheduleSave(); fxRender(); }
-  else { const st=state.sites.find(x=>x.id===d0.id); if(st){ devs.forEach(dv=>{ const t=(st.devices||[]).find(x=>x.id===dv.id); if(t){ if(dv.photos) t.photos=dv.photos; if(dv.photoMeta) t.photoMeta=dv.photoMeta; } }); try{ if(state.db) await state.db.collection("sites").doc(st.id).set(JSON.parse(JSON.stringify(st))); else lsSave(); }catch(e){} } }   // 已切到別的路口：直接寫回那個路口
+  else { const st=state.sites.find(x=>x.id===d0.id); if(st){ devs.forEach(dv=>{ const t=(st.devices||[]).find(x=>x.id===dv.id); if(t){ if(dv.photos) t.photos=dv.photos; if(dv.photoMeta) t.photoMeta=dv.photoMeta; } }); st.updatedAt=Date.now(); try{ if(state.db) await state.db.collection("sites").doc(st.id).set(JSON.parse(JSON.stringify(st))); else lsSave(); }catch(e){} } }   // 已切到別的路口：直接寫回那個路口
   toast(`「${no}」${np} 張照片已存好`);
 }
 function fxLocateGroup(no){
@@ -3425,7 +3556,7 @@ function openFxGroupDialog(no,msg){
   const d=state.draft; if(!d) return; const list=fxGrpDevs(d,no); let dlg=$("#fxgDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); } if(!list.length) return;
   const g=k=>String((list.find(x=>x[k])||{})[k]||""), mt=g("mount"), loc=list.filter(isGpsDev), ll=loc.find(hasCoord), gps=!IN_ARTIFACT;
   dlg=document.createElement("dialog"); dlg.id="fxgDlg"; dlg.className="dev-dlg"; dlg.dataset.no=no;
-  dlg.innerHTML=`<form method="dialog" onsubmit="return false">
+  dlg.innerHTML=`<form method="dialog" data-nosubmit>
     <h3 style="margin:0 0 4px">✏️ 附掛位置：${esc(no)}</h3>
     <p class="hint" style="margin:0 0 10px">改完按「完成」就會存檔，圖面跟著更新。點下面的設備可以再改單一設備（方向、照片、刪除）。</p>
     ${msg?`<p class="hint" style="margin:0 0 8px;color:var(--danger,#b3261e)">${esc(msg)}</p>`:""}
@@ -4424,7 +4555,7 @@ function openDevDialog(dev,opt){
   }).join("");
   dlg=document.createElement("dialog"); dlg.id="devDlg"; dlg.dataset.id=dev.id; dlg.className="dev-dlg"; if(edit) dlg.dataset.edit="1";
   const pick=edit&&group.length>1?`<div class="seg" role="group" aria-label="選擇元件" style="margin:0 0 10px;flex-wrap:wrap">${group.map(g=>`<button type="button" data-dlgswitch="${esc(g.id)}" class="${g.id===dev.id?"on":""}">${esc(devLabel(d,g))}</button>`).join("")}</div>`:"";
-  dlg.innerHTML=`<form method="dialog" onsubmit="return false">
+  dlg.innerHTML=`<form method="dialog" data-nosubmit>
     <h3 style="margin:0 0 4px">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`} ${edit?"編輯":"新增"}${esc(TYPES[dev.type].name)}：<span id="dlgTitleLab">${esc(devLabel(d,dev))}</span></h3>
     ${edit?`<p class="hint" style="margin:0 0 10px">改完會直接反映在圖上。要移動、轉向或調大小，按「微調位置／大小」。</p>${pick}`:`<p class="hint" style="margin:0 0 10px">位置：${CORNERS[dev.corner]||""}。填完按「完成」，之後也可以在設備清單裡修改。</p>`}
     <div class="grid">${fields||`<p class="hint">這個設備沒有要填的欄位。</p>`}</div>
@@ -4529,7 +4660,7 @@ document.addEventListener("click", async e=>{
     state.refSel=null; renderEditor(); setTab("field"); return; }
   if(t.id==="btnBackup"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");
-    return offer(`路口資料備份_${stamp()}.json`, await backupJsonFull());
+    await offer(`路口資料備份_${stamp()}.json`, await backupJsonFull()); lsPut(BK_KEY,{t:Date.now()}); keepStorage(); return bkRemind();
   }
   if(t.dataset.tpl){
     const tpl=ROAD_TPL.find(x=>x[0]===t.dataset.tpl), old=armsOf(state.draft), usedI=new Set();
@@ -4615,6 +4746,35 @@ document.addEventListener("toggle", e=>{ const b=e.target.closest&&e.target.clos
 window.addEventListener("pagehide", ()=>{ if(state.dirty) flushSave(); });
 
 /* ---------- backup import (moves records between the phone GPS version and the cloud version) ---------- */
+/* kani 2026-12-23 資安復盤⑤⑯：匯入前先清理格式不對的內容；手機裡比較新的路口先問過再決定要不要覆蓋 */
+const IMP_ID=/^[\w-]{1,80}$/;
+function cleanSite(raw, rep){
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)) return null;
+  const o=JSON.parse(JSON.stringify(raw)), txt=normalize0({}); delete o.map;
+  Object.keys(txt).forEach(k=>{ if(typeof txt[k]==="string"&&k!=="id"&&o[k]!=null&&typeof o[k]==="object"){ o[k]=""; rep.bad++; } });
+  ["createdAt","updatedAt"].forEach(k=>{ if(k in o&&!(typeof o[k]==="number"&&isFinite(o[k]))) delete o[k]; });
+  if(!o.updatedAt) o.updatedAt=1;   // 沒有修改時間 → 當成最舊，不會默默蓋掉手機裡的
+  if(o.updatedAt>Date.now()) o.updatedAt=Date.now();   // 時鐘不準的備份不能永遠被當成最新
+  if(!IMP_ID.test(String(o.id||""))){ o.id=uid(); rep.bad++; } else o.id=String(o.id);
+  if(!Array.isArray(o.devices)){ if(o.devices!=null) rep.bad++; o.devices=[]; }
+  const n=o.devices.length;
+  o.devices=o.devices.filter(d=>d&&typeof d==="object"&&!Array.isArray(d)&&Object.prototype.hasOwnProperty.call(TYPES,d.type)); rep.bad+=n-o.devices.length;
+  o.devices.forEach(d=>{ if(!IMP_ID.test(String(d.id||""))) d.id=uid(); ["kind","pole","place","code","label","text","note","addr","mount","corner"].forEach(k=>{ if(d[k]!=null&&typeof d[k]==="object") delete d[k]; }); });
+  if(o.arms!=null) { if(Array.isArray(o.arms)) o.arms=o.arms.filter(a=>a&&typeof a==="object"); else delete o.arms; }
+  return normalize(o);
+}
+function askImport(newer, total){   // 回傳 keep／over／""（取消）
+  return new Promise(res=>{
+    const dlg=document.createElement("dialog"); dlg.className="dev-dlg"; dlg.id="impDlg"; let ans="";
+    dlg.innerHTML=`<h3 style="margin:0 0 4px">這份備份比手機裡的資料舊</h3><p style="margin:6px 0">備份裡的 ${total} 個路口，有 <b>${newer.length} 個</b>在備份之後又改過：</p>
+      <ul class="bx-list">${newer.slice(0,30).map(s=>`<li>${esc(s.name||"未命名路口")} <small class="hint" style="margin:0">手機修改於 ${esc(new Date(s.updatedAt).toLocaleString("zh-TW",{dateStyle:"short",timeStyle:"short"}))}</small></li>`).join("")}${newer.length>30?`<li>…還有 ${newer.length-30} 個</li>`:""}</ul>
+      <div style="display:grid;gap:8px;margin-top:12px"><button class="btn primary" type="button" data-imp="keep">保留手機較新的，只匯入其他的</button><button class="btn" type="button" data-imp="over">全部用備份覆蓋</button><button class="btn ghost" type="button" data-imp="">取消匯入</button></div>`;
+    document.body.appendChild(dlg);
+    const done=()=>{ dlg.remove(); res(ans); };
+    dlg.addEventListener("click",e=>{ const b=e.target.closest("[data-imp]"); if(!b) return; ans=b.dataset.imp; try{ dlg.close(); }catch(x){ done(); } });
+    dlg.addEventListener("close",done,{once:true}); dlg.showModal();
+  });
+}
 async function importBackup(file){
   if(!file) return;
   if(/\.xlsx$/i.test(file.name||"")){ try{ await importXlsx(file); }catch(e){ toast("Excel 匯入失敗："+(e.message||e)); } const inp=document.getElementById("f-import"); if(inp) inp.value=""; return; }
@@ -4622,19 +4782,24 @@ async function importBackup(file){
   let photos=null;
   try{ const j=JSON.parse(await file.text()); list=Array.isArray(j)?j:j.sites; if(!Array.isArray(list)) throw 0; photos=j.photos; }
   catch(e){ return toast("這不是路口資料備份檔"); }
+  { const inp=document.getElementById("f-import"); if(inp) inp.value=""; }
+  if(state.dirty) await flushSave();
+  const rep={bad:0}; const total=list.length; list=list.map(x=>cleanSite(x,rep)).filter(Boolean); rep.bad+=total-list.length;
+  const curOf=id=>state.sites.find(x=>x.id===id), same=(a,b)=>JSON.stringify(a,Object.keys(a).sort())===JSON.stringify(b,Object.keys(b).sort())&&JSON.stringify(a.devices)===JSON.stringify(b.devices);
+  const newer=list.filter(s=>{ const c=curOf(s.id); return c&&(+c.updatedAt||0)>(+s.updatedAt||0)&&!same(c,s); }); let kept=0;
+  if(newer.length){ const a=await askImport(newer.map(s=>curOf(s.id)), list.length); if(!a) return toast("已取消匯入，資料沒有變動");
+    if(a==="keep"){ kept=newer.length; list=list.filter(s=>!newer.includes(s)); } else newer.forEach(s=>{ s.updatedAt=Date.now(); }); }
   const np=await importPhotos(photos);
   let n=0;
-  for(const raw of list){
-    if(!raw||typeof raw!=="object") continue;
-    const site=normalize(JSON.parse(JSON.stringify(raw))); delete site.map;
-    const i=state.sites.findIndex(x=>x.id===site.id); if(i>=0) state.sites[i]=site; else state.sites.push(site);
+  for(const site of list){
+    const i=state.sites.findIndex(x=>x.id===site.id); if(i>=0&&(+state.sites[i].updatedAt||0)>site.updatedAt){ n++; continue; }   // 內容一樣，手機的時間較新 → 不動
+    if(i>=0) state.sites[i]=site; else state.sites.push(site);
     try{ if(state.db) await state.db.collection("sites").doc(site.id).set(site); n++; }catch(e){}
   }
   if(!state.db) lsSave();
-  list.forEach(raw=>{ if(raw&&raw.id) queueCloud(raw.id); });
+  list.forEach(s=>queueCloud(s.id));
   if(state.draft){ const cur=state.sites.find(x=>x.id===state.draft.id); if(cur&&list.some(r=>r&&r.id===cur.id)){ clearTimeout(saveTimer); state.dirty=false; state.draft=normalize(JSON.parse(JSON.stringify(cur))); } }   // the open 路口 shows the imported data instead of saving its old copy over it
-  sortSites(); render(); toast(`已匯入 ${n} 個路口${np?`、${np} 張照片`:""}`);
-  const inp=document.getElementById("f-import"); if(inp) inp.value="";
+  sortSites(); render(); toast(`已匯入 ${n} 個路口${np?`、${np} 張照片`:""}${kept?`；保留手機較新的 ${kept} 個`:""}${rep.bad?`；略過 ${rep.bad} 筆格式不對的內容`:""}`,5000);
 }
 
 /* ---------- base map upload ---------- */
@@ -4656,6 +4821,7 @@ async function handleMapFile(file){
   }catch(e){ toast(e.message||"底圖加入失敗"); }
   if(state.draft&&state.draft.id===site.id) renderEditor();
 }
+document.addEventListener("submit", e=>{ if(e.target.matches&&e.target.matches("[data-nosubmit]")) e.preventDefault(); });
 document.addEventListener("change", e=>{
   if(e.target.id==="f-map") return handleMapFile(e.target.files&&e.target.files[0]);
   if(e.target.id==="f-autogps"){ state.autoGps=e.target.checked; return; }
@@ -4683,7 +4849,7 @@ async function gasPost(url, payload, token){
   catch(e){ throw new Error("Google 沒有回應（多半是「誰可以存取」不是「所有人」、還沒授權，或網址不對）。請按「⚙️ 設定／檢查雲端連線」→「儲存並測試」看是哪一步"); }
   let j=null; try{ j=await r.json(); }catch(e){}
   if(!j) throw new Error(r.ok?"Apps Script 回應看不懂（請確認「誰可以存取」選「所有人」，並在編輯器執行一次 testDrive 授權）":"Google 回應錯誤 HTTP "+r.status);
-  if(!j.ok) throw new Error(j.error||"試算表拒絕寫入");
+  if(!j.ok){ const e=new Error(j.error||"試算表拒絕寫入"); e.noRetry=!!j.badToken||/驗證碼/.test(j.error||""); throw e; }
   if(j.sheetUrl||j.folderUrl){ const c=gasCfg(); if(c.url===url){ if(/^https:\/\//.test(j.sheetUrl||"")) c.sheetUrl=j.sheetUrl; if(/^https:\/\//.test(j.folderUrl||"")) c.folderUrl=j.folderUrl; gasPut(c); } }   // remember where THIS user's data lives
   return j;
 }
@@ -4712,10 +4878,13 @@ function renderDiag(list){
   if(list) el.innerHTML=list.map(x=>`<li class="${x.ok?"":"bad"}"><span>${x.ok?"✅":"❌"}</span><b>${esc(x.t)}</b><small>${esc(x.h)}</small></li>`).join("");
 }
 function cloudRows(site){ return siteRows([site],"cam").rows.map(r=>r.map((v,i)=>v==null?"":i===COL.AB&&/^\d{2,3}\/\d/.test(v)?"'"+v:typeof v==="string"&&/^[=+\-@\t\r]/.test(v)?"'"+v:v)); }   // 資安 v105：= + - @ 開頭當純文字，避免變成公式   // the leading ' keeps Google Sheets from turning 115/12/02 into a date
-let gasTimer=null, gasBusy=false;
+let gasTimer=null, gasBusy=false, gasFail=0;
+/* kani 2026-12-23 資安復盤⑩：一個路口的資料有問題，只略過那一個，其他照常寫入總表 */
+const GAS_MAXSITES=200;
+function rowsBad(id, rows){ if(!IMP_ID.test(String(id))) return "識別碼格式不對"; if(rows.length>200) return "攝影機超過 200 支"; const j=rows.reduce((a,r)=>a>=0?a:r.findIndex(v=>String(v==null?"":v).length>2000),-1); return j>=0?`「${HEADERS[j]||"某一欄"}」超過 2000 字`:""; }
 /* the cloud (Claude) version writes straight into 繪圖總表 through the viewer's Google Sheets connector */
 /* kani 2026-12-02: other people must not write into kani's 繪圖總表 / folder — each viewer picks their own (kept privately per person) */
-const OWNER_LOC={sheetId:"1nKfNnVmgw2iVCpK-fbWl01qD2FaMsIojruRED776qQM", gid:0, tab:"工作表1", folderId:"1xLpeszrOQDr5PoFmCJVYh2t1y57mBjga"};
+// 資安復盤⑮（kani 2026-12-23）：程式是公開的，不再寫入任何試算表／資料夾 ID；每個人（包含擁有者）都用自己在「📁 存放位置」存的
 let LOC={sheetId:"", gid:0, tab:"工作表1", folderId:""}, locDoc=null, locReady=!IN_ARTIFACT;
 const sheetUrlOf=()=>IN_ARTIFACT?(LOC.sheetId?`https://docs.google.com/spreadsheets/d/${LOC.sheetId}/edit#gid=${LOC.gid}`:""):(gasCfg().sheetUrl||"");
 const folderUrlOf=()=>IN_ARTIFACT?(LOC.folderId?`https://drive.google.com/drive/folders/${LOC.folderId}`:""):(gasCfg().folderUrl||"");
@@ -4786,19 +4955,21 @@ function queueCloud(id, op){
 async function pushCloud(){
   clearTimeout(gasTimer);
   const c=gasCfg(); if(!cloudOn(c)||gasBusy) return;
-  const pend=Object.assign({},c.pending), ids=Object.keys(pend); if(!ids.length) return renderCloud();
+  const pend=Object.assign({},c.pending), ids=Object.keys(pend).slice(0,GAS_MAXSITES); if(!ids.length) return renderCloud();   // 分批，避免一次太多超過 Google 的時間限制
   if(navigator.onLine===false){ state.cloudErr="目前沒有網路，恢復連線後會自動上傳。"; return renderCloud(); }
   gasBusy=true; state.cloudErr=null; renderCloud();
   let ok=false;
   try{
-    const sites=[], remove=[];
-    ids.forEach(id=>{ const st=state.sites.find(x=>x.id===id); if(pend[id]==="del") remove.push(id); else if(st) sites.push({id, rows:cloudRows(st)}); });
-    if(IN_ARTIFACT) await sheetDirect(sites, remove); else await gasPost(c.url,{headers:HEADERS, sites, remove});
-    const c2=gasCfg(); ids.forEach(id=>{ if(c2.pending[id]===pend[id] && (pend[id]==="del"||state.sites.some(x=>x.id===id))) delete c2.pending[id]; }); c2.lastOk=Date.now(); gasPut(c2);
-    ok=true; if(!state.dirty) setSync("ok","已存檔並上傳雲端總表");
+    const sites=[], remove=[], skip={};
+    ids.forEach(id=>{ const st=state.sites.find(x=>x.id===id); if(pend[id]==="del") remove.push(id); else if(st){ const rows=cloudRows(st), why=rowsBad(id,rows); if(why) skip[id]=why; else sites.push({id, rows}); } });
+    if(IN_ARTIFACT) await sheetDirect(sites, remove); else if(sites.length||remove.length){ const j=await gasPost(c.url,{headers:HEADERS, sites, remove}); (Array.isArray(j.skipped)?j.skipped:[]).forEach(x=>{ if(x&&pend[x.id]) skip[x.id]=String(x.why||"資料格式不對").slice(0,60); }); }
+    const c2=gasCfg(); ids.forEach(id=>{ if(c2.pending[id]===pend[id] && (pend[id]==="del"||state.sites.some(x=>x.id===id))) delete c2.pending[id]; }); c2.lastOk=Date.now();
+    c2.skip=c2.skip||{}; ids.forEach(id=>{ if(skip[id]) c2.skip[id]=skip[id]; else delete c2.skip[id]; }); gasPut(c2); gasFail=0;
+    ok=true; if(!state.dirty) setSync(Object.keys(skip).length?"err":"ok",Object.keys(skip).length?"已存在手機；有路口沒寫進總表":"已存檔並上傳雲端總表");
   }catch(e){
     if(IN_ARTIFACT){ state.cloudErr="上傳失敗："+gsErr(e)+(e&&e.retryable?"":"（修正後按「☁️ 立即上傳」）"); if(e&&e.retryable) gasTimer=setTimeout(pushCloud, Math.max(5000,e.retryAfterMs||0)+Math.random()*3000); }
-    else { state.cloudErr="上傳失敗："+(e.message||e)+"。1 分鐘後自動重試。"; if(!state.dirty) setSync("err","已存在手機，雲端總表稍後補傳"); gasTimer=setTimeout(pushCloud, 60000); }
+    else { const again=!(e&&e.noRetry), min=again?Math.min(30,Math.pow(2,gasFail++)):0;   // 1→2→4…最多 30 分鐘；驗證碼不對時重試也沒用，等改好設定
+      state.cloudErr="上傳失敗："+(e.message||e)+(again?`。${min} 分鐘後自動重試。`:"。改好後按「☁️ 立即上傳」。"); if(!state.dirty) setSync("err",again?"已存在手機，雲端總表稍後補傳":"已存在手機；驗證碼不對，總表沒有更新"); if(again) gasTimer=setTimeout(pushCloud, min*60000); }
   }
   gasBusy=false; renderCloud();
   if(ok){ const pn=gasCfg().pending; if(Object.keys(pn).some(id=>pn[id]!==pend[id])) gasTimer=setTimeout(pushCloud, 1500); }
@@ -4822,8 +4993,10 @@ function renderCloud(){
   const tki=$("#f-gastoken"); if(tki && document.activeElement!==tki && !tki.value) tki.value=c.token||"";
   const t=c.lastOk?new Date(c.lastOk).toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"}):"";
   // kani 2026-12-01: the card is just the link; status text appears only when an upload fails
-  st.hidden=!state.cloudErr;
+  const sk=Object.entries(c.skip||{}).map(([id,why])=>{ const s=state.sites.find(x=>x.id===id); return s?`${s.name||"未命名路口"}（${why}）`:""; }).filter(Boolean);
+  st.hidden=!state.cloudErr&&!sk.length;
   st.innerHTML = gasBusy ? "☁️ 上傳中…"
+    : !state.cloudErr&&sk.length ? `<span style="color:var(--danger,#B42318)">這些路口沒有寫入總表，請修改後會自動再傳：${esc(sk.join("、"))}</span>`
     : state.cloudErr ? `<span style="color:var(--danger,#B42318)">${esc(state.cloudErr)}</span>${n?`（${n} 個路口等待上傳）`:""}`
     : n ? `${n} 個路口等待上傳…`
     : c.lastOk ? `✓ 已自動寫入「繪圖總表」${t?`（${t}）`:""}`
@@ -4872,7 +5045,7 @@ document.addEventListener("click", async e=>{
   if(t.id==="btnGasNow"){ if(state.dirty) await flushSave(); if(!Object.keys(gasCfg().pending).length && state.draft) queueCloud(state.draft.id); pushCloud(); }
   if(t.id==="btnGasAll"){ const c=gasCfg(); state.sites.forEach(x=>{ c.pending[x.id]="up"; }); gasPut(c); pushCloud(); }
 });
-window.addEventListener("online", ()=>pushCloud());
+window.addEventListener("online", ()=>{ gasFail=0; pushCloud(); });
 
 /* ---------- kani 2026-12-02: 雲端資料夾「雲端路口繪圖資料」— every generated file goes there (一鍵上傳) ---------- */
 /* the folder comes from the viewer's own settings (cloud) or their own Apps Script (phone): see LOC / gasCfg() */
@@ -4883,15 +5056,18 @@ async function bytesOf(x){ if(x instanceof Uint8Array) return x; if(x instanceof
 /* kani 2026-12-19 復盤②：記下每個路口上傳時的修改時間，下次「一鍵上傳」只重做有改的路口（Visio＋PNG），Excel 總表和備份仍是全部 */
 const UPDONE_KEY=LS_KEY+"-uploaded";
 function upChanged(){ const m=lsJ(UPDONE_KEY,{}); return state.sites.filter(s=>!m[s.id]||(+s.updatedAt||0)>m[s.id]); }
-function upMark(list){ const m=lsJ(UPDONE_KEY,{}), ids=new Set(state.sites.map(s=>s.id)); Object.keys(m).forEach(k=>{ if(!ids.has(k)) delete m[k]; }); list.forEach(s=>{ m[s.id]=+s.updatedAt||Date.now(); }); lsPut(UPDONE_KEY,m); }
-async function uploadPack(list, all){
+function upMark(list, bad){ const m=lsJ(UPDONE_KEY,{}), ids=new Set(state.sites.map(s=>s.id)); Object.keys(m).forEach(k=>{ if(!ids.has(k)) delete m[k]; }); list.forEach(s=>{ if(bad&&bad.includes(s.id)) delete m[s.id]; else m[s.id]=+s.updatedAt||Date.now(); }); lsPut(UPDONE_KEY,m); }
+/* kani 2026-12-23 資安復盤⑧⑨：圖片產生失敗的路口會列出來、下次再傳；傳到一半斷線，再按一次只補還沒傳的檔案 */
+let upHold=null;   // {sig, files, done, bad}：上次沒傳完的檔案（只在這次開啟期間）
+const upSig=(list,all)=>(all?"A|":"")+gasCfg().url+"|"+list.map(s=>s.id+":"+(+s.updatedAt||0)).join(",");
+async function uploadPack(list, all, bad){
   list=list||state.sites;
   const ts=tstamp(), entries=[]; for(const s of list) entries.push({site:s,map:await loadMap(s)});
   const files=[
     {name:all?`現場勘查草稿圖_全部_${ts}.vsdx`:`現場勘查草稿圖_更新${entries.length}處_${ts}.vsdx`, mime:"application/vnd.ms-visio.drawing", data:await buildVsdx(entries)},
     {name:`繪圖總表_${ts}.xlsx`, mime:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", data:await buildXlsx(state.sites,state.mode)},
     {name:`路口資料備份_${ts}.json`, mime:"application/json", data:backupJson()}];
-  for(const e of entries){ try{ files.push({name:safeName(pngName(e.site).replace(/\.png$/,""))+"_"+ts+".png", mime:"image/png", data:await pngOf(e.site,150,e.map)}); }catch(err){} }   // one picture per 路口
+  for(const e of entries){ try{ files.push({name:safeName(pngName(e.site).replace(/\.png$/,""))+"_"+ts+".png", mime:"image/png", data:await pngOf(e.site,150,e.map)}); }catch(err){ console.error(err); if(bad) bad.push(e.site.id); } }   // one picture per 路口
   for(const f of files){ f.b64=b64OfBytes(await bytesOf(f.data)); delete f.data; }
   return files;
 }
@@ -4907,7 +5083,7 @@ function driveErr(e){
 }
 let uploading=false;
 /* kani 2026-12-14：沒網路時先排隊，恢復連線自動上傳（手機版） */
-const UPQ_KEY="intersection-upq-v1";
+const UPQ_KEY="intersection-beta-upq-v1";
 function upQueue(){ lsPut(UPQ_KEY,{t:Date.now()}); state.upMsg={ok:false,text:"📶 目前沒有網路：已排入待上傳，恢復連線後會自動上傳（不用一直開著這頁，下次打開有網路時也會補傳）"}; renderUpMsg(); toast("沒有網路，已排入待上傳"); }
 function upRetry(){ if(IN_ARTIFACT||uploading||navigator.onLine===false||!lsJ(UPQ_KEY,null)||!gasCfg().url) return; oneClickUpload(null,true); }
 window.addEventListener("online",()=>setTimeout(upRetry,2000));
@@ -4925,10 +5101,11 @@ async function oneClickUpload(btn, auto, all){
   }
   const label0=btn?btn.textContent:"";
   uploading=true; if(btn){ btn.disabled=true; btn.textContent="☁️ 上傳中…"; }
-  let done=0, files=[];
+  const sig=upSig(list,all); let done=0, files=[], bad=[];
   try{
     if(btn) btn.textContent=`☁️ 準備 ${list.length} 個路口…`;
-    files=await uploadPack(list, all);
+    if(!IN_ARTIFACT&&upHold&&upHold.sig===sig){ files=upHold.files; done=upHold.done; bad=upHold.bad; }
+    else { upHold=null; files=await uploadPack(list, all, bad); if(!IN_ARTIFACT) upHold={sig,files,done:0,bad}; }
     if(IN_ARTIFACT){
       if(!mcpApi) throw new Error("這個畫面連不到 Google Drive（請在 claude.ai 開啟這個工具）");
       if(!LOC.folderId) throw new Error("還沒指定你的雲端資料夾：請在「📁 存放位置」貼上資料夾網址");
@@ -4939,24 +5116,25 @@ async function oneClickUpload(btn, auto, all){
     } else {
       // kani 2026-12-04 ⑥: files go up together (up to 20 files / about 8 MB per request) instead of one request per file
       const packs=[]; let cur=[], sz=0;
-      for(const f of files){ const n=f.b64.length; if(cur.length&&(cur.length>=20||sz+n>8e6)){ packs.push(cur); cur=[]; sz=0; } cur.push(f); sz+=n; }
+      for(const f of files.slice(done)){ const n=f.b64.length; if(cur.length&&(cur.length>=20||sz+n>8e6)){ packs.push(cur); cur=[]; sz=0; } cur.push(f); sz+=n; }
       if(cur.length) packs.push(cur);
       for(const pk of packs){
         if(btn) btn.textContent=packs.length>1?`☁️ 上傳中 ${done+1}～${done+pk.length}/${files.length}…`:`☁️ 上傳中（${files.length} 個檔案）…`;
         const j=await gasPost(gasCfg().url,{upload:{files:pk.map(f=>({name:f.name,mime:f.mime,b64:f.b64}))}});
         if(!Array.isArray(j.files)||j.files.length!==pk.length) throw new Error("Apps Script 還是舊版程式碼，檔案沒有存進資料夾。請照「⚙️ 設定／檢查雲端連線」重新貼程式碼並部署「新版本」");
-        done+=pk.length;
+        done+=pk.length; pk.forEach(f=>{ f.b64=""; }); if(upHold) upHold.done=done;   // 傳完的內容先放掉，省記憶體
       }
     }
-    list.forEach(s=>queueCloud(s.id)); pushCloud(); upMark(list);          // the 繪圖總表 in the same folder is refreshed too（只更新有改的路口那幾列）
-    toast(`✓ 已上傳 ${list.length} 個路口（${done} 個檔案）到你的雲端資料夾`);
+    list.forEach(s=>queueCloud(s.id)); pushCloud(); upMark(list,bad); upHold=null;          // the 繪圖總表 in the same folder is refreshed too（只更新有改的路口那幾列）
+    const badNm=list.filter(s=>bad.includes(s.id)).map(s=>s.name||"未命名路口");
+    toast(badNm.length?`已上傳，但有 ${badNm.length} 個路口的圖片沒有產生`:`✓ 已上傳 ${list.length} 個路口（${done} 個檔案）到你的雲端資料夾`);
     try{ localStorage.removeItem(UPQ_KEY); }catch(e){}
-    state.upMsg={ok:true,text:`✓ ${new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})} ${auto?"（恢復連線自動補傳）":""}已上傳：${files.map(f=>f.name).join("、")}`};
+    state.upMsg={ok:!badNm.length,text:`${badNm.length?`⚠ ${badNm.length} 個路口的 PNG 圖片沒有產生（${badNm.slice(0,10).join("、")}${badNm.length>10?"…":""}），請再按一次「一鍵上傳」補傳。`:""}✓ ${new Date().toLocaleTimeString("zh-TW",{hour:"2-digit",minute:"2-digit"})} ${auto?"（恢復連線自動補傳）":""}已上傳：${files.map(f=>f.name).join("、")}`};
   }catch(e){
     const msg=IN_ARTIFACT?driveErr(e):(e.message||String(e));
     if(!IN_ARTIFACT && navigator.onLine===false){ uploading=false; if(btn){ btn.disabled=false; btn.textContent=label0; } return upQueue(); }
     if(!IN_ARTIFACT){ const set=$("#cloudSet"); if(set){ set.hidden=false; } }
-    state.upMsg={ok:false,text:`上傳失敗${done?`（已傳 ${done}/${files.length} 個）`:""}：${msg}`}; toast("上傳失敗");
+    state.upMsg={ok:false,text:`上傳失敗${done?`（已傳 ${done}/${files.length} 個，再按一次會接著傳剩下的）`:""}：${msg}`}; toast("上傳失敗");
   }
   uploading=false; if(btn){ btn.disabled=false; btn.textContent=label0; } renderUpMsg();
 }
@@ -5248,10 +5426,25 @@ async function importPhotos(map){
 /* photos no 路口 uses any more (device or 路口 deleted) are cleared at start-up — phone version only, where every 路口 is on this device */
 async function photoGc(){
   if(state.db||IN_ARTIFACT) return;
-  try{ const used=new Set(); const ss=(await localSites()); ss.forEach(s=>(s.devices||[]).forEach(d=>photoIds(d).forEach(id=>used.add(id))));
-    { const ids=new Set(ss.map(s=>s.id)), all=skAll(); Object.keys(all).forEach(k=>{ if(!ids.has(k)) skSet(k,null); else if(all[k]&&all[k].id) used.add(all[k].id); }); }   // 手寫草圖（測試版）
-    for(const k of await photoKeys()) if(!used.has(k)) await photoDel(k); }catch(e){}
+  // kani 2026-12-23 資安復盤⑥：路口清單讀不到（或是空的）就完全不清；沒人用的照片先記下來，滿一天仍沒人用才刪
+  try{ const r=await diskRead(), used=new Set(); if(!r.idbOk||!r.list.length||!state.sites.length) return;
+    const ss=r.list.concat(state.sites, state.draft?[state.draft]:[]); ss.forEach(s=>((s&&s.devices)||[]).forEach(d=>d&&photoIds(d).forEach(id=>used.add(id))));
+    const undo=hist.undo.concat(hist.redo).join("\n");
+    { const ids=new Set(ss.map(s=>s.id)), all=skAll(); Object.keys(all).forEach(k=>{ if(!ids.has(k)) skSet(k,null); else if(all[k]&&all[k].id) used.add(all[k].id); }); }   // 手寫草圖
+    const ok=LS_KEY+"-orph", was=lsJ(ok,{}), now={}, t=Date.now();
+    for(const k of await photoKeys()){ if(used.has(k)||undo.includes(k)) continue; const t0=+was[k]||t; if(t-t0>864e5) await photoDel(k); else now[k]=t0; }
+    lsPut(ok,now); }catch(e){}
 }
+/* kani 2026-12-23 資安復盤⑦：請瀏覽器不要在空間不足時自動清掉資料；有照片又超過 14 天沒完整備份就提醒（照片只存在這台裝置） */
+const BK_KEY=LS_KEY+"-bk";
+function bkRemind(){
+  const el=$("#bkMsg"); if(!el) return; const n=state.sites.reduce((a,s)=>a+sitePhotoCount(s),0), b=lsJ(BK_KEY,{});
+  if(!n||state.db){ el.hidden=true; return; }
+  if(!b.t&&!b.first){ b.first=Date.now(); lsPut(BK_KEY,b); }
+  const days=Math.floor((Date.now()-(b.t||b.first))/864e5); el.hidden=days<14;
+  el.textContent=`📷 有 ${n} 張照片只存在這台裝置，已經 ${days} 天沒有完整備份。請按「匯出資料備份」存一份。`;
+}
+function keepStorage(){ if(IN_ARTIFACT||state.db||!state.sites.length) return; try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persisted().then(y=>y||navigator.storage.persist()).catch(()=>{}); }catch(e){} }
 
 /* ---------- ② 復原／重做（這個路口，最多 60 步；連續打字算一步） ---------- */
 const hist={undo:[],redo:[],cur:null,t:0,busy:false};
@@ -5373,13 +5566,13 @@ document.addEventListener("click", e=>{ if(e.target.closest&&e.target.closest("#
 document.addEventListener("click", async e=>{ const t=e.target.closest&&e.target.closest("#btnPhotoZip"); if(!t||!state.draft) return;
   t.disabled=true; try{ const s=state.draft; await offer(safeName(`${s.boxNo?s.boxNo+"_":""}${s.name||"路口"}_現場照片`)+".zip", await photoZip(s)); }catch(err){ toast(err.message||"照片打包失敗"); } t.disabled=false; });
 /* ---------- boot ---------- */
-render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
+render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000); setTimeout(()=>{ keepStorage(); bkRemind(); }, 3000); tabStart();
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html).
    kani 2026-12-09: same fixed address forever — a newer version found online is applied by itself (no "點我更新" button):
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="138", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
+const APP_VER="140", SW_CACHE="intersection-beta-v1", UPD_KEY="intersection-beta-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;
@@ -5418,9 +5611,8 @@ setSync("busy","連線中…");
   try{ db = window.claude && window.claude.use ? await window.claude.use("db") : null; }catch(e){ db=null; }
   try{ dl = window.claude && window.claude.use ? await window.claude.use("downloads") : null; }catch(e){ dl=null; }
   if(IN_ARTIFACT){ try{ mcpApi = await window.claude.use("mcp"); }catch(e){ mcpApi=null; }
-    try{   // where THIS viewer's data goes: the owner (kani) keeps the original 總表/資料夾; others choose their own
-      const user=await window.claude.use("user"); const owner=(await (user&&user.isOwner()))||false;
-      if(owner) LOC=Object.assign({},OWNER_LOC);
+    try{   // where THIS viewer's data goes: everyone chooses their own 總表/資料夾
+      const user=await window.claude.use("user");
       const uid=user&&db?await user.id():null;
       if(uid){ locDoc=db.collection("data/users/"+uid).doc("storage"); const snap=await locDoc.get(); const d=snap.exists?snap.data():null;
         if(d&&typeof d.sheetId==="string"&&/^[\w-]{20,}$/.test(d.sheetId)) LOC={sheetId:d.sheetId,gid:+d.gid||0,tab:String(d.tab||"工作表1"),folderId:/^[\w-]{20,}$/.test(d.folderId||"")?d.folderId:""}; }

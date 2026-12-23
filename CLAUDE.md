@@ -45,7 +45,7 @@
 - 規範細節見 skill `gas-conventions`（改 Apps Script 時 Claude 會自動套用）。
 
 ## 測試方式
-- 沒有自動化測試套件；用 Playwright＋Chrome 開本機頁面，以 `page.route` 模擬 GitHub Pages 的 `/lib/` 與 Apps Script 回應，手機尺寸截圖確認。
+- 自動測試：`node --test tests/gas.test.js tests/app.test.js`（虛構資料；雲端容器的環境變數見 `docs/開發紀錄/開發與測試流程.md`），GitHub 每個 PR 也會跑。畫面有改時另外用手機尺寸截圖確認。
 - hooks（`.claude/settings.json`）會在每次改完 `index.html`／`sw.js`／`.gs` 後自動做 JavaScript 語法與版本號檢查；需要電腦有 Node.js，沒有就略過。
 
 ## 常用流程

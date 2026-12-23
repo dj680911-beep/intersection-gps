@@ -1,0 +1,30 @@
+# kani 2026-12-23 資安復盤⑱：每次改程式自動測試（虛構資料、不連正式總表與外部服務）
+name: 自動測試
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore: ["refpts/**"]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7.0.1
+        with:
+          persist-credentials: false
+      - name: 語法與版本號檢查
+        run: |
+          for f in index.html beta/index.html sw.js; do
+            printf '{"tool_input":{"file_path":"%s"}}' "$PWD/$f" | node .claude/hooks/check-html.mjs
+          done
+      - name: 安裝測試工具（用內建的 Chrome）
+        run: npm install --no-save --no-audit --no-fund --ignore-scripts playwright@1.66.1
+      - name: Apps Script 模擬測試
+        run: node --test tests/gas.test.js
+      - name: 正式版手機畫面測試
+        run: node --test tests/app.test.js
+      - name: 測試版手機畫面測試
+        run: APP_HTML=beta/index.html node --test tests/app.test.js tests/gas.test.js

@@ -28,7 +28,7 @@ user-invocable: false
 ## 4. 版本與相容
 - 改了前後端介面（新增 action、欄位、回傳格式）→ `#gasSrc` 的 `var VERSION` +1，必要時調高 index.html 的 `GAS_VERSION`（最低需求，連線檢查用 `v>=GAS_VERSION`）。
 - 調高 `GAS_VERSION` 代表每位使用者都要重貼程式碼、執行 `testDrive`、部署新版本：**先問 kani**，並在回報中寫出使用者要做的步驟。
-- 測試版與正式版的 Apps Script 設定是分開的（`intersection-gas-v1` / `intersection-beta-gas-v1`），測試要接「總表副本」，不要動正式總表。
+- 測試 Apps Script 要接「總表副本」，不要動正式總表。
 
 ## 5. 外部 API（Claude／OpenAI 等）
 - 用 `UrlFetchApp.fetch(..., {muteHttpExceptions:true})`，檢查狀態碼，失敗時回傳通用錯誤。

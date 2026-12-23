@@ -1,10 +1,10 @@
 // kani 2026-12-23 資安復盤⑱：手機畫面自動測試（虛構資料、外部服務全部擋掉）。執行：node --test tests/app.test.js
-// 需要 playwright 與 Chrome；測試版：APP_HTML=beta/index.html node --test tests/app.test.js
+// 需要 playwright 與 Chrome
 const { test, before, after } = require('node:test'), A = require('node:assert/strict'), fs = require('fs'), http = require('http'), path = require('path');
 const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), gasMock = require('./gas-mock');
 const ROOT = path.join(__dirname, '..'), HTML = path.resolve(process.env.APP_HTML || path.join(ROOT, 'index.html'));
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
-const BETA = /beta/.test(HTML), GAS = 'https://script.google.com/macros/s/DEMO/exec', TOKEN = gasMock.TOKEN;
+const GAS = 'https://script.google.com/macros/s/DEMO/exec', TOKEN = gasMock.TOKEN;
 let srv, browser, base;
 before(async () => {
   srv = http.createServer((q, r) => {
@@ -163,6 +163,50 @@ test('存檔兩邊都失敗時有紅字；500 個路口開啟與存檔夠快', a
   A.match(await p.evaluate(() => $('#syncText').textContent), /存檔失敗/); await s.close();
 });
 
-test('測試版與正式版資料分開', { skip: !BETA }, () => {
-  const t = fs.readFileSync(HTML, 'utf8'); for (const k of t.match(/"intersection-[a-z0-9-]+"/g)) A.match(k, /^"intersection-beta-/);
+test('測試版停用：舊網址轉到正式版，可挑選帶入路口（含照片、草圖），不蓋掉正式版也不動測試版資料', async () => {
+  const s = await open(sites(2)), p = s.p;
+  const b = sites(4); b[0].note = '測試版改過'; b[2].devices[0].photos = ['ph_b1']; b[3].name = '不要帶入';   // demo1 兩邊一樣 → 不列出
+  const raw = JSON.stringify(b);
+  await p.evaluate(async ([raw]) => {
+    localStorage.setItem('intersection-beta-sites-v1', raw); localStorage.setItem('intersection-beta-sites-v1-t', '5');
+    localStorage.setItem('intersection-beta-sketch-v1', JSON.stringify({ demo2: { id: 'sk_b', iw: 10, ih: 10 } }));
+    await new Promise((ok, no) => { const r = indexedDB.open('intersection-beta-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onerror = no; r.onsuccess = () => { const t = r.result.transaction('p', 'readwrite'); t.objectStore('p').put(new Blob(['a']), 'ph_b1'); t.objectStore('p').put(new Blob(['b']), 'sk_b'); t.oncomplete = () => { r.result.close(); ok(); }; }; });
+    lsPut(BETA_KEY, { hide: 1 });
+  }, [raw]);
+  await p.goto(base + 'beta/index.html'); await p.waitForURL(u => u.pathname === '/'); await p.waitForSelector('#betaMsg:not([hidden])');
+  A.match(await p.textContent('#betaMsg'), /3 個路口/); await p.click('[data-beta=open]'); await p.uncheck('#betaDlg li:nth-child(3) input'); await p.click('[data-beta=go]');
+  await p.waitForFunction(() => state.sites.length === 4 && !$('#betaDlg')); await wait(300);
+  const r = await p.evaluate(async () => ({ names: state.sites.map(x => x.name), notes: state.sites.filter(x => x.note).map(x => x.id === 'demo0'), ph: !!(await photoGet('ph_b1')), sk: !!(await photoGet('sk_b')) && skGet('demo2').id, raw: localStorage.getItem('intersection-beta-sites-v1'), left: $('#betaMsg').textContent }));
+  A.deepEqual(r.names.sort(), ['示範路0號口', '示範路0號口（測試版）', '示範路1號口', '示範路2號口']); A.deepEqual(r.notes, [false]); A.equal(r.ph, true); A.equal(r.sk, 'sk_b'); A.equal(r.raw, raw); A.match(r.left, /1 個路口/);
+  await p.click('[data-beta=hide]'); await p.reload(); await wait(3500); A.equal(await p.isHidden('#betaMsg'), true); A.equal(await p.evaluate(() => state.sites.length), 4);
+  A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('沒用過測試版：不提示，也不會多建資料庫', async () => {
+  const s = await open(sites(1)), p = s.p; await wait(3500); A.equal(await p.isHidden('#betaMsg'), true);
+  A.deepEqual(await p.evaluate(async () => (await indexedDB.databases()).map(d => d.name).filter(n => /beta/.test(n))), []); await s.close();
+});
+
+test('雲端版（Claude 頁面）：讀寫共用資料庫、有手寫匯入、不連被擋的網站', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), ext = [], err = [], p = await ctx.newPage(); p.on('pageerror', e => err.push(String(e)));
+  await ctx.route('**/*', rt => { const u = new URL(rt.request().url()), f = path.join(ROOT, u.pathname);   // 用別的主機名稱：Claude 頁面不會加 github.io 的安全政策
+    if (u.hostname === 'cloud.test') return u.pathname === '/' ? rt.fulfill({ path: HTML, contentType: MIME['.html'] }) : fs.existsSync(f) ? rt.fulfill({ path: f, contentType: MIME[path.extname(f)] }) : rt.fulfill({ status: 404 });
+    ext.push(u.href); return rt.abort(); });
+  await p.addInitScript(list => {
+    const db = window.__db = { sites: new Map(list.map(s => [s.id, s])) }; let cb;
+    const fire = () => cb && cb({ docs: [...db.sites].map(([id, v]) => ({ id, data: () => JSON.parse(JSON.stringify(v)) })) });
+    const ns = { db: { collection: c => ({ doc: id => ({ set: async v => { (db[c] = db[c] || new Map()).set(id, JSON.parse(JSON.stringify(v))); if (c === 'sites') fire(); }, get: async () => ({ exists: false }), delete: async () => { db[c].delete(id); fire(); } }), onSnapshot: f => { cb = f; setTimeout(fire, 20); } }) }, user: { id: async () => 'u1', isOwner: async () => true }, downloads: { save: async f => { window.__saved = f.filename; } } };
+    window.claude = { use: async n => ns[n] || null };
+  }, sites(3));
+  await p.goto('http://cloud.test/'); await p.waitForFunction(() => state.store === 'db' && state.sites.length === 3);
+  await p.evaluate(() => { openSite('demo1'); setTab('sketch'); });
+  A.equal(await p.isVisible('#secSketch'), true);
+  const cv = await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 800; c.height = 560; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, 800, 560); g.lineWidth = 3; g.strokeRect(50, 35, 700, 490); g.beginPath(); g.moveTo(330, 100); g.lineTo(330, 500); g.moveTo(420, 100); g.lineTo(420, 500); g.stroke(); return c.toDataURL('image/png').split(',')[1]; });
+  await p.setInputFiles('#skFile', { name: 'a.png', mimeType: 'image/png', buffer: Buffer.from(cv, 'base64') }); await p.waitForSelector('#skImg', { state: 'attached' });
+  A.equal(await p.locator('[data-sk=ai]').count(), 0); A.ok(await p.locator('[data-sk=trace], [data-sk=lnedit]').count() >= 1);
+  await p.evaluate(async () => { state.draft.note = '雲端'; state.dirty = true; await flushSave(); });
+  A.equal(await p.evaluate(() => window.__db.sites.get('demo1').note), '雲端'); A.equal(await p.evaluate(() => window.__db.sites.size), 3);
+  A.ok(await p.evaluate(async () => (await kaiFaceList()).length > 50 && (await fetch(kaiFaces[0].url)).ok));   // 標楷體跟頁面放一起
+  await p.waitForTimeout(4000); A.deepEqual(ext.filter(u => !/^https:\/\/(cdn\.jsdelivr\.net\/npm|fonts\.googleapis\.com|fonts\.gstatic\.com)\//.test(u) && !/twkai\.css$/.test(u)), []);
+  A.ok(ext.some(u => u.endsWith('/jszip@3.10.2/dist/jszip.min.js'))); A.deepEqual(err, []); await ctx.close();
 });

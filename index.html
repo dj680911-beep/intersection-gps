@@ -351,6 +351,7 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
     </div>
     <p class="hint" id="upMsg" hidden style="margin:0;font-size:12px"></p>
     <p class="hint" id="bkMsg" hidden style="margin:0;font-size:12px;color:var(--danger,#B42318)"></p>
+    <div id="betaMsg" hidden class="msg" style="margin:0;display:grid;gap:6px;background:#FFF4D6;color:#1C1A12;border:1px solid #E8A317;border-radius:6px;padding:8px 10px;font-size:13px"></div>
     <div class="actions three">
       <button class="btn small ghost" id="btnBackup" type="button">匯出資料備份</button>
       <label class="btn small ghost" for="f-import">匯入資料備份</label>
@@ -788,9 +789,11 @@ function recognize_(p) {
 const IN_ARTIFACT = !!(window.claude && window.claude.use);
 /* kani 2026-12-04 ④: Excel / Visio libraries are fetched only when needed, so the tool opens faster */
 /* 資安 v105：程式庫改放在自己的 GitHub Pages（/lib/，從 npm 官方套件取出並核對過），加 SRI 完整性檢查，被竄改就不執行 */
-const LIB_BASE="https://dj680911-beep.github.io/intersection-gps/lib/";
+/* kani 2026-12-23 雲端版同步：Claude 頁面擋 github.io，改從 jsDelivr 抓同一份 npm 檔案（位元組相同，下面的 SRI 照樣驗證） */
+const LIB_BASE="https://dj680911-beep.github.io/intersection-gps/lib/", CDN="https://cdn.jsdelivr.net/npm/";
+const LIB_CDN={jszip:CDN+"jszip@3.10.2/dist/jszip.min.js",exceljs:CDN+"exceljs@4.4.0/dist/exceljs.min.js",leaflet:CDN+"leaflet@1.9.4/dist/leaflet.js"};
 const LIBS={jszip:["JSZip",LIB_BASE+"jszip-3.10.2.min.js","sha384-DdGlNq+wVXAn83gXqwyeFHB7iyXy6L0rLrNzgDmhKWPjiJLg9vj6qosYmZmkMfQ+"],exceljs:["ExcelJS",LIB_BASE+"exceljs-4.4.0.min.js","sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz"],leaflet:["L",LIB_BASE+"leaflet-1.9.4/leaflet.js","sha384-cxOPjt7s7Iz04uaHJceBmS+qpjv2JkIHNVcuOrM+YHwZOmJGBXI00mdUXEq65HTH"]}, libP={};
-function needLib(n){ const [g,src,sri]=LIBS[n]; if(window[g]) return Promise.resolve(); if(libP[n]) return libP[n];
+function needLib(n){ const [g,src0,sri]=LIBS[n], src=IN_ARTIFACT?LIB_CDN[n]:src0; if(window[g]) return Promise.resolve(); if(libP[n]) return libP[n];
   return libP[n]=new Promise((res,rej)=>{ const el=document.createElement("script"); el.src=src; el.integrity=sri; el.crossOrigin="anonymous"; el.async=true;
     el.onload=()=>window[g]?res():rej(new Error("元件載入失敗")); el.onerror=()=>{ delete libP[n]; el.remove(); rej(new Error(navigator.onLine===false?"沒有網路，匯出元件還沒下載過；請連上網路後再試一次":"匯出元件下載失敗，請檢查網路後再試一次")); };
     document.head.appendChild(el); }); }
@@ -1203,7 +1206,7 @@ document.addEventListener("click", async e=>{
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target.id==="f-addr"){ e.preventDefault(); addrSearch(e.target.value); } });
 /* kani 2026-12-11: the editor is split into 3 tabs (資料／設備／圖面); on wide screens the drawing stays on the right */
-const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","✏️ 自動畫"],...(IN_ARTIFACT?[]:[["sketch","📝 手寫匯入"]])];   /* kani 2026-12-18：手寫草圖做成「手寫匯入」分頁，放在自動畫後面（測試版） */   /* kani 2026-12-18「自動化放最後面」→ 自動畫移回最後、開路口預設資料分頁 */   // kani 2026-12-17 v106：第四分頁；12/18「現場新增附掛位置變成第一項」→ 自動畫放第一個、開路口預設
+const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","✏️ 自動畫"],["sketch","📝 手寫匯入"]];   /* kani 2026-12-18：手寫草圖做成「手寫匯入」分頁，放在自動畫後面（測試版） */   /* kani 2026-12-18「自動化放最後面」→ 自動畫移回最後、開路口預設資料分頁 */   // kani 2026-12-17 v106：第四分頁；12/18「現場新增附掛位置變成第一項」→ 自動畫放第一個、開路口預設
 const wideEd=()=>matchMedia("(min-width:1200px)").matches;
 const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
 function setTab(k,scroll){ state.tab=k;
@@ -1325,13 +1328,13 @@ function renderEditor(){
 
   ${fieldPaneHtml(d)}
 
-  ${IN_ARTIFACT?"":`<section class="card" id="secSketch" data-pane="sketch"><h3><span class="step">📝</span>手寫匯入</h3><p class="hint" style="margin:0 0 6px">① 拍手寫草圖或選相簿 → ② 按「📍 兩點對位」，先在手寫圖點 2 點、再到下方配置圖點對應的 2 點 → ③ 照著半透明草圖把元件拖到圖上（道路照原本方式產生，之後照常改圖）。照片只存這台手機。</p><div id="skBar">${sketchBarHtml(d)}</div></section>`}
+  <section class="card" id="secSketch" data-pane="sketch"><h3><span class="step">📝</span>手寫匯入</h3><p class="hint" style="margin:0 0 6px">① 拍手寫草圖或選相簿 → ② 按「📍 兩點對位」，先在手寫圖點 2 點、再到下方配置圖點對應的 2 點 → ③ 照著半透明草圖把元件拖到圖上（道路照原本方式產生，之後照常改圖）。照片只存這台裝置。</p><div id="skBar">${sketchBarHtml(d)}</div></section>
   <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px"><span class="step">5</span>配置圖預覽<button class="btn small" type="button" data-svopen style="margin-left:auto;min-height:32px">📄 會勘記錄</button><button class="btn small ghost" type="button" id="btnHelp" style="min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
     <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
     <div id="roadWarn">${roadWarnHtml(d)}</div>
     ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
-    ${IN_ARTIFACT?"":`<div id="skMini">${skMiniHtml(d)}</div>`}
-    ${IN_ARTIFACT?"":dragPalHtml()}
+    <div id="skMini">${skMiniHtml(d)}</div>
+    ${dragPalHtml()}
     <div class="paper${state.panMap?" panning":""}${state.skAdj===d.id||(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)?" skadj":""}${state.skLn&&state.skLn.site===d.id?" skln":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
     <div id="refBox">${refBoxHtml(d)}</div>
     <div id="panBox">${panHtml(d)}</div>
@@ -1976,7 +1979,8 @@ const RANGE_MIDS=["26","27","31"], RANGE_FILL="#99CCFF", RANGE_TRANS=0.5;   // k
 const KAI="DFKai-SB";
 /* kani 2026-12-11: phones have no 標楷體 → the drawing uses 全字庫正楷體 (TW-Kai, 常用字子集, kept with the app in fonts/twkai/);
    pictures made from the drawing carry the needed pieces of that font inside, so they look the same */
-const KAI_WEB="TW-Kai", KAI_CSS="https://dj680911-beep.github.io/intersection-gps/fonts/twkai/twkai.css";
+const KAI_WEB="TW-Kai", KAI_CSS=IN_ARTIFACT?"fonts/twkai/twkai.css":"https://dj680911-beep.github.io/intersection-gps/fonts/twkai/twkai.css";   // 雲端版：字型跟頁面放在一起
+if(IN_ARTIFACT){ const l=document.createElement("link"); l.rel="stylesheet"; l.href=KAI_CSS; document.head.appendChild(l); }
 let kaiLocal, kaiFaces=null; const kaiData={};
 function hasLocalKai(){ if(kaiLocal!==undefined) return kaiLocal;
   try{ const g=document.createElement("canvas").getContext("2d"), t="現場勘查草稿圖路口名稱所屬單位"; const w=f=>{ g.font="40px "+f; return g.measureText(t).width; };
@@ -1984,7 +1988,7 @@ function hasLocalKai(){ if(kaiLocal!==undefined) return kaiLocal;
   catch(e){ kaiLocal=false; } return kaiLocal; }
 async function kaiFaceList(){ if(kaiFaces) return kaiFaces;
   const r=await fetch(KAI_CSS); if(!r.ok) throw new Error("font"); const css=await r.text();
-  const list=[...css.matchAll(/@font-face\s*{([^}]*)}/g)].map(m=>{ const b=m[1], u0=(/url\(([^)]+)\)/.exec(b)||[])[1], url=u0&&new URL(u0.replace(/['"]/g,""),KAI_CSS).href, wt=+((/font-weight:\s*(\d+)/.exec(b)||[])[1]||400), ur=((/unicode-range:\s*([^;]+);/.exec(b)||[])[1]||"").trim();
+  const list=[...css.matchAll(/@font-face\s*{([^}]*)}/g)].map(m=>{ const b=m[1], u0=(/url\(([^)]+)\)/.exec(b)||[])[1], url=u0&&new URL(u0.replace(/['"]/g,""),r.url||KAI_CSS).href, wt=+((/font-weight:\s*(\d+)/.exec(b)||[])[1]||400), ur=((/unicode-range:\s*([^;]+);/.exec(b)||[])[1]||"").trim();
     const ranges=ur?ur.split(",").map(x=>x.trim().replace(/^U\+/i,"")).map(x=>{ if(x.includes("?")) return [parseInt(x.replace(/\?/g,"0"),16),parseInt(x.replace(/\?/g,"F"),16)]; const [a,c]=x.split("-"); return [parseInt(a,16),parseInt(c||a,16)]; }):[[0,0x10FFFF]];
     return {url,wt,ur,ranges}; }).filter(f=>f.url);
   return kaiFaces=list; }
@@ -3431,7 +3435,7 @@ function openSurveyDlg(){
   dlg.addEventListener("click",async ev=>{ const b=ev.target.closest("[data-svclose],[data-svgo],[data-svdl]"); if(!b) return;
     if(b.dataset.svclose!==undefined){ save(); dlg.close(); dlg.remove(); renderEditor(); return; }
     if(b.dataset.svdl!==undefined){ const f=(dlg._files||[])[+b.dataset.svdl]; if(f) await offer(f.name,f.blob); return; }
-    if(b.disabled) return; save(); if(nph>SV_MAXPH&&!confirm(`照片有 ${nph} 張，產出會比較久，要繼續嗎？`)) return;
+    if(b.disabled) return; save(); if(nph>SV_MAXPH&&!b.dataset.sure){ b.dataset.sure="1"; b.textContent="再按一次開始產出"; return toast(`照片有 ${nph} 張，產出會比較久；要繼續請再按一次`); }
     b.disabled=true; const out=$("#svOut"); out.innerHTML=`<span class="hint">產出中…</span>`;
     try{ const files=await buildSurvey(d,(m)=>{ out.innerHTML=`<span class="hint">${esc(m)}</span>`; }); dlg._files=files;
       out.innerHTML=files.map((f,i)=>`<button type="button" class="btn small" data-svdl="${i}">⬇️ ${esc(f.name)}</button>`).join("");
@@ -3803,16 +3807,16 @@ function paperHtml(d){
   /* kani 2026-12-22：可點範圍＝元件實際外形外擴（手指容易按到）；選取框和旋轉把手最後畫，不會被蓋住 */
   const S=100, H=L.H, rc=(b,pd)=>`x="${(b.hb.x0-pd)*S}" y="${(H-b.hb.y1-pd)*S}" width="${(b.hb.x1-b.hb.x0+2*pd)*S}" height="${(b.hb.y1-b.hb.y0+2*pd)*S}"`;
   const extra=Object.entries(L.blocks||{}).sort((a,b)=>(b[1].range?1:0)-(a[1].range?1:0)).map(([k,b])=>`<rect class="hit" data-blk="${esc(k)}" ${rc(b,b.range?0:0.2)}/>`).join("")
-    +(L.blocks&&L.blocks[state.adjSel]?`<rect class="selbox" ${rc(L.blocks[state.adjSel],0.1)} rx="6"/>`+(IN_ARTIFACT?"":rotHandle(state.adjSel,L)):"");
+    +(L.blocks&&L.blocks[state.adjSel]?`<rect class="selbox" ${rc(L.blocks[state.adjSel],0.1)} rx="6"/>`+rotHandle(state.adjSel,L):"");
   return svg.replace(/<\/svg>$/, sketchSvg(d,L)+refOverlay(d,L)+extra+skLnOverlay(d,L)+"</svg>");
 }
 /* ---------- kani 2026-12-18「依照手寫圖面用目前元件生成圖面」（測試版）：手寫草圖照片半透明疊在配置圖上，兩點對位＋可微調，照著拖現有元件。
-   照片只存這台手機（照片資料庫，key sk_…），對位資料存本機 SK_KEY（不進路口資料 → 不會上傳、不進備份、匯出 PNG/Visio 不含） ---------- */
+   照片只存這台裝置（照片資料庫，key sk_…），對位資料存本機 SK_KEY（不進路口資料 → 不會上傳、不進備份、匯出 PNG/Visio 不含） ---------- */
 const SK_KEY="intersection-sketch-v1", SK_OP0=0.45;
 const skAll=()=>{ try{ const o=JSON.parse(localStorage.getItem(SK_KEY)||"{}"); return o&&typeof o==="object"?o:{}; }catch(e){ return {}; } };
 const skGet=id=>{ const s=skAll()[id]; return s&&typeof s.id==="string"&&/^sk_[\w]+$/.test(s.id)?s:null; };
 function skSet(siteId,v){ const o=skAll(); if(v) o[siteId]=v; else delete o[siteId]; try{ localStorage.setItem(SK_KEY,JSON.stringify(o)); return true; }catch(e){ toast("手機空間不足，草圖對位沒存起來"); return false; } }
-const skMiss={};   // 照片不在這台手機
+const skMiss={};   // 照片不在這台裝置
 const skPg=(L,g)=>{ const o=rotEN({e:+g.e,n:+g.n},L.rot||0); return {x:L.rcx+o.e/L.mPerIn, y:L.rcy+o.n/L.mPerIn}; };            // 地理(公尺) → 頁面(吋)
 const skGeo=(L,p)=>{ const o=rotEN({e:(p.x-L.rcx)*L.mPerIn, n:(p.y-L.rcy)*L.mPerIn},-(L.rot||0)); return {e:+o.e.toFixed(3),n:+o.n.toFixed(3)}; };   // 頁面 → 地理
 const skSvgPt=(L,g)=>{ const p=skPg(L,g); return {x:p.x*100, y:(L.H-p.y)*100}; };
@@ -3829,7 +3833,7 @@ function skMatrix(sk,L){   // 圖片像素 → svg 座標（相似變換：縮�
   return [kr,ki,-ki,kr,e,f].map(v=>isFinite(v)?+v.toFixed(5):0);
 }
 function sketchSvg(d,L){
-  if(IN_ARTIFACT||!L) return ""; const sk=skGet(d.id); if(!sk||sk.show===false||!Array.isArray(sk.a)||!(skFixed(sk)||Array.isArray(sk.g))) return "";
+  if(!L) return ""; const sk=skGet(d.id); if(!sk||sk.show===false||!Array.isArray(sk.a)||!(skFixed(sk)||Array.isArray(sk.g))) return "";
   const url=photoURL[sk.id]; if(!url){ if(!skMiss[sk.id]) photoUrlOf(sk.id).then(u=>{ if(u){ if(state.draft&&state.draft.id===d.id) refreshEditorBits(); } else { skMiss[sk.id]=1; if(state.draft&&state.draft.id===d.id) refreshEditorBits(); } }).catch(()=>{ skMiss[sk.id]=1; }); return ""; }
   const m=skMatrix(sk,L); if(!m) return "";
   const op=Math.max(0.1,Math.min(0.9,+sk.op||SK_OP0));
@@ -3838,8 +3842,8 @@ function sketchSvg(d,L){
 function sketchBarHtml(d){
   const sk=skGet(d.id), al=state.skAlign&&state.skAlign.site===d.id?state.skAlign:null, adj=state.skAdj===d.id;
   const pick=lab=>`<label class="btn small" style="cursor:pointer">${lab}<input type="file" id="skFile" accept="image/*" hidden></label>`;
-  if(!sk) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">${pick("📝 手寫草圖")}<span class="hint" style="margin:0">拍手寫圖或選相簿，半透明疊在配置圖上，照著拖元件（只存這台手機）</span></div>`;
-  if(skMiss[sk.id]) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px"><span class="hint" style="margin:0">📝 手寫草圖不在這台手機</span>${pick("重新選圖")}<button class="btn small ghost" type="button" data-sk="del">移除</button></div>`;
+  if(!sk) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">${pick("📝 手寫草圖")}<span class="hint" style="margin:0">拍手寫圖或選相簿，半透明疊在配置圖上，照著拖元件（只存這台裝置）</span></div>`;
+  if(skMiss[sk.id]) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px"><span class="hint" style="margin:0">📝 手寫草圖不在這台裝置</span>${pick("重新選圖")}<button class="btn small ghost" type="button" data-sk="del">移除</button></div>`;
   const op=Math.round((+sk.op||SK_OP0)*100), show=sk.show!==false;
   const tip=al?`<p class="msg" style="margin:4px 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">📍 在<b>配置圖</b>上點手寫圖第 <b>${al.p.length+1}</b> 點對應的位置 <button class="btn small ghost" type="button" data-sk="cancel">取消</button></p>`
     :adj?`<p class="hint" style="margin:4px 0">✋ 調整中：單指拖曳＝移動草圖、雙指＝縮放＋旋轉（電腦：滾輪縮放、Shift＋滾輪旋轉）。這時元件不會被拖到，好了再按一次「✋ 調整草圖」。</p>`:"";
@@ -3851,7 +3855,7 @@ function sketchBarHtml(d){
     <label class="hint" style="margin:0;display:inline-flex;align-items:center;gap:4px">透明度<input type="range" id="skOp" min="10" max="90" step="5" value="${op}" style="width:90px"><span id="skOpV">${op}%</span></label>
     ${pick("換圖")}
     <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}
-    <div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完放上元件和文字（道路線不用 AI，用「🛣️ 自動描線」）</span></div>${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
+    ${IN_ARTIFACT?"":`<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完放上元件和文字（道路線不用 AI，用「🛣️ 自動描線」）</span></div>`}${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
     ${skLnBarHtml(d)}
     <label class="hint" style="margin:6px 0 0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="skBlank"${d.blankBase?" checked":""}> 底圖空白（不畫道路、不貼地圖，只照手寫圖擺元件）</label>
     <div class="row" style="margin:6px 0 0"><button class="btn primary" type="button" data-sk="done" style="width:100%">✅ 畫好了，到配置圖預覽修改</button></div>`;
@@ -3868,8 +3872,8 @@ function aiFit(w,h){   // Claude 4.7 以後：長邊 ≤ 2576、視覺 token ≤
 }
 async function sketchAi(){
   const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!d||!L||!sk) return;
-  if(state.skAi) return; const cfg=gasCfg(); if(!cfg.url) return toast("先到「⚙️ 設定／檢查雲端連線」接上測試用 Apps Script");
-  const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url) return toast("手寫草圖不在這台手機");
+  if(state.skAi) return; const cfg=gasCfg(); if(!cfg.url) return toast("先到「⚙️ 設定／檢查雲端連線」接上你的 Apps Script");
+  const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url) return toast("手寫草圖不在這台裝置");
   const m=skMatrix(sk,L); if(!m) return; const [a,b,c,dd,e,f]=m, det=a*dd-b*c; if(!det) return;
   const toImg=(x,y)=>{ const X=x*100-e, Y=(L.H-y)*100-f; return [(dd*X-c*Y)/det, (-b*X+a*Y)/det]; };   // 頁面(吋) → 草圖像素
   const toPage=(px,py)=>{ const X=a*px+c*py+e, Y=b*px+dd*py+f; return {x:X/100, y:L.H-Y/100}; };
@@ -4064,7 +4068,7 @@ function skTraceImg(im,sk,m){
 }
 async function sketchTrace(quiet){   // 「🛣️ 自動描線」：只換掉自動描的線，自己畫的留著；整批一步復原
   const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!d||!L||!sk) return 0;
-  const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url){ if(!quiet) toast("手寫草圖不在這台手機"); return 0; }
+  const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url){ if(!quiet) toast("手寫草圖不在這台裝置"); return 0; }
   const m=skMatrix(sk,L); if(!m) return 0;
   let got; try{ got=skTraceImg(await skLoadImg(url),sk,m); }catch(e){ if(!quiet) toast("自動描線失敗："+String(e&&e.message||e).slice(0,80)); return 0; }
   histTrack(); const hand=skLnList(d).filter((_,i)=>skLnHand(d,i)), n0=skLnList(d).length-hand.length;
@@ -4088,7 +4092,7 @@ function skLnBarHtml(d){   // 道路線那一列（手寫匯入、配置圖預�
       <div class="row" style="gap:6px;margin:2px 0 4px;align-items:center"><span class="hint" style="margin:0">${sel>=0?`已選第 ${sel+1} 條${skLnHand(d,sel)?"（自己畫的）":"（自動描的）"}`:"還沒選線"}</span><button class="btn small danger" type="button" data-sk="lndel"${sel>=0?"":" disabled"}>🗑️ 刪除這條</button><button class="btn small ghost" type="button" data-sk="lnunsel"${sel>=0?"":" disabled"}>取消選取</button></div>`:""}`;   // 這列一直留著，選線時圖面不會跳
 }
 function skLnOverlay(d,L){   // 編修中：選到的線變藍、頂點圓點
-  const ln=state.skLn; if(IN_ARTIFACT||!ln||ln.site!==d.id||!["sketch","map"].includes(tabOf())) return "";
+  const ln=state.skLn; if(!ln||ln.site!==d.id||!["sketch","map"].includes(tabOf())) return "";
   const P=q=>`${(q[0]*100).toFixed(1)},${((L.H-q[1])*100).toFixed(1)}`, ls=skLnList(d); let s="";
   if(ln.sel>=0&&ls[ln.sel]){ const l=ls[ln.sel]; s+=`<polyline points="${l.map(P).join(" ")}" fill="none" stroke="#1E6FD9" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" opacity="0.85" style="pointer-events:none"/>`+l.map(q=>`<circle cx="${(q[0]*100).toFixed(1)}" cy="${((L.H-q[1])*100).toFixed(1)}" r="7" fill="#fff" stroke="#1E6FD9" stroke-width="3" style="pointer-events:none"/>`).join(""); }
   if(ln.draw&&ln.draw.length>1) s+=`<polyline id="skLnDraw" points="${ln.draw.map(q=>P([q.x,q.y])).join(" ")}" fill="none" stroke="#E8A317" stroke-width="4" stroke-linecap="round" style="pointer-events:none"/>`;
@@ -4136,7 +4140,7 @@ function skFrameSk(base,f){ const ym=(f.y0+f.y1)/2, py=(OUT.y0+OUT.y1)/2; return
 function skPageSk(base){ const iw=base.iw, ih=base.ih, s2=Math.min(PAGE.W/iw,PAGE.H/ih), w2=iw*s2; const o={...base}; delete o.frame; return {...o,fix:1,a:[[0,ih/2],[iw,ih/2]],p:[[PAGE.W/2-w2/2,PAGE.H/2],[PAGE.W/2+w2/2,PAGE.H/2]]}; }
 const skLoadImg=url=>new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("草圖讀不到")); i.src=url; });
 async function sketchFrame(quiet){   // 「🔲 對齊外框」：重新找外框疊到圖面外框
-  const d=state.draft, sk=d&&skGet(d.id); if(!sk) return; const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url) return toast("手寫草圖不在這台手機");
+  const d=state.draft, sk=d&&skGet(d.id); if(!sk) return; const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url) return toast("手寫草圖不在這台裝置");
   let f=null; try{ f=skFrameFind(await skLoadImg(url)); }catch(e){}
   const n=f?skFrameSk(sk,f):skPageSk(sk); delete n.g; skSet(d.id,n); state.skAdj=null; state.skAlign=null; refreshEditorBits();
   if(!quiet) toast(f?"🔲 已把手寫圖外框疊到圖面外框":"找不到手寫圖的外框（可能是白紙或照片太斜），已整張對齊整頁；可用「✋ 調整草圖」微調或「📍 兩點對位」");
@@ -4201,7 +4205,6 @@ function skXform(fn){   // 以頁面座標轉換草圖兩個錨點（拖曳／�
 }
 function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"); if(!im||!L) return; const m=skMatrix(n,L); if(m) im.setAttribute("transform",`matrix(${m.join(" ")})`); }
 (function(){
-  if(IN_ARTIFACT) return;
   const ptrs=new Map(); let base=null, live=null;
   const pagePt=e=>{ const sv=document.querySelector("#paper svg"), L=state.lastL; if(!sv||!L) return null; const m=sv.getScreenCTM(); if(!m) return null; const q=sv.createSVGPoint(); q.x=e.clientX; q.y=e.clientY; const r=q.matrixTransform(m.inverse()); return {x:r.x/100,y:L.H-r.y/100}; };
   const onPaper=e=>!!(e.target.closest&&e.target.closest("#paper svg"));
@@ -4247,7 +4250,6 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
     if(e.target.id==="skFile"){ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) sketchPick(f); } });
 })();
 (function(){   // ✏️ 編修道路線：拖曳＝補畫、點一下＝選取、拖圓點＝改形狀、拖選到的線＝整條移動
-  if(IN_ARTIFACT) return;
   let op=null;
   const on=()=>{ const d=state.draft, ln=state.skLn; return d&&ln&&ln.site===d.id&&["sketch","map"].includes(tabOf())?ln:null; };
   const pagePt=e=>{ const sv=document.querySelector("#paper svg"), L=state.lastL; if(!sv||!L) return null; const m=sv.getScreenCTM(); if(!m) return null; const q=sv.createSVGPoint(); q.x=e.clientX; q.y=e.clientY; const r=q.matrixTransform(m.inverse()); return {x:r.x/100,y:L.H-r.y/100}; };
@@ -4801,6 +4803,60 @@ async function importBackup(file){
   if(state.draft){ const cur=state.sites.find(x=>x.id===state.draft.id); if(cur&&list.some(r=>r&&r.id===cur.id)){ clearTimeout(saveTimer); state.dirty=false; state.draft=normalize(JSON.parse(JSON.stringify(cur))); } }   // the open 路口 shows the imported data instead of saving its old copy over it
   sortSites(); render(); toast(`已匯入 ${n} 個路口${np?`、${np} 張照片`:""}${kept?`；保留手機較新的 ${kept} 個`:""}${rep.bad?`；略過 ${rep.bad} 筆格式不對的內容`:""}`,5000);
 }
+
+/* ---------- kani 2026-12-23「沒有測試版了」：測試版停用，留在測試版的路口可以挑選帶進正式版 ----------
+   測試版跟正式版在同一個網站、分開存；這裡只讀測試版的資料，不刪也不改。同一個路口兩邊內容不同 → 另存一份（名稱加「測試版」），不蓋掉正式版。
+   帶入的紀錄記在 BETA_KEY：{done:{測試版路口id:修改時間}, hide:1}。舊的 /beta/ 網址會轉到這裡並帶 #beta → 再提示一次。 */
+const BETA_KEY=LS_KEY+"-frombeta", BETA_LS=LS_KEY.replace("intersection-","intersection-beta-"), BETA_SK=SK_KEY.replace("intersection-","intersection-beta-"), BETA_PHOTO="intersection-beta-photos";
+function betaGet(dbName, store, key){   // 只開已經存在的資料庫；沒有就不建立
+  return new Promise(res=>{ let r; try{ r=indexedDB.open(dbName); }catch(e){ return res(null); }
+    r.onupgradeneeded=()=>{ try{ r.transaction.abort(); }catch(e){} }; r.onerror=e=>{ if(e.preventDefault) e.preventDefault(); res(null); };
+    r.onsuccess=()=>{ const db=r.result; try{ const g=db.transaction(store,"readonly").objectStore(store).get(key); g.onsuccess=()=>{ res(g.result||null); db.close(); }; g.onerror=()=>{ res(null); db.close(); }; }catch(e){ res(null); db.close(); } }; });
+}
+async function betaSites(){
+  let ls=null, lt=0; try{ ls=JSON.parse(localStorage.getItem(BETA_LS)||"null"); lt=+localStorage.getItem(BETA_LS+"-t")||0; }catch(e){}
+  let il=null, it=0; const ix=await betaGet(BETA_LS+"-idb","s","all"); if(ix&&typeof ix.json==="string"){ try{ il=JSON.parse(ix.json); it=+ix.t||0; }catch(e){} }
+  const a=Array.isArray(ls)?ls:null, b=Array.isArray(il)?il:null, rep={bad:0};
+  let part=false; try{ part=!!localStorage.getItem(BETA_LS+"-p"); }catch(e){}
+  return ((a&&b&&part?mergeSites(a,b,new Map()).list:b&&(!a||it>lt)?b:a)||[]).map(x=>cleanSite(x,rep)).filter(Boolean);
+}
+const betaSig=s=>{ const o=Object.assign({},s); ["updatedAt","createdAt"].forEach(k=>delete o[k]); const f=v=>Array.isArray(v)?v.map(f):v&&typeof v==="object"?Object.fromEntries(Object.keys(v).sort().map(k=>[k,f(v[k])])):v; return JSON.stringify(f(o)); };
+async function betaLeft(){   // 還沒帶入、而且跟正式版不一樣的路口
+  const done=lsJ(BETA_KEY,{}).done||{}; return (await betaSites()).filter(s=>{ if(done[s.id]===(+s.updatedAt||0)) return false; const c=state.sites.find(x=>x.id===s.id); return !c||betaSig(normalize(JSON.parse(JSON.stringify(c))))!==betaSig(s); });
+}
+async function betaCheck(){
+  const el=$("#betaMsg"); if(!el||IN_ARTIFACT||state.db) return; el.hidden=true;
+  if(location.hash==="#beta"){ const m=lsJ(BETA_KEY,{}); delete m.hide; lsPut(BETA_KEY,m); try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} toast("測試版已經停用，功能都在這個正式版",5000); }
+  if(lsJ(BETA_KEY,{}).hide) return; const left=await betaLeft(); if(!left.length) return;
+  el.innerHTML=`<span>📦 測試版已停用。這台裝置的測試版還留有 <b>${left.length}</b> 個路口，要帶進正式版嗎？</span><span class="row" style="gap:6px"><button class="btn small primary" type="button" data-beta="open">選擇要帶入的路口</button><button class="btn small ghost" type="button" data-beta="hide">不用，別再提醒</button></span>`; el.hidden=false;
+}
+async function betaDlg(){
+  const left=await betaLeft(); if(!left.length) return betaCheck(); const old=$("#betaDlg"); if(old) old.remove();
+  const dlg=document.createElement("dialog"); dlg.className="dev-dlg"; dlg.id="betaDlg";
+  dlg.innerHTML=`<h3 style="margin:0 0 4px">📦 帶入測試版的路口</h3><p class="hint" style="margin:0">勾選的路口會複製到正式版（含照片、手寫草圖），之後跟其他路口一樣會寫進你的雲端總表；測試用的請取消勾選。測試版原本的資料不會刪除。</p>
+    <ul class="bx-list">${left.map((s,i)=>`<li><label><input type="checkbox" value="${i}" checked> ${esc(s.name||"未命名路口")} <small class="hint" style="margin:0">${esc([s.boxNo,s.district,`設備 ${s.devices.length}`].filter(Boolean).join("・"))}${state.sites.some(x=>x.id===s.id)?"・正式版也有，會另存一份":""}</small></label></li>`).join("")}</ul>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn ghost" type="button" data-beta="close">取消</button><button class="btn primary" type="button" data-beta="go">帶入勾選的路口</button></div>`;
+  dlg.addEventListener("close",()=>dlg.remove(),{once:true});
+  dlg.addEventListener("click",async e=>{ const b=e.target.closest("[data-beta]"); if(!b) return; if(b.dataset.beta==="close") return dlg.close(); if(b.dataset.beta!=="go"||b.disabled) return;
+    const pick=[...dlg.querySelectorAll("input:checked")].map(i=>left[+i.value]); if(!pick.length) return toast("還沒有勾選路口"); b.disabled=true; b.textContent="帶入中…";
+    try{ await betaTake(pick); dlg.close(); }catch(err){ b.disabled=false; b.textContent="帶入勾選的路口"; toast("帶入失敗，測試版資料都還在："+(err.message||err),5000); } });
+  document.body.appendChild(dlg); dlg.showModal();
+}
+async function betaTake(pick){
+  if(state.dirty) await flushSave(); const sks=lsJ(BETA_SK,{}), done={}; let miss=0; const add=[];
+  for(const src of pick){
+    const s=JSON.parse(JSON.stringify(src)), oldId=s.id; if(state.sites.some(x=>x.id===oldId)){ s.id=uid(); s.name=cleanTxt((s.name||"未命名路口")+"（測試版）",60); }
+    const ids=(s.devices||[]).flatMap(photoIds), sk=sks[oldId]; if(sk&&sk.id) ids.push(sk.id);
+    for(const id of ids){ if(await photoGet(id)) continue; const b=await betaGet(BETA_PHOTO,"p",id); if(b) await photoPut(id,b); else miss++; }   // 照片先存好，再加路口
+    s.updatedAt=Date.now(); add.push([normalize(s),sk]); done[oldId]=+src.updatedAt||0;
+  }
+  for(const [s,sk] of add){ state.sites.push(s); if(sk&&sk.id) skSet(s.id,sk); }
+  sortSites(); lsSave(); const m=lsJ(BETA_KEY,{}); m.done=Object.assign(m.done||{},done); lsPut(BETA_KEY,m);
+  { const bk=lsJ(KIT_KEY.replace("intersection-","intersection-beta-"),[]), bu=lsJ(UMAP_KEY.replace("intersection-","intersection-beta-"),{}); if(!lsJ(KIT_KEY,[]).length&&Array.isArray(bk)&&bk.length) lsPut(KIT_KEY,bk); if(bu&&typeof bu==="object"&&!Array.isArray(bu)) lsPut(UMAP_KEY,Object.assign({},bu,lsJ(UMAP_KEY,{}))); }   // 常用組合、學到的里→單位：正式版沒有的才補
+  add.forEach(([s])=>queueCloud(s.id)); render(); toast(`已帶入 ${add.length} 個路口${miss?`；${miss} 張照片在測試版也找不到`:""}`,5000); betaCheck();
+}
+document.addEventListener("click",e=>{ const b=e.target.closest&&e.target.closest("#betaMsg [data-beta]"); if(!b) return; if(b.dataset.beta==="open") return betaDlg();
+  const m=lsJ(BETA_KEY,{}); m.hide=1; lsPut(BETA_KEY,m); $("#betaMsg").hidden=true; toast("好的，測試版資料會繼續留在這台裝置；要帶入時再開一次舊的測試版網址就會出現",6000); });
 
 /* ---------- base map upload ---------- */
 let assetsNs;
@@ -5474,7 +5530,7 @@ document.addEventListener("keydown", e=>{
 /* ---------- ③ 全部路口地圖總覽（Leaflet + 國土測繪電子地圖） ---------- */
 let lmap=null, lmapLayer=null;
 async function needLeaflet(){
-  if(!document.getElementById("leafletCss")){ const l=document.createElement("link"); l.id="leafletCss"; l.rel="stylesheet"; l.href=LIB_BASE+"leaflet-1.9.4/leaflet.css"; l.integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"; l.crossOrigin="anonymous"; document.head.appendChild(l); }
+  if(!document.getElementById("leafletCss")){ const l=document.createElement("link"); l.id="leafletCss"; l.rel="stylesheet"; l.href=IN_ARTIFACT?CDN+"leaflet@1.9.4/dist/leaflet.css":LIB_BASE+"leaflet-1.9.4/leaflet.css"; l.integrity="sha384-sHL9NAb7lN7rfvG5lfHpm643Xkcjzp4jFvuavGOndn6pjVqS6ny56CAt3nsEVT4H"; l.crossOrigin="anonymous"; document.head.appendChild(l); }
   return needLib("leaflet");
 }
 const STATUS_COLOR={"會勘中":"#E8A317","會勘完成":"#1E4F8F","施工中":"#B3261E","完工":"#2E7D4F"};
@@ -5566,13 +5622,13 @@ document.addEventListener("click", e=>{ if(e.target.closest&&e.target.closest("#
 document.addEventListener("click", async e=>{ const t=e.target.closest&&e.target.closest("#btnPhotoZip"); if(!t||!state.draft) return;
   t.disabled=true; try{ const s=state.draft; await offer(safeName(`${s.boxNo?s.boxNo+"_":""}${s.name||"路口"}_現場照片`)+".zip", await photoZip(s)); }catch(err){ toast(err.message||"照片打包失敗"); } t.disabled=false; });
 /* ---------- boot ---------- */
-render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000); setTimeout(()=>{ keepStorage(); bkRemind(); }, 3000); tabStart();
+render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000); setTimeout(()=>{ keepStorage(); bkRemind(); betaCheck().catch(()=>{}); }, 3000); tabStart();
 /* kani 2026-12-04 ⑤: phone version works offline (sw.js next to index.html).
    kani 2026-12-09: same fixed address forever — a newer version found online is applied by itself (no "點我更新" button):
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="139", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="141", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

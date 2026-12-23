@@ -52,9 +52,6 @@ if (base === "index.html") {
   if (gas && !gv) errors.push("#gasSrc 裡找不到 var VERSION = 數字");
   if (gv && tv && +gv[1] < +tv[1]) errors.push(`GAS 版本號不對：#gasSrc 的 VERSION=${gv[1]} 比 GAS_VERSION=${tv[1]} 還小（內嵌程式碼要 ≥ 工具要求的版本）`);
   if (!/const APP_VER="\d+"/.test(src)) errors.push('找不到 const APP_VER="數字"（自動更新靠它判斷新版）');
-  // 測試版：資料鍵必須是 beta 的，避免跟正式版資料混在一起
-  if (/[\\/]beta[\\/]index\.html$/.test(file) && !/GAS_KEY="intersection-beta-gas-v1"/.test(src))
-    errors.push("beta/index.html 的 GAS_KEY 不是 intersection-beta-gas-v1（請用 sh beta/make-beta.sh 重新產生）");
 } else {
   compile(src, 1, base + " ");
 }

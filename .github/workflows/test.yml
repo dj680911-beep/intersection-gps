@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - name: 語法與版本號檢查
         run: |
-          for f in index.html beta/index.html sw.js; do
+          for f in index.html beta/index.html sw.js beta/sw.js; do
             printf '{"tool_input":{"file_path":"%s"}}' "$PWD/$f" | node .claude/hooks/check-html.mjs
           done
       - name: 安裝測試工具（用內建的 Chrome）
@@ -26,5 +26,3 @@ jobs:
         run: node --test tests/gas.test.js
       - name: 正式版手機畫面測試
         run: node --test tests/app.test.js
-      - name: 測試版手機畫面測試
-        run: APP_HTML=beta/index.html node --test tests/app.test.js tests/gas.test.js

@@ -2,9 +2,20 @@
 const CACHE = 'intersection-v1';
 const PAGE = new URL('./', self.registration.scope).href;
 const TILES = 'intersection-tiles-v1', TILE_MAX = 3000;
+const REFS = 'intersection-refpts-v1', REF_MAX = 400;
 let tilePuts = 0;
-async function trimTiles(cache) { const ks = await cache.keys(); if (ks.length > TILE_MAX) for (const k of ks.slice(0, ks.length - TILE_MAX + 300)) await cache.delete(k); }
-self.addEventListener('install', e => self.skipWaiting());
+async function trim(cache, max, extra) { const ks = await cache.keys(); if (ks.length > max) for (const k of ks.slice(0, ks.length - max + extra)) await cache.delete(k); }
+// kani 2026-12-25 檢查改良：只存真正的程式頁，而且不讓較舊的版本蓋掉較新的（GitHub 剛發布時，不同伺服器可能還給舊版）
+const verOf = t => { const m = /const APP_VER="(\d+)"/.exec(t); return m ? +m[1] : 0; };
+async function savePage(cache, r) {
+  const v = verOf(await r.clone().text()); if (!v) return;
+  const old = await cache.match(PAGE); if (old && verOf(await old.text()) > v) return;
+  await cache.put(PAGE, r);
+}
+self.addEventListener('install', e => {   // 第一次開啟就把程式存起來，之後沒網路也能開
+  self.skipWaiting();
+  e.waitUntil(caches.open(CACHE).then(async c => { const r = await fetch(PAGE, { cache: 'no-store' }); if (r.ok) await savePage(c, r); }).catch(() => {}));
+});
 self.addEventListener('activate', e => e.waitUntil(self.clients.claim()));
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
@@ -13,10 +24,11 @@ self.addEventListener('fetch', e => {
   // 測試版（/beta/）有自己的 sw.js 和資料，正式版不接手它的頁面
   if (url.origin === location.origin && url.pathname.startsWith(new URL('beta/', self.registration.scope).pathname)) return;
   if (req.mode === 'navigate' && url.origin === location.origin) {
+    const root = new URL(PAGE).pathname; if (url.pathname !== root && url.pathname !== root + 'index.html') return;   // 其他頁面照瀏覽器原本的方式開
     e.respondWith((async () => {
       const cache = await caches.open(CACHE);
       const cached = await cache.match(PAGE);
-      const net = fetch(req, { cache: 'no-store' }).then(r => { if (r.ok) cache.put(PAGE, r.clone()); return r; });
+      const net = fetch(req, { cache: 'no-store' }).then(r => { if (r.ok) e.waitUntil(savePage(cache, r.clone()).catch(() => {})); return r; });
       if (cached) { e.waitUntil(net.catch(() => {})); return cached; }
       try { return await net; } catch (err) { return new Response('<meta charset="utf-8"><p style="font:16px sans-serif;padding:20px">目前沒有網路，第一次開啟需要連上網路。</p>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }); }
     })());
@@ -27,8 +39,19 @@ self.addEventListener('fetch', e => {
     e.respondWith(caches.open(TILES).then(async cache => {
       const hit = await cache.match(req); if (hit) return hit;
       const r = await fetch(req);
-      if (r.ok) e.waitUntil(cache.put(req, r.clone()).then(() => { if (++tilePuts % 100 === 0) return trimTiles(cache); }).catch(() => {}));
+      if (r.ok) e.waitUntil(cache.put(req, r.clone()).then(() => { if (++tilePuts % 100 === 0) return trim(cache, TILE_MAX, 300); }).catch(() => {}));
       return r;
+    }));
+    return;
+  }
+  // kani 2026-12-25 檢查改良：桿子參考點有網路時抓最新的並存起來，沒網路（或 4 秒沒回應）用存著的
+  if (url.origin === location.origin && url.pathname.includes('/refpts/')) {
+    e.respondWith(caches.open(REFS).then(async cache => {
+      const hit = await cache.match(req);
+      const net = fetch(req).then(async r => { if (r.ok) { await cache.put(req, r.clone()); await trim(cache, REF_MAX, 40); } return r; });
+      if (!hit) return net;
+      e.waitUntil(net.catch(() => {}));
+      return Promise.race([net.then(r => r.ok ? r : hit, () => hit), new Promise(ok => setTimeout(() => ok(hit), 4000))]);
     }));
     return;
   }

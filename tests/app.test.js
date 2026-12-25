@@ -171,3 +171,138 @@ test('雲端版（Claude 頁面）：讀寫共用資料庫、有手寫匯入、�
   await p.waitForTimeout(4000); A.deepEqual(ext.filter(u => !/^https:\/\/(cdn\.jsdelivr\.net\/npm|fonts\.googleapis\.com|fonts\.gstatic\.com)\//.test(u) && !/twkai\.css$/.test(u)), []);
   A.ok(ext.some(u => u.endsWith('/jszip@3.10.2/dist/jszip.min.js'))); A.deepEqual(err, []); await ctx.close();
 });
+
+/* ---------- kani 2026-12-25「檢查相關程式，找出問題並改良」（v142） ---------- */
+// 假的 GPS、道路、區里、門牌：由測試決定什麼時候回來
+const fake = p => p.evaluate(() => {
+  window.__fix = []; gpsFix = (ok, no) => { window.__fix.push([ok, no]); };
+  window.__road = []; fetchRoads = (la, lo, geom) => new Promise(r => { const f = () => { const g = (a, b) => ({ lat: +la + a, lon: +lo + b }); r({ elements: [{ type: 'way', id: 1, nodes: [1, 2, 3], geometry: [g(-1e-3, 0), g(0, 0), g(1e-3, 0)], tags: { highway: 'primary', name: '測試路' } }, { type: 'way', id: 2, nodes: [4, 2, 5], geometry: [g(0, -1e-3), g(0, 0), g(0, 1e-3)], tags: { highway: 'primary', name: '示範街' } }] }); }; f.geom = !!geom; window.__road.push(f); });
+  window.__geo = []; nlscVillage = () => new Promise(r => window.__geo.push(() => r({ town: '示範區', village: '現場里', code: '10017' }))); osmAddress = async () => '示範路5號';
+  window.__tick = () => new Promise(r => setTimeout(r, 60));
+});
+const FIX = { lat: 25.12, lng: 121.72, accuracy: 5 };
+
+test('定位、查路型還沒完成就離開或開別的路口：結果存回原本的路口，不會不見也不會跑到別的路口', async () => {
+  const s = await open(sites(2)), p = s.p; await fake(p);
+  const r = await p.evaluate(async F => {
+    newSite(); const id = state.draft.id; await __tick(); $('#btnBack').click(); await __tick(); openSite('demo0');
+    __fix[0][0](F); await __tick(); const msg = [state.coordMsg, state.roadMsg, state.dupNear]; __road.forEach(f => f()); __geo.forEach(f => f()); await __tick();
+    const n = state.sites.find(x => x.id === id), o = state.sites.find(x => x.id === 'demo0');
+    return { id, msg, lat: n.lat, arms: (n.arms || []).length, name: n.name, v: n.village, addr: n.address, o: [o.lat, o.village, o.arms, state.draft.lat], html: /已自動判斷|已用 GPS/.test($('#editor').textContent) };
+  }, FIX);
+  A.deepEqual(r.msg, [null, null, null]); A.deepEqual([r.lat, r.arms, r.v, r.addr], [25.12, 4, '現場里', '示範路5號']); A.match(r.name, /測試路/); A.deepEqual(r.o, [25, '測試里', undefined, 25]); A.equal(r.html, false);
+  await wait(300); await p.reload(); await p.waitForFunction(() => state.sites.length === 3); A.equal(await p.evaluate(id => state.sites.find(x => x.id === id).lat, r.id), 25.12);   // 真的有存進手機
+  A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('設備定位中就離開、按復原，或刪掉設備：定位照樣存好、不出錯', async () => {
+  const s = await open(sites(2)), p = s.p; await fake(p);
+  const r = await p.evaluate(async F => {
+    const at = id => { const x = state.sites.find(y => y.id === id).devices[1]; return [x.lat, x.lng]; };
+    openSite('demo0'); locateDevice(state.draft, state.draft.devices[1]); $('#btnBack').click(); await __tick(); openSite('demo1'); __fix[0][0](F); await __tick(); const a = at('demo0');
+    state.draft.note = '一'; histTrack(); hist.t = 0; state.draft.note = '二'; histTrack(); locateDevice(state.draft, state.draft.devices[1]); histGo(-1); __fix[1][0](F); await flushSave(); const b = at('demo1');
+    const d = state.draft.devices[2], n0 = state.draft.devices.length; locateDevice(state.draft, d); state.draft.devices.splice(2, 1); scheduleSave(); __fix[2][0](F); await flushSave();
+    return { a, b, n: state.sites.find(y => y.id === 'demo1').devices.length - n0 };
+  }, FIX);
+  A.deepEqual(r, { a: [25.12, 121.72], b: [25.12, 121.72], n: -1 }); A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('前一個路口還在定位時新增下一個，新的路口也會自己定位；重查路型以最後一次為準', async () => {
+  const s = await open(sites(1)), p = s.p; await fake(p);
+  const r = await p.evaluate(async F => {
+    newSite(); const a = state.draft.id; newSite(); const b = state.draft.id, n = __fix.length; __fix[1] && __fix[1][0]({ ...F, lat: 25.2 }); __fix[0][0](F); await __tick();
+    const la = id => liveSite({ id }).lat; openSite('demo0'); state.draft.lat = 25; autoRoads(state.draft); const i = __road.length; state.draft.lat = 25.05; autoRoads(state.draft); __road[i](); await __tick(); __road[i - 1](); await __tick();
+    return { n, a: la(a), b: la(b), c: state.draft.center.lat };
+  }, FIX);
+  A.deepEqual([r.n, r.a, r.b], [2, 25.12, 25.2]); A.ok(Math.abs(r.c - 25.05) < 1e-4, '路口中心 ' + r.c); await s.close();
+});
+
+test('拍照還在處理就離開路口：照片仍掛回原本的設備', async () => {
+  const s = await open(sites(2)), p = s.p;
+  const r = await p.evaluate(async () => { let go; shrinkPhoto = () => new Promise(r => { go = () => r(new Blob(['x'])); }); openSite('demo0'); const w = addPhotos('demo0d1', [new Blob(['a'])]); $('#btnBack').click(); await new Promise(r => setTimeout(r, 60)); openSite('demo1'); go(); await w; return [photoIds(state.sites[0].devices[1]).length, state.sel]; });
+  A.deepEqual(r, [1, 'demo1']); await s.close();
+});
+
+test('貼座標：看得懂度分秒和經緯度顛倒；地址或臺灣以外的數字會擋下來', async () => {
+  const s = await open(sites(1)), r = await s.p.evaluate(() => ['25.04776, 121.51706', '121.51706, 25.04776', `25°02'51.9"N 121°31'01.4"E`, '25度2分51.9秒 121度31分1.4秒', 'https://www.google.com/maps/place/x/@25.04776,121.51706,17z', '302146.6, 2771000.5', '中山路12號3樓', '35.68, 139.76', 'https://www.google.com/maps/@35.68,139.76,17z'].map(t => { const c = parseCoords(t); return c.error ? 'x' : c.lat.toFixed(3) + ',' + c.lng.toFixed(3); }));
+  A.deepEqual(r.slice(0, 5), ['25.048,121.517', '25.048,121.517', '25.048,121.517', '25.048,121.517', '25.048,121.517']); A.match(r[5], /^25\.0\d+,121\.5/); A.deepEqual(r.slice(6), ['x', 'x', 'x']); await s.close();
+});
+
+test('正在打字時定位、路型查好了：不會打斷輸入，離開欄位後畫面才更新', async () => {
+  const s = await open(sites(1)), p = s.p; await fake(p);
+  await p.evaluate(() => { openSite('demo0'); siteGps(state.draft); }); await p.focus('#f-name'); await p.keyboard.type('新'); await p.evaluate(async F => { __fix[0][0](F); await __tick(); __road.forEach(f => f()); await __tick(); }, FIX);
+  await p.keyboard.type('名'); A.match(await p.evaluate(() => document.activeElement.id + state.draft.name), /^f-name.*新名/); A.equal(await p.evaluate(() => state.draft.lat), 25.12);
+  await p.evaluate(() => document.activeElement.blur()); await wait(600); A.match(await p.evaluate(() => $('#editor').textContent), /已自動判斷/); A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('手動輸入新的經緯度：圖面中心跟著換到新位置，並重查路型', async () => {
+  const l = sites(1); l[0].center = { lat: 25, lng: 121.5 }; const s = await open(l), p = s.p; await fake(p);
+  await p.evaluate(() => { openSite('demo0'); state.locMore = true; renderEditor(); }); await p.fill('#f-lat', '25.3'); await p.focus('#f-lng'); await wait(250); A.equal(await p.evaluate(() => document.activeElement.id), 'f-lng');
+  await p.fill('#f-lng', '121.6'); await p.locator('#f-lng').blur(); await wait(300); A.equal(await p.evaluate(() => __road.filter(f => !f.geom).length), 1);
+  await p.evaluate(async () => { __road.forEach(f => f()); await __tick(); }); A.deepEqual(await p.evaluate(() => [state.draft.center.lat, state.draft.arms.length].map(x => +x.toFixed(3))), [25.3, 4]); await s.close();
+});
+
+test('Excel 匯入：開著的路口會換成新內容；座標不對的不會蓋掉原本的', async () => {
+  const s = await open(sites(2)), p = s.p; await p.evaluate(() => needXlsx());
+  const r = await p.evaluate(async () => {
+    openSite('demo0'); state.draft.surveyor = '剛改的'; scheduleSave();
+    const wb = new ExcelJS.Workbook(), w = wb.addWorksheet('路口'); w.addRow(['路口名稱', '備註', 'Y北緯', 'x東經']); w.addRow(['示範路0號口', '匯入的', 25.5, 121.6]); w.addRow(['示範路1號口', '匯入二', '不知道', 121.6]);
+    await importXlsx(new File([await wb.xlsx.writeBuffer()], 'a.xlsx')); const m = $('#toast').textContent; state.draft.boxNo = 'X'; state.dirty = true; await flushSave();
+    const [a, b] = state.sites; return { a: [a.note, a.surveyor, a.boxNo, a.lat], b: [b.note, b.lat], m };
+  });
+  A.deepEqual(r.a, ['匯入的', '剛改的', 'X', 25.5]); A.deepEqual(r.b, ['匯入二', 25.002]); A.match(r.m, /座標/); await s.close();
+});
+
+test('超過 200 個路口：總表會自動分批全部傳完；已不存在的路口不會卡住', async () => {
+  const n = []; const s = await open(sites(450, 1), { gas: q => { if (q.sites) n.push(q.sites.length); return { ok: true, version: 9 }; } }), p = s.p;
+  await p.evaluate(() => { const c = gasCfg(); for (let i = 0; i < 210; i++) c.pending['gone' + i] = 'up'; state.sites.forEach(x => { c.pending[x.id] = 'up'; }); gasPut(c); pushCloud(); });
+  for (let i = 0; i < 40 && n.reduce((a, b) => a + b, 0) < 450; i++) await wait(250); await wait(200);
+  A.deepEqual(n, [200, 200, 50]); A.equal(await p.evaluate(() => Object.keys(gasCfg().pending).length), 0); await s.close();
+});
+
+test('自動編號的桿號不寫進總表', async () => {
+  const s = await open(sites(1)), r = await s.p.evaluate(() => { const x = state.sites[0]; x.devices.forEach(d => { d.pole = '中華1'; d.poleAuto = 1; }); return ['cam', 'site'].map(m => JSON.stringify(siteRows([x], m))).join(''); });
+  A.equal(/中華1/.test(r), false); await s.close();
+});
+
+test('沒網路時抓不到底圖、道路、參考點：恢復後會重抓；匯出時會說哪些路口缺圖', async () => {
+  const s = await open(sites(1)), p = s.p;
+  const r = await p.evaluate(async () => {
+    const x = state.sites[0], T = Date.now, real = window.fetch; let up = false; waysAround = async () => { if (!up) throw new Error('斷線'); return { elements: [{ type: 'way', geometry: [{ lat: 25, lon: 121.499 }, { lat: 25, lon: 121.501 }], tags: {} }] }; };
+    loadTile = async () => { if (!up) throw new Error('tile'); return document.createElement('canvas'); }; nlscFail = async () => { throw new Error('tiles'); }; window.fetch = (u, o) => /refpts/.test(u) && !up ? Promise.reject(new TypeError('x')) : real(u, o);
+    const m1 = await loadMap(x), miss = missNote([x]); refsFor(x); await new Promise(r => setTimeout(r, 100)); up = true; const drew = CanvasRenderingContext2D.prototype.drawImage; CanvasRenderingContext2D.prototype.drawImage = function (i, ...a) { return i.width ? drew.call(this, i, ...a) : 0; };
+    window.dispatchEvent(new Event('online')); const m2 = await loadMap(x); return { m1, miss, m2: !!m2, ways: geomMem[geomKey(x)].ways.length, miss2: missNote([x]), refs: refMem[geomKey(x)] };
+  });
+  A.equal(r.m1, null); A.match(r.miss, /示範路0號口/); A.equal(r.m2, true); A.equal(r.ways, 1); A.equal(r.miss2, ''); A.equal(!!(r.refs && r.refs.pts), false); await s.close();
+});
+
+test('從別處貼來的隱形控制字元、罕用字，不會讓圖片和 Visio 壞掉', async () => {
+  const s = await open(sites(1)), r = await s.p.evaluate(async () => {
+    const x = state.sites[0]; x.name = '換\u000b行\u0001字' + '𠮷'.repeat(20); x.autoMap = ''; x.devices[1].place = 'a\u0002b'; await needZip(); const ok = t => !new DOMParser().parseFromString(t, 'application/xml').querySelector('parsererror');
+    const z = await JSZip.loadAsync(await buildVsdx([{ site: x, map: null }])), out = [ok(svgFile(x, null))]; for (const f of ['visio/pages/pages.xml', 'visio/pages/page1.xml']) out.push(ok(await z.file(f).async('string'))); out.push((await pngOf(x, 40, null)).size > 1000); return out;
+  });
+  A.deepEqual(r, [true, true, true, true]); await s.close();
+});
+
+test('雲端版：上一筆還在存就切換路口、或存檔失敗，最後的修改都不會不見', async () => {
+  const ctx = await H.browser.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage(); await ctx.route('**/*', rt => new URL(rt.request().url()).href === 'http://cloud.test/' ? rt.fulfill({ path: HTML, contentType: MIME['.html'] }) : rt.abort());
+  await p.addInitScript(list => { const m = window.__m = new Map(list.map(s => [s.id, s])); let cb; window.__slow = 150; const fire = () => cb({ docs: [...m].map(([id, v]) => ({ id, data: () => JSON.parse(JSON.stringify(v)) })) });
+    const db = { collection: () => ({ doc: id => ({ set: async v => { v = JSON.parse(JSON.stringify(v)); await new Promise(r => setTimeout(r, window.__slow)); if (window.__down) throw new Error('斷線'); m.set(id, v); fire(); }, get: async () => ({ exists: false }), delete: async () => { m.delete(id); fire(); } }), onSnapshot: f => { cb = f; setTimeout(fire, 10); } }) };
+    window.claude = { use: async n => n === 'db' ? db : null }; }, sites(3));
+  await p.goto('http://cloud.test/'); await p.waitForFunction(() => state.store === 'db' && state.sites.length === 3);
+  await p.evaluate(async () => { const ed = v => { state.draft.note = v; state.dirty = true; }; openSite('demo0'); ed('一'); flushSave(); await new Promise(r => setTimeout(r, 30)); ed('二'); openSite('demo1'); ed('三'); $('#btnBack').click(); });
+  await wait(900); A.deepEqual(await p.evaluate(() => ['demo0', 'demo1'].map(i => __m.get(i).note)), ['二', '三']);
+  await p.evaluate(async () => { window.__down = 1; openSite('demo2'); state.draft.note = '斷線時'; state.dirty = true; await flushSave(); $('#btnBack').click(); await new Promise(r => setTimeout(r, 400)); window.__down = 0; await sendDb(); });
+  A.equal(await p.evaluate(() => __m.get('demo2').note), '斷線時'); await ctx.close();
+});
+
+test('離線快取：只存程式頁、不會被舊版蓋掉、第一次開就能離線；參考點離線可用', async () => {
+  const vm = require('node:vm'), h = {}, stores = {}, U = 'https://x.test/app/'; let net = {}; const wu = [];
+  const cache = n => { const m = stores[n] = stores[n] || new Map(), k = q => q.url || q; return { match: async q => m.has(k(q)) ? m.get(k(q)).clone() : undefined, put: async (q, r) => { m.set(k(q), r); }, keys: async () => [...m.keys()], delete: async q => m.delete(k(q)) }; };
+  vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8'), { self: { registration: { scope: U }, addEventListener: (t, f) => { h[t] = f; }, skipWaiting() {}, clients: { claim() {} } }, location: new URL(U), caches: { open: async n => cache(n) }, URL, Response, console, setTimeout, fetch: async q => { const u = String(q.url || q); if (!(u in net)) throw new TypeError('斷線'); return new Response(net[u]); } });
+  const page = v => `<html>const APP_VER="${v}"`, go = async (u, mode) => { let r; h.fetch({ request: { method: 'GET', url: u, mode }, respondWith: x => { r = x; }, waitUntil: x => wu.push(x) }); const t = r && await (await r).text(); await wait(20); return t; }, saved = async () => (await cache('intersection-v1').match(U)).text();
+  net = { [U]: page(142) }; h.install({ waitUntil: x => wu.push(x) }); await Promise.all(wu); net = {}; A.equal(await go(U, 'navigate'), page(142));
+  net = { [U]: page(141) }; await go(U, 'navigate'); A.equal(await saved(), page(142)); net = { [U]: page(143) }; await go(U, 'navigate'); A.equal(await saved(), page(143));
+  net = { [U + 'docs/a.html']: '別的頁' }; await go(U + 'docs/a.html', 'navigate'); A.equal(await saved(), page(143));
+  net = { [U + 'refpts/1_2.json']: '[1]' }; await go(U + 'refpts/1_2.json', 'cors'); net = {}; A.equal(await go(U + 'refpts/1_2.json', 'cors'), '[1]');
+});

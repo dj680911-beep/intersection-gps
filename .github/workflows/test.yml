@@ -26,5 +26,5 @@ jobs:
         run: node --test tests/gas.test.js
       - name: 正式版手機畫面測試
         run: node --test tests/app.test.js
-      - name: 修正回歸測試（v142）
+      - name: 修正回歸測試
         run: node --test tests/fixes.test.js

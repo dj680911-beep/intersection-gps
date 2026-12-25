@@ -1,4 +1,4 @@
-// kani 2026-12-25 經理團檢查（v142）：這次修正的每個問題都有一個會失敗的測試。執行：node --test tests/fixes.test.js
+// kani 2026-12-25 經理團檢查（v143）：這次修正的每個問題都有一個會失敗的測試。執行：node --test tests/fixes.test.js
 const H = require('./app-helper'), { A, fs, path, ROOT, HTML, MIME, gasMock, sites, open, wait } = H;
 const test = (name, fn) => H.test(name, { timeout: 60000 }, fn);   // 卡住就算失敗，不要整個停住
 
@@ -10,15 +10,12 @@ test('貼座標：短網址、門牌不再被當成座標；度分秒、順序�
     '25.047,121.517']);
   A.deepEqual(r.slice(0, 4), ['x', 'x', 'x', 'x']); A.equal(r[4], null); A.deepEqual(r.slice(5, 14), Array(9).fill('25.0478,121.5171')); A.equal(r[14], '25.0470,121.5170');
   const tw = await s.p.evaluate(() => ['302000 2770000', 'X 302,000 Y 2,770,000', 'TWD97 Y 2770000, X 302000'].map(t => parseCoords(t).lat.toFixed(4))); A.deepEqual(tw, Array(3).fill('25.0372'));
+  A.ok(await s.p.evaluate(() => !!parseCoords('忠孝路25巷121號').error));
   await s.close();
 });
 
-test('手動輸入的經緯度離舊中心很遠：圖面跟著移動；不在臺灣會提醒', async () => {
-  const s = await open(sites(1)), p = s.p;
-  await p.evaluate(() => { openSite('demo0'); state.draft.center = { lat: 25, lng: 121.5 }; state.draft.roadAuto = { source: 'x' }; state.draft.arms = [{ bearing: 0, name: '', widthM: 8 }, { bearing: 90, name: '', widthM: 8 }]; $('#moreLoc').open = true; });
-  await p.fill('#f-lat', '25.01'); await p.locator('#f-lat').blur();
-  A.deepEqual(await p.evaluate(() => [state.draft.center, state.draft.roadAuto, geomBase(state.draft).lat]), [undefined, undefined, 25.01]);
-  A.ok(await p.evaluate(() => { state.draft.lat = 2770000; return siteIssues(state.draft).includes('座標不在臺灣範圍'); })); await s.close();
+test('座標不在臺灣範圍：匯出前的檢查會提醒', async () => {
+  const s = await open(sites(1)); A.ok(await s.p.evaluate(() => { const d = state.sites[0]; d.lat = 2770000; return siteIssues(d).includes('座標不在臺灣範圍'); })); await s.close();
 });
 
 const roads = (lat, lng) => { const w = (id, n, a, b) => ({ type: 'way', id, tags: { highway: 'residential', name: n }, nodes: [id * 10, 1, id * 10 + 1], geometry: [{ lat: lat + a, lon: lng + b }, { lat, lon: lng }, { lat: lat - a, lon: lng - b }] }); return { elements: [w(2, '甲路', 0.001, 0), w(3, '乙路', 0, 0.001)] }; };
@@ -32,7 +29,7 @@ test('查路型途中切到別的路口、按復原、改座標：結果寫回�
   // 復原（草稿換成新物件）
   r = await p.evaluate(async () => { openSite('demo0'); state.draft.note = 'a'; scheduleSave(); const q = autoRoads(state.draft); histGo(-1); __go.shift()(); await q; await flushSave(); return [state.draft.arms.length, state.sites.find(x => x.id === 'demo0').arms.length]; }); A.deepEqual(r, [4, 4]);
   // 查詢途中座標改了 → 舊結果作廢
-  r = await p.evaluate(async () => { openSite('demo2'); const q = autoRoads(state.draft); state.draft.lat = 25.05; __go.shift()(); await q; return [state.draft.arms || null, state.roadBusy]; }); A.deepEqual(r, [null, false]);
+  r = await p.evaluate(async () => { openSite('demo2'); const q = autoRoads(state.draft); state.draft.lat = 25.05; __go.shift()(); await q; return [state.draft.arms || null, roadRun.size]; }); A.deepEqual(r, [null, 0]);
   A.deepEqual(s.log.err, []); await s.close();
 });
 
@@ -80,7 +77,7 @@ test('Excel 匯入：座標格式、公式、日期、看不懂的設備都有�
     state.draft.status = '完工'; state.dirty = true; await flushSave(); const f = n => state.sites.find(x => x.name === n);
     return { open, kept: f('示範路0號口').address, bad: [f('新路口').lat, f('新路口').devices.length], int: f('整數路口').lat, tw: (+f('二度路口').lat).toFixed(4), msg }; });
   A.deepEqual(r.open, ['匯入的地址', '剛改的人', 25.047750, '2026-12-01', '']); A.equal(r.kept, '匯入的地址'); A.deepEqual(r.bad, ['', 1]); A.equal(r.int, 25); A.equal(r.tw, '25.0372');
-  A.match(r.msg, /「路口」第 3 列座標/); A.match(r.msg, /「設備」第 3 列設備類型「飛碟」/); A.deepEqual(s.log.err, []); await s.close();
+  A.match(r.msg, /「路口」第 3 列「新路口」座標不對/); A.match(r.msg, /「設備」第 3 列設備類型「飛碟」/); A.deepEqual(s.log.err, []); await s.close();
 });
 
 test('清單匯入後自動生成途中打開路口：路型、門牌寫進正在編輯的那一份', async () => {

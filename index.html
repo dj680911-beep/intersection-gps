@@ -1565,7 +1565,13 @@ function layoutSite(site, map){
   const r=layoutCore(site,map,null);
   return r.refP? layoutCore(site,map,r.refP) : r;
 }
-function layoutCore(site, map, refP){
+/* kani 2026-12-25「圖面更新加快」：找國土測繪底圖只需要圖心、比例尺、方向，不必把元件全部排一次（以前每次更新圖面，版面都完整算兩次）。
+   機箱沒有定位也沒拖曳過時，圖心要看機箱排在哪裡 → 仍先完整排一次 */
+function layoutGeo(site){
+  const r=layoutCore(site,null,null,true);
+  return r.refPending? layoutCore(site,null,layoutCore(site,null,null).refP,true) : r;
+}
+function layoutCore(site, map, refP, geoOnly){
   const geomWays=(!IN_ARTIFACT&&!site.blankBase&&geomBase(site)&&geomMem[geomKey(site)])?geomMem[geomKey(site)].ways:null;
   const W=PAGE.W,H=PAGE.H, items=[];
   const T=(x,y,w,h,text,o)=>items.push(Object.assign({kind:"text",x,y,w,h,text,size:9,color:INK,align:"center"},o||{}));
@@ -1629,6 +1635,8 @@ function layoutCore(site, map, refP){
   const pivW=FRM||refGeo;                                    // the map turns around the drawing centre
   let rcx=cx, rcy=cy; if(pivW&&ROT){ const rg=rotEN(pivW,ROT); rcx=J.x-rg.e/mPerIn; rcy=J.y-rg.n/mPerIn; }
   const rcx0=rcx, rcy0=rcy, MO=mapOffIn(site,mPerIn); rcx+=MO.x; rcy+=MO.y;   // kani 2026-12-04: 拖底圖 — roads + NLSC map slide, devices stay
+  const piv=pivW?{we:pivW.e/mPerIn,wn:pivW.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx0,py:rcy0};   // map turns around this point (機箱1, else the junction)
+  if(geoOnly) return refPending?{refPending}:{mPerIn,rcx,rcy,rot:ROT,piv,moff:!!(MO.x||MO.y)};   // layoutGeo 用
   const ocx=cx, ocy=cy; cx=rcx; cy=rcy;                      // road drawing below works around the turned junction
   // kani 2026-12-17：自動擺放的元件要在道路兩側 → 先算出路面多邊形（頁面座標，和畫出來的道路同寬），元件落在路面就推到最近的路邊
   const roadPg=[], roadSeg=[];
@@ -1653,7 +1661,6 @@ function layoutCore(site, map, refP){
     for(let k=0;k<48;k++){ const th=k/48*2*Math.PI, ux=Math.cos(th), uy=Math.sin(th); for(let t=0.01;t<=1.2;t+=0.01){ if(inRoad(x+ux*t,y+uy*t)!==on){ if(!best||t<best.t) best={t,ux,uy}; break; } } }
     return best?(on?[best.ux,best.uy]:[-best.ux,-best.uy]):null; };
   const roadItems=[];
-  const piv=pivW?{we:pivW.e/mPerIn,wn:pivW.n/mPerIn,px:J.x,py:J.y}:{we:0,wn:0,px:rcx0,py:rcy0};   // map turns around this point (機箱1, else the junction)
   if(map && map.geo){
     const pl=map.place;
     if(pl) items.push({kind:"image",x:pl.x,y:pl.y,w:pl.w,h:pl.h,url:map.url,clipFR:true,turn:pl.rot||0,px:rcx,py:rcy,name:"底圖-國土測繪"});
@@ -2432,7 +2439,7 @@ function nlscMsg(code){ return code==="cors"?"國土測繪圖資不允許網頁�
 const nlscLast={}, nlscTimer={};
 function nlscFor(site, onReady){
   const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
-  const L=layoutSite(site,null), key=nlscKey(site,L,layer), c=nlscCache[key];
+  const L=layoutGeo(site), key=nlscKey(site,L,layer), c=nlscCache[key];
   const lk=site.id+"|"+layer, last=nlscLast[lk];
   const shifted=()=>{ if(!last||last.base!==geomKey(site)) return null;   // stand-in: last map stretched to the new scale and turned to the new angle
     const f=last.mPerIn/L.mPerIn, Fx=(FR.x0+FR.x1)/2, Fy=(FR.y0+FR.y1)/2, dr=(L.rot||0)-(last.rot||0);
@@ -2448,7 +2455,7 @@ function nlscFor(site, onReady){
 }
 async function nlscForExport(site){
   const layer=autoMapOf(site); if(!layer||IN_ARTIFACT||!hasCoord(hasCoord(site.center)?site.center:site)) return null;
-  const L=layoutSite(site,null), key=nlscKey(site,L,layer); let c=nlscCache[key];
+  const L=layoutGeo(site), key=nlscKey(site,L,layer); let c=nlscCache[key];
   if(!c||c.pending||(c.fail&&Date.now()-(c.t||0)>30000)){ try{ c=nlscCache[key]=await buildNlscMap(site,L,layer); }catch(e){ nlscCache[key]={fail:e.message,t:Date.now()}; return null; } }
   if(c.fail) return null;
   return {w:c.w,h:c.h,geo:true,layer:c.layer,bytes:new Uint8Array(await c.blob.arrayBuffer())};
@@ -5713,7 +5720,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="143", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="144", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

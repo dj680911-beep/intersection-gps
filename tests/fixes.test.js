@@ -120,3 +120,15 @@ test('雲端版寫總表：自己加的欄位不清空，0123、12-3 照原樣',
   await p.evaluate(async () => { while (!locReady || !LOC.sheetId) await new Promise(r => setTimeout(r, 50)); queueCloud('demo0'); clearTimeout(gasTimer); await pushCloud(); });
   const w = await p.evaluate(() => __calls.filter(c => c[0] === 'update_values').map(c => c[1])); A.equal(w.length, 1); A.deepEqual(w[0].values, [["'12-3", null, "'示範路0號口", 'demo0']]); A.deepEqual(err, []); await ctx.close();
 });
+
+test('圖面更新加快（v144）：找底圖不再完整排版，圖心／比例尺／方向和完整排版一樣，圖面內容不變', async () => {
+  const s = await open(sites(1, 8)), r = await s.p.evaluate(() => {
+    const base = state.sites[0], out = [], cp = f => { const d = JSON.parse(JSON.stringify(base)); f(d); return d; }, noBox = d => d.devices.forEach(x => { if (x.type === 'box') { delete x.lat; delete x.lng; } });
+    const cases = { 一般: () => {}, 轉向: d => { d.rotDeg = 37; }, 拖底圖: d => { d.mapOff = { e: 12, n: -8 }; d.rotDeg = 20; }, 凍結圖心: d => { d.frame = { e: 5, n: 9 }; }, 比例尺: d => { d.scaleM = 80; }, 機箱沒定位: noBox, 機箱沒定位轉向: d => { noBox(d); d.rotDeg = 50; }, 機箱手放: d => { noBox(d); d.posV2 = 1; d.devices[0].pos = { x: 1, y: 0.5 }; }, 沒有設備: d => { d.devices = []; } };
+    const pick = L => JSON.stringify([L.mPerIn, L.rcx, L.rcy, L.rot, L.piv, L.moff]);
+    for (const [k, f] of Object.entries(cases)) { const d = cp(f), full = layoutSite(d, null), geo = layoutGeo(d); if (pick(full) !== pick(geo)) out.push(k); }
+    openSite(base.id); const core = layoutCore; let n = 0; layoutCore = (...a) => { if (!a[3]) n++; return core(...a); }; refreshEditorBits(); layoutCore = core;
+    return { out, n };
+  });
+  A.deepEqual(r, { out: [], n: 1 }); A.deepEqual(s.log.err, []); await s.close();
+});

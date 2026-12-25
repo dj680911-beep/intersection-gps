@@ -919,24 +919,28 @@ function twd97ToWgs(x, y){
 }
 const inTW=(la,lo)=>la>21&&la<27&&lo>118&&lo<123, NOT_TW="這個座標不在臺灣範圍內，請再確認數字有沒有貼錯。";
 function parseCoords(text){
-  const t=String(text||"").trim(); if(!t) return null;
+  const t=String(text||"").replace(/[！-～]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\u3000/g," ").trim(); if(!t) return null;   // kani 2026-12-25 v143：全形數字也看得懂
   let m = t.match(/!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/) || t.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/) || t.match(/[?&](?:q|query|ll|center)=(-?\d+\.\d+)(?:,|%2C)\s*(-?\d+\.\d+)/i);
   if(m) return inTW(+m[1],+m[2])?{lat:+m[1], lng:+m[2], from:"Google 地圖連結"}:{error:NOT_TW};
   // kani 2026-12-25：度分秒（25°02'51.9"N 121°31'01.4"E）以前會被讀成「25, 2」
   const dms=[...t.matchAll(/(\d{1,3})\s*[°º度]\s*(\d{1,2}(?:\.\d+)?)\s*['′’分](?:\s*(\d{1,2}(?:\.\d+)?)\s*(?:["″”秒]|''|′′|’’)?)?/g)].map(x=>+x[1]+x[2]/60+(+x[3]||0)/3600);
-  const nums=dms.length>=2?dms:(t.match(/-?\d+(?:\.\d+)?/g)||[]).map(Number);
+  // v143：302,000 這種千分位先接起來、「TWD97」的 97 不算；整數配中文（中正路25巷121號）是門牌，不是經緯度
+  const toks=t.replace(/(?:TWD|WGS)\s*\d+/gi," ").replace(/(^|[^\d.])(\d{1,3}(?:,\d{3})+)(?=$|[^\d,])/g,(_,a,b)=>a+b.replace(/,/g,"")).match(/-?\d+(?:\.\d+)?/g)||[], nums=dms.length>=2?dms:toks.map(Number);
+  const door=dms.length<2&&/[\u4e00-\u9fff]/.test(t)&&!toks.slice(0,2).every(x=>x.includes("."));
   if(nums.length>=2){
     const [p,q]=nums, tw=(x,y)=>{ const [la,lo]=twd97ToWgs(x,y); return inTW(la,lo)?{lat:la,lng:lo,from:"TWD97 座標"}:{error:NOT_TW}; };
     if(p>100000&&p<400000&&q>2400000&&q<2900000) return tw(p,q);
     if(q>100000&&q<400000&&p>2400000&&p<2900000) return tw(q,p);
     const from=dms.length>=2?"度分秒座標":"經緯度";
-    if(inTW(p,q)) return {lat:p,lng:q,from};
-    if(inTW(q,p)) return {lat:q,lng:p,from:from+"，順序已自動對調"};
+    if(!door&&inTW(p,q)) return {lat:p,lng:q,from};
+    if(!door&&inTW(q,p)) return {lat:q,lng:p,from:from+"，順序已自動對調"};
     if(Math.abs(p)<=90&&Math.abs(q)<=180&&nums.length===2&&!/[\u4e00-\u9fff]/.test(t)) return {error:NOT_TW};
   }
   if(/goo\.gl|maps\.app/.test(t)) return {error:"短網址無法直接解析。請在 Google 地圖長按該位置，複製上方顯示的座標（例如 25.04776, 121.51706）再貼上。"};
   return {error:"看不出座標。可貼上「25.04776, 121.51706」、Google 地圖網址，或 TWD97 的 X, Y。"};
 }
+// v143：Excel 的座標欄（小數、度分秒、TWD97 都收）→ {lat,lng}；空白＝null；看不懂＝{err:1}
+function impLL(la,ln){ la=String(la??"").trim(); ln=String(ln??"").trim(); if(!la&&!ln) return null; if(la&&ln&&inTW(+la,+ln)) return {lat:+(+la).toFixed(6),lng:+(+ln).toFixed(6)}; const r=la&&ln?parseCoords(la+" ; "+ln):null; return r&&!r.error?{lat:+r.lat.toFixed(6),lng:+r.lng.toFixed(6)}:{err:1}; }
 const fmt6 = v => (v===""||v==null||isNaN(v)) ? "" : Number(v).toFixed(6);
 
 /* ---------- state & storage ---------- */
@@ -2686,11 +2690,12 @@ const ROAD_CACHE="intersection-roads-v1";
    and the 120 m road-type check is cut out of it locally. */
 const WAYS_NEAR_M=60, waysMem=[];
 const distM=(a,b,c,d)=>Math.hypot((c-a)*111320,(d-b)*111320*Math.cos(a*Math.PI/180));
+const hasWays=j=>!!(j&&Array.isArray(j.elements)&&j.elements.some(e=>e&&e.type==="way"));   // kani 2026-12-25 v143：查到「沒有路」不存快取（以前會記 30～60 天，之後怎麼查都沒有）
 function waysAround(lat,lng){
   lat=+lat; lng=+lng;
   const hit=waysMem.find(x=>distM(x.lat,x.lng,lat,lng)<=WAYS_NEAR_M);
   if(hit) return hit.p;
-  const e={lat,lng}; e.p=waysIdbGet(lat,lng).then(c=>c||fetchRoads(lat,lng,GEOM_R).then(j=>{ waysIdbPut(lat,lng,j); return j; })).catch(err=>{ const i=waysMem.indexOf(e); if(i>=0) waysMem.splice(i,1); throw err; });
+  const e={lat,lng}; e.p=waysIdbGet(lat,lng).then(c=>c||fetchRoads(lat,lng,GEOM_R).then(j=>{ if(hasWays(j)) waysIdbPut(lat,lng,j); else { const i=waysMem.indexOf(e); if(i>=0) waysMem.splice(i,1); } return j; })).catch(err=>{ const i=waysMem.indexOf(e); if(i>=0) waysMem.splice(i,1); throw err; });
   waysMem.push(e); if(waysMem.length>12) waysMem.shift();
   return e.p;
 }
@@ -2700,7 +2705,7 @@ async function waysIdxLoad(){ if(waysIdx) return waysIdx; try{ const ks=await id
 async function waysIdbGet(lat,lng){
   if(IN_ARTIFACT) return null;
   try{ const hit=(await waysIdxLoad()).find(x=>distM(x.lat,x.lng,lat,lng)<=WAYS_NEAR_M); if(!hit) return null;
-    const v=await idbTx("w","readonly",st=>st.get(hit.k)); if(!v||!v.j) return null;
+    const v=await idbTx("w","readonly",st=>st.get(hit.k)); if(!v||!hasWays(v.j)) return null;
     if(Date.now()-(+v.t||0)>60*864e5 && navigator.onLine!==false) return null;
     return v.j; }catch(e){ return null; }
 }
@@ -2750,9 +2755,9 @@ function waysWithin(j,lat,lng,r){
 async function fetchRoads(lat,lng,radius){
   const R=radius||120, key=(+lat).toFixed(4)+","+(+lng).toFixed(4);
   if(R===120){
-    try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); if(c[key]&&Date.now()-c[key].t<30*864e5) return c[key].j; }catch(e){}
+    try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); if(c[key]&&hasWays(c[key].j)&&Date.now()-c[key].t<30*864e5) return c[key].j; }catch(e){}
     const j=waysWithin(await waysAround(lat,lng),+lat,+lng,120);
-    try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); c[key]={t:Date.now(),j}; const ks=Object.keys(c); if(ks.length>40) delete c[ks[0]]; localStorage.setItem(ROAD_CACHE,JSON.stringify(c)); }catch(e){}
+    if(hasWays(j)) try{ const c=JSON.parse(localStorage.getItem(ROAD_CACHE)||"{}"); c[key]={t:Date.now(),j}; const ks=Object.keys(c); if(ks.length>40) delete c[ks[0]]; localStorage.setItem(ROAD_CACHE,JSON.stringify(c)); }catch(e){}
     return j;
   }
   if(navigator.onLine===false){ const e=new Error("offline"); e.kind="offline"; throw e; }
@@ -2766,6 +2771,7 @@ async function fetchRoads(lat,lng,radius){
       const r=await fetch(u+"?data="+encodeURIComponent(q),{signal:ctl.signal});
       if(!r.ok){ const e=new Error("HTTP "+r.status); e.kind=r.status===429||r.status>=500?"busy":"http"; throw e; }
       const j=await r.json(); if(!j||!Array.isArray(j.elements)) throw new Error("bad");
+      if(/error|timed out|out of memory/i.test(j.remark||"")){ const e=new Error(String(j.remark).slice(0,80)); e.kind="busy"; throw e; }   // v143：伺服器忙不過來時會回「成功但內容不完整」，不能當成沒有路
       return j;
     }catch(e){ if(e.name==="AbortError"){ e.kind=ctl.timedOut?"timeout":"cancel"; } throw e; }
     finally{ clearTimeout(t); }
@@ -2785,12 +2791,12 @@ const geomBase=site=>hasCoord(site.center)?site.center:(hasCoord(site)?site:null
 const geomKey=site=>{ const b=geomBase(site); return b?(+b.lat).toFixed(4)+","+(+b.lng).toFixed(4):""; };
 async function fetchGeom(site){
   const b=geomBase(site), key=geomKey(site);
-  try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); if(c[key]&&Date.now()-c[key].t<30*864e5) return c[key].w; }catch(e){}
+  try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); if(c[key]&&c[key].w&&c[key].w.length&&Date.now()-c[key].t<30*864e5) return c[key].w; }catch(e){}
   const near=waysMem.find(x=>distM(x.lat,x.lng,+b.lat,+b.lng)<=120);   // kani 2026-12-17：路口中心離剛查過的點 120 m 內 → 直接用那次的 560 m 結果，不再查第二次
   const j=await (near?near.p:waysAround(b.lat,b.lng));
   const ways=(j.elements||[]).filter(e=>e.type==="way"&&Array.isArray(e.geometry)&&e.geometry.length>1)
     .map(e=>({n:(e.tags&&e.tags.name)||"",w:widthOfWay(e),p:e.geometry.map(g=>[+g.lat.toFixed(6),+g.lon.toFixed(6)])}));
-  try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); c[key]={t:Date.now(),w:ways}; const ks=Object.keys(c); while(ks.length>12) delete c[ks.shift()]; localStorage.setItem(GEOM_CACHE,JSON.stringify(c)); }catch(e){}
+  if(ways.length) try{ const c=JSON.parse(localStorage.getItem(GEOM_CACHE)||"{}"); c[key]={t:Date.now(),w:ways}; const ks=Object.keys(c); while(ks.length>12) delete c[ks.shift()]; localStorage.setItem(GEOM_CACHE,JSON.stringify(c)); }catch(e){}
   return ways;
 }
 /* kani 2026-12-17：圖面上方的路型提示 — 查不到實際道路時明白說「目前是示意路口」，並可重新查詢 */
@@ -5044,7 +5050,8 @@ async function sheetLayout(){
   const width=Math.max(key+1, ...map.map(i=>i+1)), L=colName(width-1);
   return {map,key,num,width,L,newKey};
 }
-function toSheetRow(lay,r,id){ const a=new Array(lay.width).fill(""); lay.map.forEach((ci,i)=>{ if(ci>=0&&r[i]!=null&&r[i]!=="") a[ci]=r[i]; }); a[lay.key]=id; return a; }
+function toSheetRow(lay,r,id){ const a=new Array(lay.width).fill(null); lay.map.forEach((ci,i)=>{ if(ci>=0) a[ci]=r[i]==null?"":shText(r[i]); }); a[lay.key]=id; return a; }   // kani 2026-12-25 v143：null＝不動那一格，自己加的欄位和公式不會被清空（跟 Apps Script v9 一樣）
+const shText=v=>typeof v==="string"&&v&&v[0]!=="'"&&(/^[=+\-@]/.test(v)||/[0-9]/.test(v)||/^(true|false)$/i.test(v))?"'"+v:v;   // 0123、12-3 照原樣存，不變成數字或日期；= 開頭不當公式
 async function readSheet(lay){ const g=await gs("get_values",{range:LOC.tab+"!A3:"+lay.L}); return (g&&g.values)||[]; }
 /* replace each 路口's rows in place (insert rows when it grew, blank the leftovers when it shrank, append new 路口 at the end) */
 async function sheetDirect(sites, remove){
@@ -5085,15 +5092,15 @@ async function pushCloud(){
   clearTimeout(gasTimer);
   const c=gasCfg(); if(!cloudOn(c)||gasBusy) return;
   if(state.sites.length){ const known=new Set(state.sites.map(x=>x.id)), old=Object.keys(c.pending).filter(id=>c.pending[id]!=="del"&&!known.has(id)); if(old.length){ old.forEach(id=>delete c.pending[id]); gasPut(c); } }   // kani 2026-12-25：已不存在的路口不再佔名額
-  const pend=Object.assign({},c.pending), ids=Object.keys(pend).slice(0,GAS_MAXSITES); if(!ids.length) return renderCloud();   // 分批，避免一次太多超過 Google 的時間限制
+  const pend=Object.assign({},c.pending), sentAt={}, ids=Object.keys(pend).slice(0,GAS_MAXSITES); if(!ids.length) return renderCloud();   // 分批，避免一次太多超過 Google 的時間限制
   if(navigator.onLine===false){ state.cloudErr="目前沒有網路，恢復連線後會自動上傳。"; return renderCloud(); }
   gasBusy=true; state.cloudErr=null; renderCloud();
   let ok=false;
   try{
     const sites=[], remove=[], skip={};
-    ids.forEach(id=>{ const st=state.sites.find(x=>x.id===id); if(pend[id]==="del") remove.push(id); else if(st){ const rows=cloudRows(st), why=rowsBad(id,rows); if(why) skip[id]=why; else sites.push({id, rows}); } });
+    ids.forEach(id=>{ const st=state.sites.find(x=>x.id===id); if(pend[id]==="del") remove.push(id); else if(st){ sentAt[id]=+st.updatedAt||0; const rows=cloudRows(st), why=rowsBad(id,rows); if(why) skip[id]=why; else sites.push({id, rows}); } });
     if(IN_ARTIFACT) await sheetDirect(sites, remove); else if(sites.length||remove.length){ const j=await gasPost(c.url,{headers:HEADERS, sites, remove}); (Array.isArray(j.skipped)?j.skipped:[]).forEach(x=>{ if(x&&pend[x.id]) skip[x.id]=String(x.why||"資料格式不對").slice(0,60); }); }
-    const c2=gasCfg(); ids.forEach(id=>{ if(c2.pending[id]===pend[id] && (pend[id]==="del"||state.sites.some(x=>x.id===id))) delete c2.pending[id]; }); c2.lastOk=Date.now();
+    const c2=gasCfg(); ids.forEach(id=>{ if(c2.pending[id]!==pend[id]) return; const st=state.sites.find(x=>x.id===id); if(pend[id]==="del"||(st&&(+st.updatedAt||0)<=sentAt[id])) delete c2.pending[id]; }); /* v143：上傳途中又改過的留著，等一下再傳一次 */ c2.lastOk=Date.now();
     c2.skip=c2.skip||{}; ids.forEach(id=>{ if(skip[id]) c2.skip[id]=skip[id]; else delete c2.skip[id]; }); gasPut(c2); gasFail=0;
     ok=true; if(!state.dirty) setSync(Object.keys(skip).length?"err":"ok",Object.keys(skip).length?"已存在手機；有路口沒寫進總表":"已存檔並上傳雲端總表");
   }catch(e){
@@ -5102,7 +5109,7 @@ async function pushCloud(){
       state.cloudErr="上傳失敗："+(e.message||e)+(again?`。${min} 分鐘後自動重試。`:"。改好後按「☁️ 立即上傳」。"); if(!state.dirty) setSync("err",again?"已存在手機，雲端總表稍後補傳":"已存在手機；驗證碼不對，總表沒有更新"); if(again) gasTimer=setTimeout(pushCloud, min*60000); }
   }
   gasBusy=false; renderCloud();
-  if(ok){ const pn=gasCfg().pending, sent=new Set(ids); if(Object.keys(pn).some(id=>pn[id]!==pend[id]||!sent.has(id))) gasTimer=setTimeout(pushCloud, 1500); }   // kani 2026-12-25：超過 200 個路口時接著傳下一批（以前第二批要等下次修改）
+  if(ok){ if(Object.keys(gasCfg().pending).length){ clearTimeout(gasTimer); gasTimer=setTimeout(pushCloud, 1500); } }   // kani 2026-12-25：超過 200 個路口時接著傳下一批（以前第二批要等下次修改）
 }
 function renderCloud(){
   const st=$("#cloudStatus"), btns=$("#cloudBtns"), set=$("#cloudSet"); if(!st) return;
@@ -5291,6 +5298,7 @@ function fxMergeRows(rows){   // 同路口＋同編號的列合成一個附掛�
   // kani 12/18 實測：編號空白不要整批略過 → 同座標（約 1 m 內）的列合在一起，自動給編號（圖上不印）；範本的範例文字（○○分局、王小明）不帶入
   const autoN={};
   rows.forEach((o,i)=>{
+    { const ll=impLL(o.lat,o.lng); if(ll&&!ll.err){ o.lat=String(ll.lat); o.lng=String(ll.lng); } }   // v143：度分秒、TWD97 先換成小數
     if(/○○/.test(o.dept||"")) o.dept=""; if(String(o.surveyor||"").trim()==="王小明") o.surveyor="";
     let key=cleanTxt(o.site,60)+"|"+cleanTxt(o.no,30);
     if(!cleanTxt(o.no,30)){ const la=parseFloat(o.lat), ln=parseFloat(o.lng);
@@ -5313,7 +5321,7 @@ function fxBuildDevs(site,o){
   const mount=cleanMount(o.mount), addr=cleanTxt(o.addr,100); let no=cleanTxt(o.no,30);
   if(o.poleAuto&&no){ const pre=no.replace(/\d+$/,""); let k=parseInt((no.match(/\d+$/)||["1"])[0],10); while((site.devices||[]).some(x=>String(x.pole||"").trim()===pre+k)) k++; no=pre+k; }   // 自動編號別跟路口裡已有的撞號
   if(!mount) return {err:"附掛位置種類要填 "+MOUNTS.join("／")}; if(!no) return {err:"編號沒填"};
-  const lat=parseFloat(o.lat), lng=parseFloat(o.lng), fix=isFinite(lat)&&isFinite(lng)&&lat>21&&lat<27&&lng>118&&lng<123?{lat:+lat.toFixed(6),lng:+lng.toFixed(6)}:null;
+  const ll=impLL(o.lat,o.lng), fix=ll&&!ll.err?ll:null;
   if((o.lat||o.lng)&&!fix) return {err:"座標格式不對（WGS84 小數，例如 25.041500、121.543600）"};
   const place=cleanTxt(o.place,100)||(addr?(/旁|對面|前|後|桿|箱|牆|口/.test(addr)?addr:cleanTxt(addr+"旁"+mount,100)):"");   // 地址欄已經是敘述（例：永富路81號旁號誌桿）就直接用
   const hdgs=Array.isArray(o.hdgArr)?o.hdgArr:String(o.hdg||"").split(/[,，、\s]+/).filter(Boolean).map(v=>parseFloat(v)).filter(v=>isFinite(v)).map(v=>norm360(Math.round(v)));
@@ -5395,12 +5403,14 @@ async function buildFxTemplate(){ await needXlsx(); const wb=new ExcelJS.Workboo
 function fxFindSheet(wb){ const ws=wb.getWorksheet("自動畫清單")||wb.getWorksheet("附掛位置"); if(ws) return ws;
   return wb.worksheets.find(w=>{ let ok=false; w.getRow(1).eachCell(c=>{ if(cellText(c.value).replace(/[\s*]/g,"")==="附掛位置種類") ok=true; }); return ok; })||null; }
 function fxSiteInfo(st,o){ [["dept"],["surveyor"],["surveyDate"]].forEach(([k])=>{ const v=cleanTxt(o[k],60); if(v&&!String(st[k]||"").trim()) st[k]=k==="surveyDate"?fromRoc(v):v; }); }
-const cellText=v=>{ if(v==null) return ""; if(v instanceof Date) return v.getFullYear()+"-"+String(v.getMonth()+1).padStart(2,"0")+"-"+String(v.getDate()).padStart(2,"0"); if(typeof v==="object"){ if(v.text!=null) return String(v.text).trim(); if(v.result!=null) return String(v.result).trim(); if(v.richText) return v.richText.map(t=>t.text).join("").trim(); } return String(v).trim(); };
+const cellText=v=>{   // kani 2026-12-25 v143：公式沒有結果、錯誤值（#N/A）、有格式的連結以前會變成「[object Object]」；日期含時間時不再差一天
+  if(v==null) return ""; if(v instanceof Date) return isNaN(v)?"":v.toISOString().slice(0,10); if(typeof v!=="object") return String(v).trim();
+  if(Array.isArray(v.richText)) return v.richText.map(t=>t&&t.text||"").join("").trim(); if(v.text!=null) return cellText(v.text); if("result" in v) return cellText(v.result); return ""; };
 function sheetObjs(ws, cols){
   if(!ws) return [];
   const hdr=[]; ws.getRow(1).eachCell({includeEmpty:true},(c,i)=>{ hdr[i]=cellText(c.value).replace(/[\s*]/g,""); });
   const idx={}; cols.forEach(([k,label])=>{ const want=label.replace(/[\s*]/g,""), i=hdr.findIndex(h=>h===want); if(i>0) idx[k]=i; });
-  const out=[]; ws.eachRow((row,rn)=>{ if(rn===1) return; const o={}; let any=false; cols.forEach(([k])=>{ if(idx[k]){ o[k]=cellText(row.getCell(idx[k]).value); if(o[k]) any=true; } }); if(any) out.push(o); });
+  const out=[]; ws.eachRow((row,rn)=>{ if(rn===1) return; const o={}; let any=false; cols.forEach(([k])=>{ if(idx[k]){ o[k]=cellText(row.getCell(idx[k]).value); if(o[k]) any=true; } }); if(any){ Object.defineProperty(o,"_row",{value:rn}); out.push(o); } });   // _row＝Excel 的實際列號，錯誤訊息用
   return out;
 }
 async function importXlsx(file){
@@ -5416,15 +5426,15 @@ async function importXlsx(file){
   const touched=[], badLL=[], byName=new Map(); state.sites.forEach(s=>byName.set((s.name||"").trim(),s));
   const getSite=name=>{ let s=byName.get(name); if(!s){ s=normalize({name,surveyDate:today()}); state.sites.push(s); byName.set(name,s); } if(!touched.includes(s)) touched.push(s); return s; };
   sites.forEach(o=>{ const s=getSite(o.name); IMP_SITE.forEach(([k])=>{ if(k!=="name"&&k!=="lat"&&k!=="lng"&&o[k]) s[k]=k==="surveyDate"?fromRoc(o[k]):o[k]; });
-    if(o.lat||o.lng){ if(inTW(+o.lat,+o.lng)){ const far=!hasCoord(s)||distM(+s.lat,+s.lng,+o.lat,+o.lng)>90; s.lat=+o.lat; s.lng=+o.lng; delete s.gpsAcc; if(far){ delete s.center; delete s.arms; delete s.roadAuto; } } else badLL.push(`「${o.name}」座標不對，沿用原本的`); }   // 座標不對就保留原本的
+    const ll=impLL(o.lat,o.lng); if(ll){ if(!ll.err){ const far=!hasCoord(s)||distM(+s.lat,+s.lng,ll.lat,ll.lng)>90; s.lat=ll.lat; s.lng=ll.lng; delete s.gpsAcc; if(far){ delete s.center; delete s.arms; delete s.roadAuto; } } else badLL.push(`「路口」第 ${o._row} 列「${o.name}」座標不對，沿用原本的`); }   // 座標不對就保留原本的
     s.updatedAt=Date.now(); });
-  const devBy=new Map(); devs.forEach(o=>{ const t=typeOf[o.type]; if(!t) return; if(!devBy.has(o.site)) devBy.set(o.site,[]); devBy.get(o.site).push(Object.assign({},o,{type:t})); });
+  const devBy=new Map(); devs.forEach(o=>{ const t=typeOf[o.type]; if(!t){ badLL.push(`「設備」第 ${o._row} 列設備類型「${cleanTxt(o.type,20)||"空白"}」看不懂`); return; } if(!devBy.has(o.site)) devBy.set(o.site,[]); devBy.get(o.site).push(Object.assign({},o,{type:t})); });
   let nd=0;
   devBy.forEach((list,name)=>{
     const s=getSite(name);
     s.devices=list.map(o=>{ const d={id:uid(),type:o.type,corner:cornerOf[o.corner]||"NE"}; if(o.type==="cam") d.kind=(o.kind==="車牌"||o.kind==="車道")?"車牌":/球/.test(o.kind||"")?"球型":"全景";
       if(o.pole&&o.type!=="ifbox") d.pole=o.pole; { const m=cleanMount(o.mount); if(m) d.mount=m; } if(o.place&&o.type!=="box") d.place=o.place;
-      if(inTW(+o.lat,+o.lng)){ d.lat=+o.lat; d.lng=+o.lng; d.llFrom="import"; } else if(o.lat||o.lng) badLL.push(`「${name}」的${o.type==="cam"?"攝影機":"設備"}座標不對，請重新定位`);
+      const ll=impLL(o.lat,o.lng); if(ll&&!ll.err){ d.lat=ll.lat; d.lng=ll.lng; d.llFrom="import"; } else if(ll) badLL.push(`「${name}」的${o.type==="cam"?"攝影機":"設備"}座標不對，請重新定位`);
       nd++; return d; });
     s.updatedAt=Date.now();
   });
@@ -5436,7 +5446,7 @@ async function importXlsx(file){
   for(const s of touched){ try{ if(state.db) await state.db.collection("sites").doc(s.id).set(JSON.parse(JSON.stringify(s))); }catch(e){} queueCloud(s.id); }
   if(!state.db) lsSave();
   if(state.draft&&touched.some(s=>s.id===state.draft.id)) draftFromList();
-  sortSites(); render(); toast(`已從 Excel 匯入 ${touched.length} 個路口、${nd} 個設備${nfx?`（含 ${nfx} 個附掛位置）`:""}${bad.length?`；略過 ${bad.length} 列：${bad.slice(0,3).join("、")}`:""}`);
+  sortSites(); render(); toast(`已從 Excel 匯入 ${touched.length} 個路口、${nd} 個設備${nfx?`（含 ${nfx} 個附掛位置）`:""}${bad.length?`；⚠ ${bad.length} 列有問題：${bad.slice(0,3).join("、")}${bad.length>3?"…":""}`:""}`,bad.length?9000:0);
   if(fxSites.length) setTimeout(()=>fxAutoGenAll(fxSites),1500);   // kani 2026-12-17：清單匯入後自動生成圖面（查路型、門牌區里、比例尺）
 }
 /* 匯入的每個路口在背景依序生成圖面：一次一個路口（地圖伺服器有流量限制），做完就存檔；打開路口就看得到 */
@@ -5641,7 +5651,7 @@ document.addEventListener("keydown", e=>{ const v=$("#mapView"); if(v&&!v.hidden
 function siteIssues(s){
   const out=[], devs=s.devices||[];
   if(!String(s.name||"").trim()) out.push("沒有路口名稱");
-  if(!hasCoord(s)) out.push("還沒定位");
+  if(!hasCoord(s)) out.push("還沒定位"); else if(!inTW(+s.lat,+s.lng)) out.push("座標不在臺灣範圍");
   if(!String(s.boxNo||"").trim()) out.push("沒有機箱編號");
   if(!String(s.surveyor||"").trim()) out.push("沒填現勘人員");
   if(!devs.some(d=>d.type==="box")) out.push("還沒放機箱");
@@ -5703,7 +5713,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="142", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="143", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -1,45 +1,6 @@
 // kani 2026-12-23 資安復盤⑱：手機畫面自動測試（虛構資料、外部服務全部擋掉）。執行：node --test tests/app.test.js
 // 需要 playwright 與 Chrome
-const { test, before, after } = require('node:test'), A = require('node:assert/strict'), fs = require('fs'), http = require('http'), path = require('path');
-const { chromium } = require(process.env.PLAYWRIGHT || 'playwright'), gasMock = require('./gas-mock');
-const ROOT = path.join(__dirname, '..'), HTML = path.resolve(process.env.APP_HTML || path.join(ROOT, 'index.html'));
-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.json': 'application/json' };
-const GAS = 'https://script.google.com/macros/s/DEMO/exec', TOKEN = gasMock.TOKEN;
-let srv, browser, base;
-before(async () => {
-  srv = http.createServer((q, r) => {
-    const p = decodeURIComponent(q.url.split('?')[0]), f = p === '/' ? HTML : path.join(ROOT, p);
-    if (!f.startsWith(ROOT) || !fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-    r.writeHead(200, { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' }); fs.createReadStream(f).pipe(r);
-  });
-  await new Promise(r => srv.listen(0, r)); base = 'http://localhost:' + srv.address().port + '/';
-  browser = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : { channel: 'chrome' });
-});
-after(async () => { await browser.close(); srv.close(); });
-
-const sites = (n, dev = 4) => Array.from({ length: n }, (_, i) => ({ id: 'demo' + i, name: '示範路' + i + '號口', district: '示範區', village: '測試里', dept: '示範分局/示範所', boxNo: 'DEMO-' + i, surveyor: '測試員', address: '示範路' + i + '號', lat: 25 + i * 0.002, lng: 121.5, surveyDate: '2026-12-01', createdAt: 1e12 + i, updatedAt: 1e12 + i,
-  devices: Array.from({ length: dev }, (_, k) => ({ id: 'demo' + i + 'd' + k, type: ['box', 'cam', 'ifbox', 'cam'][k % 4], kind: '全景', corner: 'NE', pole: 'P' + k, place: '示範' + k, lat: 25 + i * 0.002 + k * 1e-4, lng: 121.5 })) }));
-
-async function open(list, opt = {}) {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' }), log = { err: [], csp: [], up: [] };
-  await ctx.route(u => u.hostname !== 'localhost', async rt => {
-    const u = new URL(rt.request().url()), cors = { 'access-control-allow-origin': '*' };
-    if (u.hostname.endsWith('github.io')) { const f = path.join(ROOT, u.pathname.replace('/intersection-gps', '')); return fs.existsSync(f) ? rt.fulfill({ path: f, headers: { ...cors, 'content-type': MIME[path.extname(f)] || 'application/octet-stream' } }) : rt.fulfill({ status: 404, headers: cors }); }
-    if (u.hostname === 'script.google.com' && opt.gas) { const p = JSON.parse(rt.request().postData() || '{}'); if (p.upload) log.up.push(p.upload.files.map(f => f.name)); const a = opt.gas(p); return a === 'abort' ? rt.abort() : rt.fulfill({ headers: cors, contentType: 'application/json', body: JSON.stringify(a) }); }
-    return rt.abort();
-  });
-  const page = async () => {
-    const p = await ctx.newPage(); p.on('pageerror', e => log.err.push(String(e))); p.on('console', m => { if (/Content Security Policy/.test(m.text())) log.csp.push(m.text()); });
-    await p.goto(base); return p;
-  };
-  const p = await page();
-  await p.evaluate(async ([l, gas, url, token]) => { state.sites = l.map(normalize); lsSave(); await new Promise(r => setTimeout(r, 300)); if (gas) gasPut({ url, token, pending: {} }); }, [list, !!opt.gas, GAS, TOKEN]);
-  await p.reload(); await p.waitForFunction(n => state.sites.length === n, list.length);
-  return { ctx, p, page, log, close: () => ctx.close() };
-}
-const edit = (p, id, note) => p.evaluate(async ([id, note]) => { openSite(id); state.draft.note = note; state.dirty = true; await flushSave(); }, [id, note]);
-const imp = (p, list) => p.evaluate(l => { window.__imp = importBackup(new File([typeof l === 'string' ? l : JSON.stringify({ sites: l })], 'b.json')); return Promise.race([window.__imp, new Promise(r => setTimeout(r, 500))]); }, list);
-const wait = ms => new Promise(r => setTimeout(r, ms));
+const H = require('./app-helper'), { test, A, fs, path, ROOT, HTML, MIME, gasMock, sites, open, edit, imp, wait } = H;
 
 test('兩個分頁同時編輯：新增、修改、刪除都會合併，不互相蓋掉', async () => {
   const s = await open(sites(4)), a = s.p, b = await s.page(); await b.waitForFunction(() => state.sites.length === 4);
@@ -173,7 +134,7 @@ test('測試版停用：舊網址轉到正式版，可挑選帶入路口（含�
     await new Promise((ok, no) => { const r = indexedDB.open('intersection-beta-photos', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onerror = no; r.onsuccess = () => { const t = r.result.transaction('p', 'readwrite'); t.objectStore('p').put(new Blob(['a']), 'ph_b1'); t.objectStore('p').put(new Blob(['b']), 'sk_b'); t.oncomplete = () => { r.result.close(); ok(); }; }; });
     lsPut(BETA_KEY, { hide: 1 });
   }, [raw]);
-  await p.goto(base + 'beta/index.html'); await p.waitForURL(u => u.pathname === '/'); await p.waitForSelector('#betaMsg:not([hidden])');
+  await p.goto(H.base + 'beta/index.html'); await p.waitForURL(u => u.pathname === '/'); await p.waitForSelector('#betaMsg:not([hidden])');
   A.match(await p.textContent('#betaMsg'), /3 個路口/); await p.click('[data-beta=open]'); await p.uncheck('#betaDlg li:nth-child(3) input'); await p.click('[data-beta=go]');
   await p.waitForFunction(() => state.sites.length === 4 && !$('#betaDlg')); await wait(300);
   const r = await p.evaluate(async () => ({ names: state.sites.map(x => x.name), notes: state.sites.filter(x => x.note).map(x => x.id === 'demo0'), ph: !!(await photoGet('ph_b1')), sk: !!(await photoGet('sk_b')) && skGet('demo2').id, raw: localStorage.getItem('intersection-beta-sites-v1'), left: $('#betaMsg').textContent }));
@@ -188,7 +149,7 @@ test('沒用過測試版：不提示，也不會多建資料庫', async () => {
 });
 
 test('雲端版（Claude 頁面）：讀寫共用資料庫、有手寫匯入、不連被擋的網站', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), ext = [], err = [], p = await ctx.newPage(); p.on('pageerror', e => err.push(String(e)));
+  const ctx = await H.browser.newContext({ viewport: { width: 390, height: 844 } }), ext = [], err = [], p = await ctx.newPage(); p.on('pageerror', e => err.push(String(e)));
   await ctx.route('**/*', rt => { const u = new URL(rt.request().url()), f = path.join(ROOT, u.pathname);   // 用別的主機名稱：Claude 頁面不會加 github.io 的安全政策
     if (u.hostname === 'cloud.test') return u.pathname === '/' ? rt.fulfill({ path: HTML, contentType: MIME['.html'] }) : fs.existsSync(f) ? rt.fulfill({ path: f, contentType: MIME[path.extname(f)] }) : rt.fulfill({ status: 404 });
     ext.push(u.href); return rt.abort(); });
@@ -324,7 +285,7 @@ test('從別處貼來的隱形控制字元、罕用字，不會讓圖片和 Visi
 });
 
 test('雲端版：上一筆還在存就切換路口、或存檔失敗，最後的修改都不會不見', async () => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage(); await ctx.route('**/*', rt => new URL(rt.request().url()).href === 'http://cloud.test/' ? rt.fulfill({ path: HTML, contentType: MIME['.html'] }) : rt.abort());
+  const ctx = await H.browser.newContext({ viewport: { width: 390, height: 844 } }), p = await ctx.newPage(); await ctx.route('**/*', rt => new URL(rt.request().url()).href === 'http://cloud.test/' ? rt.fulfill({ path: HTML, contentType: MIME['.html'] }) : rt.abort());
   await p.addInitScript(list => { const m = window.__m = new Map(list.map(s => [s.id, s])); let cb; window.__slow = 150; const fire = () => cb({ docs: [...m].map(([id, v]) => ({ id, data: () => JSON.parse(JSON.stringify(v)) })) });
     const db = { collection: () => ({ doc: id => ({ set: async v => { v = JSON.parse(JSON.stringify(v)); await new Promise(r => setTimeout(r, window.__slow)); if (window.__down) throw new Error('斷線'); m.set(id, v); fire(); }, get: async () => ({ exists: false }), delete: async () => { m.delete(id); fire(); } }), onSnapshot: f => { cb = f; setTimeout(fire, 10); } }) };
     window.claude = { use: async n => n === 'db' ? db : null }; }, sites(3));

@@ -35,16 +35,36 @@
 - **小修改**（改字、單一函式、小 bug）：直接改，說明改了哪裡。
 - 沒有測試版：新功能、修正都直接改 `index.html`，自動測試通過才合併（2026-12-23 kani「沒有測試版了」）。
 - PR 測試通過後直接合併到 `main`，合併後回報即可。
+- 改完程式就照 skill `release` 走到上線，最後回報一次。
 - 用到 API、模型、函式庫時先確認最新版，已淘汰的要換掉並說明。
 - 不能拖慢「讀取」和「定位」速度。
+
+## 不用問，直接做（kani 已同意過）
+- 小修改、修 bug、元件相關改動：改 → 測試 → PR → 合併 → 更新雲端版。
+- 更新開發紀錄、補測試、同步專案檔；在「測試用」總表副本實測並清掉自己的測試資料。
+- `docs/開發紀錄/使用者決定.md` 已經寫過的事：照做，不要再問一次。
+- 說法有兩種解釋、改錯了也能改回來：選最合理的做，回報時說明。
+
+## 一定要先問（問一次，把要問的合在一起）
+- 大功能／新系統的訪談與設計稿確認。
+- 換**正式**總表的 Apps Script 部署、調高 `GAS_VERSION`（使用者都要重新部署）。
+- 刪除或大量改寫正式資料、改分享權限、花錢或新增外部服務。
+- 要推翻 `使用者決定.md` 裡已經定過的事。
 
 ## Apps Script（後端）
 - 內嵌在 `index.html` 的 `<script type="text/plain" id="gasSrc">`，使用者自己貼到自己的試算表部署。
 - 規範細節見 skill `gas-conventions`（改 Apps Script 時 Claude 會自動套用）。
 
 ## 測試方式
-- 自動測試：`node --test tests/gas.test.js tests/app.test.js tests/fixes.test.js`（虛構資料；雲端容器的環境變數見 `docs/開發紀錄/開發與測試流程.md`），GitHub 每個 PR 也會跑。畫面有改時另外用手機尺寸截圖確認。
+- 一次跑完全部：`node tools/check.mjs`。只跑自動測試：`node --test tests/gas.test.js tests/app.test.js tests/fixes.test.js`（虛構資料；雲端容器的環境變數見 `docs/開發紀錄/開發與測試流程.md`），GitHub 每個 PR 也會跑。畫面有改時另外用手機尺寸截圖確認。
 - hooks（`.claude/settings.json`）會在每次改完 `index.html`／`sw.js`／`.gs` 後自動做 JavaScript 語法與版本號檢查；需要電腦有 Node.js，沒有就略過。
 
-## 常用流程
-- 發版：`/release`（skill，只有使用者呼叫時才跑）。
+## 常用流程（skill，符合情況時自動使用，也可以自己打指令）
+| skill | 什麼時候用 |
+|---|---|
+| `/release` | 改了程式要上線：版本號、測試、PR、合併、雲端版、回報 |
+| `/gas-deploy` | 換總表的 Apps Script：測試用副本 → 備份 → 正式 → 驗證 |
+| `/update-manual` | 更新使用手冊、流程圖、簡報 |
+| `gas-conventions` | 改 Apps Script 程式碼時的安全規範（只給 Claude 用） |
+
+- 一鍵檢查：`node tools/check.mjs`（`--quick` 只做 1 秒內的檢查，不跑自動測試）。

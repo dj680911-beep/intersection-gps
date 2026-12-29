@@ -161,3 +161,25 @@ test('匯出總表 Excel（v145）：新北版表頭與顏色、資料在對的�
   A.equal(r.v['村里'][0], '測試里'); A.match(r.f, new RegExp('\\$' + r.v['區公所'][3] + '\\$3.*\\$' + r.v['機箱數量'][3] + '\\$3')); A.match(r.v['機箱數量'][4], /^SUBTOTAL\(9,/); A.deepEqual(r.n, [2, 2, 4, 4]);
   A.deepEqual(s.log.err, []); await s.close();
 });
+
+test('總表攝影機三欄（v146）：往攝方位＝鏡頭朝向、安裝位置＝地址、攝影機類型', async () => {
+  const s = await open(sites(1)), r = await s.p.evaluate(() => {
+    const d = JSON.parse(JSON.stringify(state.sites[0])); d.arms = []; d.rotDeg = 0;
+    const cam = o => Object.assign({ id: uid(), type: 'cam', kind: '全景' }, o);
+    d.devices = [cam({ corner: 'NE' }), cam({ corner: 'SW', place: '示範路1號旁路燈桿' }), cam({ corner: 'NW', dir: '西南角' }), cam({ corner: 'C' }), cam({ corner: 'NE', place: '東南角', addr: '示範路2號' }),
+      cam({ corner: 'NE', hdg: 0 }), cam({ corner: 'NE', hdg: 0, rot: 14 }), cam({ corner: 'SE', kind: '球型' }), cam({ corner: 'NE', ctype: '半球' }), cam({ corner: 'NE', ctype: '<b>' })];
+    d.devices.forEach((x, i) => { x.pole = 'P' + i; x.code = 'T' + i; });
+    const one = m => siteRows([d], m).rows.sort((a, b) => a[COL.S] < b[COL.S] ? -1 : 1).map(x => [x[COL.X], x[COL.AA], x[COL.AH]]), by = one('cam');
+    d.rotDeg = 90; const turned = one('cam')[6][1]; d.rotDeg = 0;
+    return { by, turned, lines: one('site')[0].map(v => String(v).split('\n').length) };
+  });
+  A.deepEqual(r.by, [[null, '西南方', '固定'], ['示範路1號旁路燈桿', '東北方', '固定'], [null, '西南方', '固定'], [null, null, '固定'], ['示範路2號', '西南方', '固定'],
+    [null, '北方', '固定'], [null, '南方', '固定'], [null, '西北方', '球機'], [null, '西南方', '半球'], [null, '西南方', '固定']]);
+  A.equal(r.turned, '東方'); A.deepEqual(r.lines, [10, 10, 10]);
+  await s.p.evaluate(() => { openSite('demo0'); openDevDialog(state.draft.devices[1], { edit: true }); });
+  const on = () => s.p.evaluate(() => document.querySelector('#devDlg [data-dlgpick="ctype"].on').dataset.v);
+  A.equal(await on(), '固定'); await s.p.click('#devDlg [data-dlgpick="kind"][data-v="球型"]'); A.equal(await on(), '球機');
+  await s.p.click('#devDlg [data-dlgpick="ctype"][data-v="360"]'); A.equal(await on(), '360'); A.equal(await s.p.evaluate(() => state.draft.devices[1].ctype), '360');
+  if (process.env.SHOT) await s.p.screenshot({ path: process.env.SHOT });
+  A.deepEqual(s.log.err, []); await s.close();
+});

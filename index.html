@@ -834,7 +834,7 @@ const isGpsDev = d => GPS_TYPES.includes(d.type);
 const CORNERS = {NW:"西北角", NE:"東北角", SW:"西南角", SE:"東南角", C:"路口中央"};
 const DEV_FIELDS = {
   box:   [["pole","機箱裝機桿"],["size","機箱尺寸"]],
-  cam:   [["kind","拍攝模式","select",["全景","車牌","球型"]],["pole","攝影機架設桿"],["code","攝影機編號（空白＝自動）"],["label","攝影機名稱"],["place","攝影機架設位置"],["dir","方位"]],
+  cam:   [["kind","拍攝模式","select",["全景","車牌","球型"]],["ctype","攝影機類型","select",["固定","球機","半球","360"]],["pole","攝影機架設桿"],["code","攝影機編號（空白＝自動）"],["label","攝影機名稱"],["place","攝影機架設位置"],["dir","方位"]],
   ifbox: [["place","(介面箱)地點"]],
   power: [["ptype","供電類型"],["volt","電壓(V)"],["addr","申請用電地址"]],
   net:   [["ntype","網路類型"],["boxno","供線箱號"],["addr","供線地址"]],
@@ -852,7 +852,7 @@ const DEV_FIELDS = {
 };
 /* kani 2026-12-01: the input screen shows only these; the other fields stay in the data and the 總表 */
 const SHOW_SITE = ["drawTitle","legendStyle","boxNo","dept","surveyor","surveyDate","name","district","village","address","ifboxPlace"];   // kani 2026-12-14: 行政區、里別 auto-filled from the GPS point, can be changed by hand   // kani 2026-12-05: 機箱編號 before 路口名稱 (shown as 編號 on the drawing)   // kani 2026-12-02: 路口與地址設定 = the drawing's title block + 主機／介面箱 boxes, in this order
-const SHOW_DEV = {box:["pole"], cam:["kind","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], lead:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:[], cop:["grp"], g4:[], poe:[]};
+const SHOW_DEV = {box:["pole"], cam:["kind","ctype","pole","place"], ifbox:["place"], power:[], net:[], cht:["text","pole","place"], lamp:["text","pole","place"], tpc:["text","pole","place"], lead:["text","pole","place"], house:["place"], range:["rk"], label:["text","fsize","fcolor"], dome:["pole"], sig:[], ladder:[], ir:[], cop:["grp"], g4:[], poe:[]};
 const SHOW_TYPES = ["box","cam","ifbox","ir","cop","poe","g4"];
 /* ---------- kani 2026-12-14 v99：流程精進（共用設定） ---------- */
 const LAST_KEY="intersection-last-v1", UMAP_KEY="intersection-unitmap-v1", KIT_KEY="intersection-kits-v1";   // 上一次的現勘人員／所屬單位、本機學到的里→單位、常用配件組合（只存這台裝置）
@@ -878,8 +878,8 @@ const SITE_FIELDS = [
 // kani 2026-12-17：圖名可自行修改
 ];
 /* 程式內部的欄位代號（COL.A、COL.B…）；總表實際的標題與順序看下面的 SHEET_COLS。原註：28 columns ( A–AB, as kani trimmed it on 2026-12-01; AC = 路口識別碼) */
-const HEADERS = ["機箱編號", "分局", "所別", "行政區", "里別", "路口名稱", "機箱\n 裝機桿", "機箱裝機地址", "機箱尺寸", "機箱數量", "Y北緯", "x東經", "介面箱", "申請用電地址", "目前狀態", "全景", "車牌", "總數", "攝影機編號", "DVS連接埠", "拍攝模式", "攝影機名稱", "攝影機架設桿", "攝影機架設位置", "Y北緯", "x東經", "方位", "會勘完成日", "球型", "I.R", "COP", "POE SWITCH", "4G"];
-const HEADER_COLORS = "LLLLLLMLLRLLLGGGGGLGLLMLLLLGGGGGG";
+const HEADERS = ["機箱編號", "分局", "所別", "行政區", "里別", "路口名稱", "機箱\n 裝機桿", "機箱裝機地址", "機箱尺寸", "機箱數量", "Y北緯", "x東經", "介面箱", "申請用電地址", "目前狀態", "全景", "車牌", "總數", "攝影機編號", "DVS連接埠", "拍攝模式", "攝影機名稱", "攝影機架設桿", "攝影機架設位置", "Y北緯", "x東經", "方位", "會勘完成日", "球型", "I.R", "COP", "POE SWITCH", "4G", "攝影機類型"];
+const HEADER_COLORS = "LLLLLLMLLRLLLGGGGGLGLLMLLLLGGGGGGL";
 const COLOR_MAP = {G:"FFB7E1CD",L:"FF00FF00",M:"FFFF00FF",C:"FF00FFFF",R:"FFFF0000",B:"FFB6D7A8",P:"FFEAD1DC",Y:"FFCCCCCC"};
 const SUM_COLS = new Set(["J","M","P","Q","R","AC","AD","AE","AF","AG"]);
 /* kani 2026-12-29：總表表頭改成新北版格式（92 欄），跟原本總表合併，意思重複的欄位用新的名稱；新格式沒有的原欄位接在後面，識別碼在最後 */
@@ -1290,7 +1290,7 @@ function renderEditor(){
   const devHtml = d.devices.length ? d.devices.map(dev=>{
     const fields=DEV_FIELDS[dev.type].filter(f=>(SHOW_DEV[dev.type]||[]).includes(f[0])).map(([k,label,kind,opts])=>{
       const id=`d-${dev.id}-${k}`;
-      const inp = kind==="select" ? `<select id="${id}" data-dev="${esc(dev.id)}" data-k="${k}">${opts.map(o=>`<option ${ (dev[k]||opts[0])===o?"selected":""}>${o}</option>`).join("")}</select>`
+      const inp = kind==="select" ? `<select id="${id}" data-dev="${esc(dev.id)}" data-k="${k}">${opts.map(o=>`<option ${devPick(dev,k,opts)===o?"selected":""}>${o}</option>`).join("")}</select>`
         : `<input id="${id}" data-dev="${esc(dev.id)}" data-k="${k}" value="${esc(dev[k])}" autocomplete="off" ${k==="code"?`placeholder="${esc((camInfo(d).info[dev.id]||{}).auto||"")}"`:""}>`;
       return `<div class="field ${k==="place"?"wide":""}"><label for="${id}">${label}</label>${inp}</div>`;
     }).join("");
@@ -1986,11 +1986,11 @@ function layoutCore(site, map, refP, geoOnly){
   if(site.address) T(FX,0.48,4.0,0.18,"地址："+site.address,Object.assign({name:"地址"},FT));
   if(refPending && blkInfo[refBox.id]){ const bi=blkInfo[refBox.id]; return {refP:{x:bi.x0+bi.w/2,y:bi.y0+STAR_DY*sizeK(refBox)}}; }
   blkShapes(items,blkInfo);
-  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y),autoRot};
+  return {W,H,items,blocks:blkInfo,mPerIn,cx,cy,sx:S.x,sy:S.y,sOld,refId:refBox&&refBox.id,offPage,rot:ROT,rcx,rcy,piv,moff:!!(MO.x||MO.y),autoRot,camDir:d=>camAdj[d.id]!=null?norm360(camAdj[d.id]-ROT):aimBear(d)};   // camDir：圖上鏡頭朝的實際方位（總表用）
 }
 function devProps(site,d,extra){
   const props=[["設備種類",TYPES[d.type].name]].concat(extra||[]).concat([["位置",CORNERS[d.corner]||""]]);
-  DEV_FIELDS[d.type].forEach(([k,lab,kind,opts])=>{ if(k==="code") return; const v=d[k]||(kind==="select"?opts[0]:""); if(v) props.push([lab,v]); });
+  DEV_FIELDS[d.type].forEach(([k,lab,kind,opts])=>{ if(k==="code") return; const v=kind==="select"?devPick(d,k,opts):d[k]; if(v) props.push([lab,v]); });
   if(d.note) props.push(["備註",d.note]);
   return props;
 }
@@ -2555,11 +2555,24 @@ function joinVals(devs,k,fallback){ const v=devs.map(d=>d[k]||fallback||""); ret
 /* kani 2026-12-14: 所屬單位「○○分局/○○派出所」（或「○○分局○○派出所」）拆成分局、所別 */
 function splitDept(v){ const t=String(v||"").replace(/\s+/g," ").trim(); let m=/^([^\/／]+?)\s*[\/／]\s*([^\/／]+?)$/.exec(t); if(m) return [m[1].trim(),m[2].trim()];
   m=/^(.+?分局)\s*(.+?(?:派出所|分駐所|駐在所))$/.exec(t); return m?[m[1],m[2]]:null; }
+/* kani 2026-12-29 v146：總表攝影機三欄
+   往攝方位＝「拍的方位，西南方、東北方之類」，沒量過方向的「填圖上鏡頭朝向」：自己填的方位 → 手動轉過的角度 → 手機量到的方向 → 圖上自動朝向；安裝位置＝地址：位置敘述 → 地址，沒有就留白，不填角落
+   攝影機類型＝固定／球機／半球／360 */
+const CAM_TYPES=["固定","球機","半球","360"];
+const camType=d=>CAM_TYPES.includes(d.ctype)?d.ctype:d.kind==="球型"?"球機":"固定";
+function camAim(site){   // → d=>實際方位角（度，北＝0）或 null；版面只在真的需要時算一次
+  let L; const auto=d=>{ if(L===undefined){ try{ L=layoutSite(site,null); }catch(e){ L=null; } } return L?L.camDir(d):null; }, base=d=>AIM0[d.kind||"全景"];
+  return d=>hasRot(d)&&base(d)!=null?norm360(base(d)+ +d.rot-rotOf(site)):hasHdg(d)?norm360(+d.hdg):auto(d);
+}
+function camPlaceDir(d,aim){
+  const p=String(d.place||"").trim(), own=String(d.dir||"").trim(), b=own?null:aim(d);
+  return [(Object.values(CORNERS).includes(p)?"":p)||String(d.addr||"").trim(), own?own.replace(/^((?:東|西)?(?:南|北)|東|西)角$/,"$1方"):b==null?"":compass(b)+"方"];
+}
 function siteRows(sites, mode){
   const rows=[], details=[];
   sites.forEach((s,si)=>{
     const by=t=>s.devices.filter(d=>d.type===t);
-    const ci=camInfo(s), codeOf=d=>ci.info[d.id]?ci.info[d.id].code:"";
+    const ci=camInfo(s), aim=camAim(s), codeOf=d=>ci.info[d.id]?ci.info[d.id].code:"";
     const box=by("box"), cam=ci.ordered, ifb=by("ifbox"), pw=by("power"), net=by("net"), c=counts(s);
     const base=new Array(HEADERS.length).fill(null);
     const set=(col,v)=>{ if(v!==""&&v!=null) base[COL[col]]=v; };
@@ -2575,19 +2588,20 @@ function siteRows(sites, mode){
         const r=base.slice();
         if(ci>0){ r[COL.J]=null; r[COL.M]=null; r[COL.AD]=r[COL.AE]=r[COL.AF]=r[COL.AG]=null; }
         r[COL.P]=(d.kind||"全景")==="全景"?1:0; r[COL.Q]=d.kind==="車牌"?1:0; r[COL.AC]=d.kind==="球型"?1:0; r[COL.R]=1; r[COL.U]=d.kind||"全景";
-        r[COL.S]=codeOf(d)||null; r[COL.V]=d.label||null; r[COL.W]=(d.poleAuto?"":d.pole)||null; r[COL.X]=d.place||[CORNERS[d.corner]].filter(Boolean).join("")||null; r[COL.AA]=d.dir||null;
+        r[COL.S]=codeOf(d)||null; r[COL.V]=d.label||null; r[COL.W]=(d.poleAuto?"":d.pole)||null; { const [pl,dr]=camPlaceDir(d,aim); r[COL.X]=pl||null; r[COL.AA]=dr||null; r[COL.AH]=camType(d); }
         if(hasCoord(d)){ r[COL.Y]=+(+d.lat).toFixed(6); r[COL.Z]=+(+d.lng).toFixed(6); }
         rows.push(r);
       });
     } else {
       base[COL.P]=c.pano; base[COL.Q]=c.plate; base[COL.AC]=c.ball; base[COL.R]=c.cam; base[COL.U]=[...new Set(cam.map(d=>d.kind||"全景"))].join("\n")||null;
       base[COL.S]=cam.map(codeOf).join("\n")||null; base[COL.V]=joinVals(cam,"label")||null; base[COL.W]=joinVals(cam.map(noAutoPole),"pole")||null;
-      base[COL.X]=cam.map(d=>d.place||CORNERS[d.corner]||"").join("\n")||null; base[COL.AA]=joinVals(cam,"dir")||null;
+      [["X",0],["AA",1]].forEach(([L,i])=>{ const v=cam.map(d=>camPlaceDir(d,aim)[i]); base[COL[L]]=v.some(Boolean)?v.join("\n"):null; });   // 一行對一支攝影機
+      base[COL.AH]=cam.map(camType).join("\n")||null;
       if(cam.some(hasCoord)){ base[COL.Y]=cam.map(d=>hasCoord(d)?fmt6(d.lat):"").join("\n"); base[COL.Z]=cam.map(d=>hasCoord(d)?fmt6(d.lng):"").join("\n"); }
       rows.push(base);
     }
     s.devices.forEach(d=>{
-      const info=DEV_FIELDS[d.type].map(([k,lab,kind,opts])=>{ const v=(k==="pole"&&d.poleAuto?"":d[k])||(kind==="select"?opts[0]:""); return v?lab+"："+v:""; }).filter(Boolean).join("；");
+      const info=DEV_FIELDS[d.type].map(([k,lab,kind,opts])=>{ const v=kind==="select"?devPick(d,k,opts):k==="pole"&&d.poleAuto?"":d[k]; return v?lab+"："+v:""; }).filter(Boolean).join("；");
       details.push([si+1,s.name||"",s.district||"",s.boxNo||"",TYPES[d.type].name,d.type==="cam"?(d.kind||"全景"):"",devLabel(s,d),CORNERS[d.corner]||"",info,d.note||"",isGpsDev(d)&&hasCoord(d)?+(+d.lat).toFixed(6):"",isGpsDev(d)&&hasCoord(d)?+(+d.lng).toFixed(6):""]);
     });
   });
@@ -3852,7 +3866,7 @@ document.addEventListener("click", e=>{
     const dlg=$("#devDlg"), prev=dlg&&s.devices.find(x=>x.id===dlg.dataset.id); if(dlg){ try{dlg.close();}catch(err){} dlg.remove(); }
     if(!prev) return renderEditor();
     const cam={id:uid(),type:"cam",kind:prev.kind||"全景",pole:prev.pole||"",place:prev.place||"",corner:prev.corner||"NE",aim:1};
-    ["mount","addr"].forEach(k=>{ if(prev[k]) cam[k]=prev[k]; }); if(prev.pos&&isFinite(prev.pos.x)) cam.pos={x:+prev.pos.x,y:+prev.pos.y};   // kani 2026-12-19 復盤⑥：附掛種類、地址、拖過的位置也一起帶
+    ["mount","addr","ctype"].forEach(k=>{ if(prev[k]) cam[k]=prev[k]; }); if(prev.pos&&isFinite(prev.pos.x)) cam.pos={x:+prev.pos.x,y:+prev.pos.y};   // kani 2026-12-19 復盤⑥：附掛種類、地址、拖過的位置也一起帶
     if(hasCoord(prev)){ cam.lat=prev.lat; cam.lng=prev.lng; if(prev.acc) cam.acc=prev.acc; } else if(prev._locating) cam.gpsFrom=prev.id;
     s.devices.push(cam); syncCamRange(s,cam); state.openDev=cam.id; state.adjSel=cam.id; scheduleSave(); renderEditor();
     toast(`已加入 ${devLabel(s,prev)}，接著填 ${devLabel(s,cam)}`); openDevDialog(cam); return;
@@ -4634,13 +4648,14 @@ function openHelpDialog(){
   dlg.showModal();
 }
 document.addEventListener("click", e=>{ if(e.target.closest&&e.target.closest("#btnHelp")) openHelpDialog(); });
+const devPick=(d,k,opts)=>k==="ctype"?camType(d):d[k]||opts[0];   // 選項欄目前的值（攝影機類型沒選過時：球型＝球機，其他＝固定）
 function openDevDialog(dev,opt){
   opt=opt||{}; const edit=!!opt.edit, group=(opt.group||[dev]).filter(Boolean);
   const d=state.draft; let dlg=$("#devDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
   const fields=DEV_FIELDS[dev.type].filter(f=>(SHOW_DEV[dev.type]||[]).includes(f[0])).map(([k,label,kind,opts])=>{
     const id=`m-${dev.id}-${k}`;
     const inp = kind==="select"
-      ? `<div class="seg" role="group" aria-label="${label}">${opts.map(o=>`<button type="button" data-dlgpick="${k}" data-v="${o}" class="${(dev[k]||opts[0])===o?"on":""}">${o}</button>`).join("")}</div>`
+      ? `<div class="seg" role="group" aria-label="${label}">${opts.map(o=>`<button type="button" data-dlgpick="${k}" data-v="${o}" class="${devPick(dev,k,opts)===o?"on":""}">${o}</button>`).join("")}</div>`
       : `<input id="${id}" data-dev="${esc(dev.id)}" data-k="${k}" value="${esc(dev[k]||"")}" autocomplete="off" enterkeyhint="next">`;
     return `<div class="field"><label ${kind==="select"?"":`for="${id}"`}>${label}</label>${inp}</div>`;
   }).join("");
@@ -4662,6 +4677,7 @@ document.addEventListener("click", e=>{
   const b=e.target.closest("[data-dlgpick]"); if(!b) return;
   const dlg=$("#devDlg"), dev=state.draft&&state.draft.devices.find(x=>x.id===(dlg&&dlg.dataset.id)); if(!dev) return;
   dev[b.dataset.dlgpick]=b.dataset.v; onDevField(dev,b.dataset.dlgpick); b.parentNode.querySelectorAll("button").forEach(x=>x.classList.toggle("on",x===b)); scheduleSave();
+  if(b.dataset.dlgpick==="kind") dlg.querySelectorAll('[data-dlgpick="ctype"]').forEach(x=>x.classList.toggle("on",x.dataset.v===camType(dev)));
   if(dlg.dataset.edit) refreshEditorBits();   // the drawing follows right away
 });
 document.addEventListener("click", e=>{   // kani 2026-12-11: tap a row of the 設備 list → pop-up editor
@@ -4678,7 +4694,7 @@ document.addEventListener("click", e=>{   // pop-up editor: switch between the s
 function addFromBtn(t){
     const busy=k=>state.draft.devices.filter(x=>x.corner===k&&!x.pos&&!hasCoord(x)).length;
     const corner=["NE","NW","SE","SW"].reduce((a,k)=>busy(k)<busy(a)?k:a,"NE");   // drops onto the drawing where there is room
-    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam"){ const lc=[...state.draft.devices].reverse().find(x=>x.type==="cam"); dev.kind=t.dataset.kind||(lc&&lc.kind)||"全景"; dev.aim=1; }   /* kani 2026-12-14: same 拍攝模式 as the last camera; points at the junction */   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
+    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam"){ const lc=[...state.draft.devices].reverse().find(x=>x.type==="cam"); dev.kind=t.dataset.kind||(lc&&lc.kind)||"全景"; if(lc&&lc.ctype&&dev.kind===(lc.kind||"全景")) dev.ctype=lc.ctype; dev.aim=1; }   /* kani 2026-12-14: same 拍攝模式 as the last camera; points at the junction */   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
     if(dev.type==="ifbox"&&state.draft.ifboxPlace&&!state.draft.devices.some(x=>x.type==="ifbox")) dev.place=state.draft.ifboxPlace;   // kani 2026-12-14: 介面箱地點 = 圖面說明「介面箱」
     state.draft.devices.push(dev); if(dev.type==="cam") syncCamRange(state.draft,dev);
     state.openDev=dev.id; state.adjSel=dev.id; scheduleSave(); renderEditor();
@@ -4857,7 +4873,7 @@ function cleanSite(raw, rep){
   if(!Array.isArray(o.devices)){ if(o.devices!=null) rep.bad++; o.devices=[]; }
   const n=o.devices.length;
   o.devices=o.devices.filter(d=>d&&typeof d==="object"&&!Array.isArray(d)&&Object.prototype.hasOwnProperty.call(TYPES,d.type)); rep.bad+=n-o.devices.length;
-  o.devices.forEach(d=>{ if(!IMP_ID.test(String(d.id||""))) d.id=uid(); ["kind","pole","place","code","label","text","note","addr","mount","corner"].forEach(k=>{ if(d[k]!=null&&typeof d[k]==="object") delete d[k]; }); });
+  o.devices.forEach(d=>{ if(!IMP_ID.test(String(d.id||""))) d.id=uid(); ["kind","ctype","pole","place","code","label","text","note","addr","mount","corner"].forEach(k=>{ if(d[k]!=null&&typeof d[k]==="object") delete d[k]; }); });
   if(o.arms!=null) { if(Array.isArray(o.arms)) o.arms=o.arms.filter(a=>a&&typeof a==="object"); else delete o.arms; }
   return normalize(o);
 }
@@ -5358,7 +5374,7 @@ function fxBuildDevs(site,o){
   if(fix&&hasCoord(site)){ const c=cornerFromOffset(offsetM(site,fix)); if(c) devs.forEach(dv=>dv.corner=c); }
   return {devs};
 }
-const IMP_DEV=[["site","路口名稱*"],["type","設備類型*"],["kind","拍攝模式"],["pole","架設桿"],["place","架設位置"],["corner","位置"],["lat","Y北緯"],["lng","x東經"],["mount","附掛種類"]];   // v106：附掛種類
+const IMP_DEV=[["site","路口名稱*"],["type","設備類型*"],["kind","拍攝模式"],["pole","架設桿"],["place","架設位置"],["corner","位置"],["lat","Y北緯"],["lng","x東經"],["mount","附掛種類"],["ctype","攝影機類型"]];   // v106：附掛種類；v146：攝影機類型
 const DEV_TYPE_NAME={box:"主機",ifbox:"介面箱",cam:"攝影機"};
 const EXAMPLE_MARK="（範例）";
 async function buildImportTemplate(){
@@ -5369,7 +5385,7 @@ async function buildImportTemplate(){
   [["路口設備紀錄 — 匯入資料檔案格式"],[""],
    ["1. 在「路口」分頁一列填一個路口；「路口名稱」必填。"],
    ["2. 在「設備」分頁一列填一個設備；「路口名稱」要和「路口」分頁一模一樣，「設備類型」填 主機／介面箱／攝影機／I.R／COP／POE SWITCH／4G／中華桿／路燈桿／台電桿／引電桿／號誌桿／公梯／民宅。"],
-   ["3. 攝影機的「拍攝模式」填 全景、車牌 或 球型；「位置」填 西北角／東北角／西南角／東南角／路口中央（可空白）。"],
+   ["3. 攝影機的「拍攝模式」填 全景、車牌 或 球型；「位置」填 西北角／東北角／西南角／東南角／路口中央（可空白）；「攝影機類型」填 固定、球機、半球 或 360（空白＝固定，球型＝球機）。"],
    ["4. 勘查時間用民國 115/12/02 或西元 2026-12-02 都可以；座標用 WGS84 小數（例如 25.041500、121.543600），可空白。"],
    ["5. 開頭是「"+EXAMPLE_MARK+"」的列是範例，匯入時會略過，可以直接刪掉。"],
    ["6. 存檔後在工具按「匯入資料備份」選這個 Excel。路口名稱已存在的會更新資料；該路口在「設備」分頁有列的話，設備會換成這份檔案裡的。"],
@@ -5391,6 +5407,7 @@ async function buildImportTemplate(){
     wd.getCell(r,3).dataValidation={type:"list",allowBlank:true,formulae:['"全景,車牌,球型"']};
     wd.getCell(r,6).dataValidation={type:"list",allowBlank:true,formulae:['"西北角,東北角,西南角,東南角,路口中央"']};
     wd.getCell(r,9).dataValidation={type:"list",allowBlank:true,formulae:['"'+MOUNTS.join(",")+'"']};
+    wd.getCell(r,10).dataValidation={type:"list",allowBlank:true,formulae:['"'+CAM_TYPES.join(",")+'"']};
   }
   fxSheet(wb,"附掛位置");   // kani 2026-12-17：自動畫用清單
   return wb.xlsx.writeBuffer();
@@ -5451,6 +5468,7 @@ async function importXlsx(file){
   devBy.forEach((list,name)=>{
     const s=getSite(name);
     s.devices=list.map(o=>{ const d={id:uid(),type:o.type,corner:cornerOf[o.corner]||"NE"}; if(o.type==="cam") d.kind=(o.kind==="車牌"||o.kind==="車道")?"車牌":/球/.test(o.kind||"")?"球型":"全景";
+      if(o.type==="cam"&&CAM_TYPES.includes(String(o.ctype||"").trim())) d.ctype=String(o.ctype).trim();
       if(o.pole&&o.type!=="ifbox") d.pole=o.pole; { const m=cleanMount(o.mount); if(m) d.mount=m; } if(o.place&&o.type!=="box") d.place=o.place;
       const ll=impLL(o.lat,o.lng); if(ll&&!ll.err){ d.lat=ll.lat; d.lng=ll.lng; d.llFrom="import"; } else if(ll) badLL.push(`「${name}」的${o.type==="cam"?"攝影機":"設備"}座標不對，請重新定位`);
       nd++; return d; });
@@ -5731,7 +5749,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="145", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="146", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -62,6 +62,7 @@ module.exports = function mock(opt = {}) {
   vm.createContext(ctx); vm.runInContext(src(), ctx);
   return {
     g, calls, props, drive, fetches: () => fetches,
+    header: () => g[1].map(String),
     body: () => g.slice(2).filter(r => r.some(v => v !== '' && v != null)),
     post: p => JSON.parse(ctx.doPost({ postData: { contents: typeof p === 'string' ? p : JSON.stringify(p) } }).t)
   };

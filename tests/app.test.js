@@ -92,7 +92,7 @@ test('總表上傳：有問題的路口列出來，其他照常寫入；驗證�
   const push = () => p.evaluate(async () => { const c = gasCfg(); state.sites.forEach(x => { c.pending[x.id] = 'up'; }); gasPut(c); await pushCloud(); clearTimeout(gasTimer); const d = gasCfg(); return { err: state.cloudErr, pend: Object.keys(d.pending).length, skip: d.skip, shown: $('#cloudStatus').hidden ? '' : $('#cloudStatus').textContent }; });
   await p.evaluate(() => { state.sites[2].devices[1].place = '字'.repeat(2100); state.sites[0].boxNo = '12-3'; state.sites[0].devices[1].pole = '0123'; });
   let r = await push(); A.equal(r.err, null); A.equal(r.pend, 0); A.deepEqual(Object.keys(r.skip), ['demo2']); A.match(r.shown, /示範路2號口/);
-  A.equal(new Set(g.body().map(x => x[33])).size, 4); A.equal(g.body()[0][0], '12-3'); A.equal(g.body()[0][22], '0123');
+  const at = h => g.header().indexOf(h); A.equal(g.header().length, 110); A.equal(new Set(g.body().map(x => x[at('路口識別碼（自動，勿改）')])).size, 4); A.equal(g.body()[0][at('機箱編號')], '12-3'); A.equal(g.body()[0][at('攝影機架設桿')], '0123');
   await p.evaluate(() => { state.sites[2].devices[1].place = '好'; }); r = await push(); A.deepEqual(r.skip, {}); A.equal(r.shown, '');
   mode = 'token'; r = await push(); A.match(r.err, /改好後/); A.equal(r.pend, 5);
   mode = 'busy'; A.match((await push()).err, /。1 分鐘後/); A.match((await push()).err, /。2 分鐘後/); A.match((await push()).err, /。4 分鐘後/);

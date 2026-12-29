@@ -454,8 +454,9 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
  *   每天最多辨識 100 次（避免費用失控）；要調整就在指令碼屬性新增「AI_DAILY_MAX」＝次數。
  * 【v9】寫入改成「只動這次上傳的路口那幾列」：不再先清空整張表，你自己加的欄位、公式、右側備註都會保留；
  *   資料不合格的路口只略過那一個，其他照常寫入。
+ * 【v10】空白試算表第一次上傳時，自動寫入新北版格式的完整表頭；已經有表頭的總表不用更新這段程式。
  */
-var VERSION = 9;                             // 工具用來確認程式碼是不是最新版（6：測試版手寫 AI 辨識；7：路名方向；8：照手繪圖描道路線；9：安全寫入、保留自訂欄、AI 每日上限）
+var VERSION = 10;                            // 工具用來確認程式碼是不是最新版（6：測試版手寫 AI 辨識；7：路名方向；8：照手繪圖描道路線；9：安全寫入、保留自訂欄、AI 每日上限）
 var SHEET = '工作表1';                       // 總表工作表名稱（找不到時用第一個工作表）
 var KEY_HDR = '路口識別碼（自動，勿改）';     // 工具自動使用，請勿修改
 var FOLDER_NAME = '路口繪圖資料';            // 沒設定 FOLDER_ID 時自動建立的資料夾名稱
@@ -604,8 +605,9 @@ function writeSites_(p) {
 
   // 空白試算表：第 2 列自動寫入標題
   if (sh.getLastRow() < 2 || sh.getRange(2, 1, 1, sh.getMaxColumns()).getValues()[0].every(function (v) { return v === '' || v === null; })) {
-    if (sh.getMaxColumns() < p.headers.length + 1) sh.insertColumnsAfter(sh.getMaxColumns(), p.headers.length + 1 - sh.getMaxColumns());
-    sh.getRange(2, 1, 1, p.headers.length + 1).setValues([p.headers.concat([KEY_HDR])]).setFontWeight('bold');
+    var full = Array.isArray(p.layout) && p.layout.length && p.layout.length <= 200 && p.layout.every(function (h) { return typeof h === 'string' && h.length <= 60; }) ? p.layout : p.headers;   // v10：空白試算表用完整表頭（新北版格式）
+    if (sh.getMaxColumns() < full.length + 1) sh.insertColumnsAfter(sh.getMaxColumns(), full.length + 1 - sh.getMaxColumns());
+    sh.getRange(2, 1, 1, full.length + 1).setValues([full.map(safe_).concat([KEY_HDR])]).setFontWeight('bold');
   }
   // where each column sits now (by row-2 header name; repeated names such as Y北緯 matched in order)
   var hd = sh.getRange(2, 1, 1, sh.getMaxColumns()).getValues()[0].map(function (v) { return String(v || '').trim(); });
@@ -875,11 +877,15 @@ const SITE_FIELDS = [
   ["poleNew","新增自立桿數",0,"number"],["armNew","自立桿橫桿數",0,"number"],["address","主機(機箱)位置",1],["note","備註",1,"textarea"],["surveyor","現勘人員"],["dept","所屬單位"],["ifboxPlace","介面箱",1],["drawTitle","圖面名稱（圖框最上面的標題）",1],["legendStyle","圖例樣式",0,"select"]   // kani 2026-12-18：圖例兩種（4 列／3 列無介面箱）可設定
 // kani 2026-12-17：圖名可自行修改
 ];
-/* Header row of the user's 繪圖總表 (28 columns, A–AB, as kani trimmed it on 2026-12-01; AC = 路口識別碼) */
+/* 程式內部的欄位代號（COL.A、COL.B…）；總表實際的標題與順序看下面的 SHEET_COLS。原註：28 columns ( A–AB, as kani trimmed it on 2026-12-01; AC = 路口識別碼) */
 const HEADERS = ["機箱編號", "分局", "所別", "行政區", "里別", "路口名稱", "機箱\n 裝機桿", "機箱裝機地址", "機箱尺寸", "機箱數量", "Y北緯", "x東經", "介面箱", "申請用電地址", "目前狀態", "全景", "車牌", "總數", "攝影機編號", "DVS連接埠", "拍攝模式", "攝影機名稱", "攝影機架設桿", "攝影機架設位置", "Y北緯", "x東經", "方位", "會勘完成日", "球型", "I.R", "COP", "POE SWITCH", "4G"];
 const HEADER_COLORS = "LLLLLLMLLRLLLGGGGGLGLLMLLLLGGGGGG";
 const COLOR_MAP = {G:"FFB7E1CD",L:"FF00FF00",M:"FFFF00FF",C:"FF00FFFF",R:"FFFF0000",B:"FFB6D7A8",P:"FFEAD1DC",Y:"FFCCCCCC"};
 const SUM_COLS = new Set(["J","M","P","Q","R","AC","AD","AE","AF","AG"]);
+/* kani 2026-12-29：總表表頭改成新北版格式（92 欄），跟原本總表合併，意思重複的欄位用新的名稱；新格式沒有的原欄位接在後面，識別碼在最後 */
+const NTP_HEADERS = ["機箱類別", "機箱設備狀況", "電力狀況", "攝影機設備狀態", "已上平台", "舊CAMID", "機關單位(分局)", "機關分岐單位\n(派出所)", "區公所", "村里", "中華分區", "機箱期別", "機箱編號", "機箱緯度", "機箱經度", "機箱安裝位置(安裝位置)", "機箱安裝路段(路口名稱)", "機箱類型", "機箱建置案號", "共用機箱(多縣市)", "機箱同意書", "機箱施工工班", "機箱拆除工班", "機箱維運工班", "PM", "攝影機安裝期別", "攝影機地區", "攝影機機關單位\n(分局)", "攝影機機關分歧單位\n(派出所)", "攝影機區公所", "攝影機村里", "攝影機中華分區", "攝影機編號", "攝影機安裝位置", "攝影機緯度", "攝影機經度", "攝影機往攝地點", "攝影機往攝方位", "攝影機類型", "攝影機類型(後)", "拍攝類型", "攝影機建置案號", "攝影機同意書", "附掛類型", "夾具類型", "鏡頭規格", "4G", "機箱調變器", "調變器", "備用", "優規設備", "攝影機施工工班", "攝影機拆除工班", "攝影機維運工班", "攝影機PM", "供電類型", "繳費日期", "包燈同意書", "包燈類型", "包燈(介面箱位置)", "受理編號", "電號", "共用電力", "電壓", "降壓器", "更新批次\n(營運處)", "攝影機 年度", "攝影機 期數", "電路聯單\n編號", "電路編號_ROUTERIP", "電路是否完工", "速率類型", "AT編號", "sim卡固定IP", "CAMID", "IPCAM_IP", "IPCAM_GATEWAY", "IPCAM_NETMASK", "已匯入串流伺服器", "平台更新", "IP填表", "卡機_NETMASK", "電力一次施工日期", "電力一次施工米數", "電力二次施工日期", "電力二次施工米數", "網路施工日期", "網路施工米數", "攝影機備註", "備註01", "備註02", "備註03"];
+const NTP_COLORS = "RRRRBBNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNSSSSSSSSSSPPPPPPPPPYYYYYYYNNNNNNNNNNN", NTP_ARGB = {R:"FFFF0000",B:"FF0000FF",N:"FF002060",S:"FF4A86E8",P:"FFEAD1DC",Y:"FFB7B7B7"};
+const NEW_NAME = {B:"機關單位(分局)", C:"機關分岐單位\n(派出所)", D:"區公所", E:"村里", F:"機箱安裝路段(路口名稱)", H:"機箱安裝位置(安裝位置)", K:"機箱緯度", L:"機箱經度", U:"拍攝類型", X:"攝影機安裝位置", Y:"攝影機緯度", Z:"攝影機經度", AA:"攝影機往攝方位"};   // 內部代號 → 新標題；沒列的（機箱編號、攝影機編號、4G…）名稱不變
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -889,6 +895,14 @@ const esc = s => okChars(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
 const colName = i => { let s=""; i++; while(i){ const r=(i-1)%26; s=String.fromCharCode(65+r)+s; i=Math.floor((i-1)/26);} return s; };
 const COL = {}; HEADERS.forEach((h,i)=>{ COL[colName(i)] = i; });
+const HDR_NOW = HEADERS.map((h,i)=>NEW_NAME[colName(i)]||h);
+/* 總表每一欄：name 標題、src 內部欄位（-1＝程式沒有這項資料，留給人工填）、bg／fg 標題顏色 */
+const SHEET_COLS = NTP_HEADERS.map((h,i)=>({name:h, src:HDR_NOW.indexOf(h), bg:NTP_ARGB[NTP_COLORS[i]], fg:"PY".includes(NTP_COLORS[i])?"FF000000":"FFFFFFFF"}))
+  .concat(HDR_NOW.map((h,i)=>({name:h, src:i, bg:COLOR_MAP[HEADER_COLORS[i]], fg:"FF000000"})).filter(c=>!NTP_HEADERS.includes(c.name)));
+const OUT_COL = {}; SHEET_COLS.forEach((c,i)=>{ if(c.src>=0) OUT_COL[colName(c.src)]=colName(i); });   // 內部代號 → 匯出總表的欄位字母
+/* 上傳只送程式有資料的欄位：人工填的欄位（繳費日期、IP…）不送，才不會被清空。新舊標題都送，還沒換表頭的總表也寫得進去（對不到的標題會自動略過） */
+const CLOUD_OLD = HEADERS.map((h,i)=>i).filter(i=>HDR_NOW[i]!==HEADERS[i]);
+const CLOUD_HEADERS = HDR_NOW.concat(CLOUD_OLD.map(i=>HEADERS[i]));
 /* kani 2026-12-02: 勘查時間 shown in 中華民國曆 (115/12/02); stored as 2026-12-02 */
 const rocDate = v => { const m=/^(\d{4})-(\d{1,2})-(\d{1,2})/.exec(String(v||"")); return m?`${+m[1]-1911}/${m[2].padStart(2,"0")}/${m[3].padStart(2,"0")}`:String(v||""); };
 const fromRoc = v => { const t=String(v||"").trim(), m=/^(?:民國)?\s*(\d{2,3})\s*[\/.\-年]\s*(\d{1,2})\s*[\/.\-月]\s*(\d{1,2})日?$/.exec(t); return m&&+m[1]<1000?`${+m[1]+1911}-${m[2].padStart(2,"0")}-${m[3].padStart(2,"0")}`:t.replace(/\//g,"-"); };
@@ -2587,26 +2601,22 @@ async function buildXlsx(sites, mode){
   const ws=wb.addWorksheet("工作表1",{views:[{state:"frozen",ySplit:2}]});
   const {rows,details}=siteRows(sites,mode);
   const last=Math.max(1054, rows.length+2);
-  HEADERS.forEach((h,i)=>{
-    const L=colName(i); ws.getColumn(i+1).width=13;
-    const top=ws.getCell(1,i+1), hd=ws.getCell(2,i+1);
-    if(h!==""){
-      const fn=SUM_COLS.has(L)?9:3;
-      const vals=rows.map(r=>r[i]).filter(v=>v!==null&&v!=="");
-      const result=fn===9?vals.reduce((a,v)=>a+(typeof v==="number"?v:0),0):vals.length;
-      top.value={formula:`SUBTOTAL(${fn},${L}3:${L}${last})`, result};
-    }
+  const HF={name:"標楷體",size:12,bold:true}, line={style:"medium"};
+  SHEET_COLS.forEach((c,i)=>{
+    const L=colName(i), top=ws.getCell(1,i+1), hd=ws.getCell(2,i+1); ws.getColumn(i+1).width=14;
+    const fn=c.src>=0&&SUM_COLS.has(colName(c.src))?9:3, vals=c.src<0?[]:rows.map(r=>r[c.src]).filter(v=>v!==null&&v!=="");
+    top.value={formula:`SUBTOTAL(${fn},${L}3:${L}${last})`, result:fn===9?vals.reduce((a,v)=>a+(typeof v==="number"?v:0),0):vals.length};
     top.font=Object.assign({bold:true},FONT); top.alignment={horizontal:"center"};
-    hd.value=h; hd.font=Object.assign({bold:h!==""},FONT);
-    hd.fill={type:"pattern",pattern:"solid",fgColor:{argb:COLOR_MAP[HEADER_COLORS[i]]}};
+    hd.value=c.name; hd.font=Object.assign({color:{argb:c.fg}},HF);
+    hd.fill={type:"pattern",pattern:"solid",fgColor:{argb:c.bg}};
     hd.alignment={wrapText:true,vertical:"middle",horizontal:"center"};
-    hd.border={top:{style:"thin"},left:{style:"thin"},bottom:{style:"thin"},right:{style:"thin"}};
+    hd.border={top:line,left:line,bottom:line,right:line};
   });
-  ws.getRow(2).height=48;
+  ws.getRow(2).height=83.25;
+  const LL=new Set([COL.K,COL.L,COL.Y,COL.Z]);
   rows.forEach((r,ri)=>{
     const row=ws.getRow(ri+3);
-    r.forEach((v,ci)=>{ if(v===null||v==="") return; const cl=row.getCell(ci+1); cl.value=v; cl.font=FONT; cl.alignment={wrapText:true,vertical:"top"}; });
-    [COL.K,COL.L,COL.Y,COL.Z].forEach(ci=>{ row.getCell(ci+1).numFmt="0.000000"; });
+    SHEET_COLS.forEach((c,i)=>{ if(c.src<0) return; const v=r[c.src]; if(LL.has(c.src)) row.getCell(i+1).numFmt="0.000000"; if(v===null||v==="") return; const cl=row.getCell(i+1); cl.value=v; cl.font=FONT; cl.alignment={wrapText:true,vertical:"top"}; });
   });
   // 設備明細
   const wd=wb.addWorksheet("設備明細",{views:[{state:"frozen",ySplit:1}]});
@@ -2620,7 +2630,7 @@ async function buildXlsx(sites, mode){
   st.addRow(["路口設備統計（公式連動「工作表1」與「設備明細」，修改資料後會自動重算）"]); st.mergeCells(1,1,1,sh.length);
   st.addRow(sh);
   const dists=[...new Set(sites.map(s=>s.district).filter(Boolean))].sort((a,b)=>a.localeCompare(b,"zh-Hant"));
-  const WS="'工作表1'!", D="'設備明細'!", rg=col=>`${WS}$${col}$3:$${col}$${last}`;
+  const WS="'工作表1'!", D="'設備明細'!", rg=k=>{ const col=OUT_COL[k]; return `${WS}$${col}$3:$${col}$${last}`; };
   const sumCnt=(dist,key)=>sites.filter(s=>dist==null||s.district===dist).reduce((a,s)=>a+(counts(s)[key]||0),0);
   const nSites=dist=>sites.filter(s=>dist==null||s.district===dist).length;
   dists.forEach(dname=>{
@@ -5019,11 +5029,11 @@ function renderDiag(list){
   const el=$("#gasDiag"); if(!el) return; el.hidden=!list;
   if(list) el.innerHTML=list.map(x=>`<li class="${x.ok?"":"bad"}"><span>${x.ok?"✅":"❌"}</span><b>${esc(x.t)}</b><small>${esc(x.h)}</small></li>`).join("");
 }
-function cloudRows(site){ return siteRows([site],"cam").rows.map(r=>r.map((v,i)=>v==null?"":i===COL.AB&&/^\d{2,3}\/\d/.test(v)?"'"+v:typeof v==="string"&&/^[=+\-@\t\r]/.test(v)?"'"+v:v)); }   // 資安 v105：= + - @ 開頭當純文字，避免變成公式   // the leading ' keeps Google Sheets from turning 115/12/02 into a date
+function cloudRows(site){ return siteRows([site],"cam").rows.map(r=>r.concat(CLOUD_OLD.map(i=>r[i])).map((v,i)=>v==null?"":i===COL.AB&&/^\d{2,3}\/\d/.test(v)?"'"+v:typeof v==="string"&&/^[=+\-@\t\r]/.test(v)?"'"+v:v)); }   // 資安 v105：= + - @ 開頭當純文字，避免變成公式   // the leading ' keeps Google Sheets from turning 115/12/02 into a date
 let gasTimer=null, gasBusy=false, gasFail=0;
 /* kani 2026-12-23 資安復盤⑩：一個路口的資料有問題，只略過那一個，其他照常寫入總表 */
 const GAS_MAXSITES=200;
-function rowsBad(id, rows){ if(!IMP_ID.test(String(id))) return "識別碼格式不對"; if(rows.length>200) return "攝影機超過 200 支"; const j=rows.reduce((a,r)=>a>=0?a:r.findIndex(v=>String(v==null?"":v).length>2000),-1); return j>=0?`「${HEADERS[j]||"某一欄"}」超過 2000 字`:""; }
+function rowsBad(id, rows){ if(!IMP_ID.test(String(id))) return "識別碼格式不對"; if(rows.length>200) return "攝影機超過 200 支"; const j=rows.reduce((a,r)=>a>=0?a:r.findIndex(v=>String(v==null?"":v).length>2000),-1); return j>=0?`「${CLOUD_HEADERS[j]||"某一欄"}」超過 2000 字`:""; }
 /* the cloud (Claude) version writes straight into 繪圖總表 through the viewer's Google Sheets connector */
 /* kani 2026-12-02: other people must not write into kani's 繪圖總表 / folder — each viewer picks their own (kept privately per person) */
 // 資安復盤⑮（kani 2026-12-23）：程式是公開的，不再寫入任何試算表／資料夾 ID；每個人（包含擁有者）都用自己在「📁 存放位置」存的
@@ -5049,8 +5059,9 @@ function gsErr(e){
 /* read row 2 and work out where each of our columns sits in the sheet right now */
 async function sheetLayout(){
   let g=await gs("get_values",{range:LOC.tab+"!A2:ZZ2"}); let hd=((g&&g.values&&g.values[0])||[]).map(v=>String(v||"").trim());
-  if(!hd.some(Boolean)){ await gs("update_values",{range:LOC.tab+"!A2:"+colName(HEADERS.length)+"2",values:[HEADERS.concat([KEY_HDR])]}); hd=HEADERS.concat([KEY_HDR]); }   // blank sheet: write the header row first
-  const norm=h=>h.replace(/\s+/g,""), seen={}, map=HEADERS.map(h=>{ const n=norm(h); const k=seen[n]=(seen[n]||0)+1; let c=0; for(let i=0;i<hd.length;i++) if(norm(hd[i])===n && ++c===k) return i; return -1; });
+  if(!hd.some(Boolean)){ hd=SHEET_COLS.map(c=>c.name).concat([KEY_HDR]); const put=()=>gs("update_values",{range:LOC.tab+"!A2:"+colName(hd.length-1)+"2",values:[hd]});
+    try{ await put(); }catch(e){ if(!e||e.code!=="tool_error") throw e; await gs("insert_dimension",{sheetId:LOC.gid,dimension:"COLUMNS",startIndex:1,endIndex:1+hd.length,inheritFromBefore:true}); await put(); } }   // blank sheet: write the header row first
+  const norm=h=>h.replace(/\s+/g,""), seen={}, map=CLOUD_HEADERS.map(h=>{ const n=norm(h); const k=seen[n]=(seen[n]||0)+1; let c=0; for(let i=0;i<hd.length;i++) if(norm(hd[i])===n && ++c===k) return i; return -1; });
   let key=hd.findIndex(h=>h===KEY_HDR), newKey=false;
   if(key<0){ let last=hd.length; while(last>0&&!hd[last-1]) last--; key=last; newKey=true; }
   const num=hd.findIndex(h=>norm(h)==="編號");
@@ -5106,7 +5117,7 @@ async function pushCloud(){
   try{
     const sites=[], remove=[], skip={};
     ids.forEach(id=>{ const st=state.sites.find(x=>x.id===id); if(pend[id]==="del") remove.push(id); else if(st){ sentAt[id]=+st.updatedAt||0; const rows=cloudRows(st), why=rowsBad(id,rows); if(why) skip[id]=why; else sites.push({id, rows}); } });
-    if(IN_ARTIFACT) await sheetDirect(sites, remove); else if(sites.length||remove.length){ const j=await gasPost(c.url,{headers:HEADERS, sites, remove}); (Array.isArray(j.skipped)?j.skipped:[]).forEach(x=>{ if(x&&pend[x.id]) skip[x.id]=String(x.why||"資料格式不對").slice(0,60); }); }
+    if(IN_ARTIFACT) await sheetDirect(sites, remove); else if(sites.length||remove.length){ const j=await gasPost(c.url,{headers:CLOUD_HEADERS, layout:SHEET_COLS.map(x=>x.name), sites, remove}); (Array.isArray(j.skipped)?j.skipped:[]).forEach(x=>{ if(x&&pend[x.id]) skip[x.id]=String(x.why||"資料格式不對").slice(0,60); }); }
     const c2=gasCfg(); ids.forEach(id=>{ if(c2.pending[id]!==pend[id]) return; const st=state.sites.find(x=>x.id===id); if(pend[id]==="del"||(st&&(+st.updatedAt||0)<=sentAt[id])) delete c2.pending[id]; }); /* v143：上傳途中又改過的留著，等一下再傳一次 */ c2.lastOk=Date.now();
     c2.skip=c2.skip||{}; ids.forEach(id=>{ if(skip[id]) c2.skip[id]=skip[id]; else delete c2.skip[id]; }); gasPut(c2); gasFail=0;
     ok=true; if(!state.dirty) setSync(Object.keys(skip).length?"err":"ok",Object.keys(skip).length?"已存在手機；有路口沒寫進總表":"已存檔並上傳雲端總表");
@@ -5720,7 +5731,7 @@ render(); renderCloud(); setTimeout(pushCloud, 4000); setTimeout(photoGc, 8000);
    it is saved into the offline copy right away, and the page reloads only when that is safe — the screen is switched away,
    or nobody has touched it for 30 s (2 min while a text box is focused) and nothing is running (GPS, road lookup, upload, open dialog).
    Unsaved work is saved first, and the 路口 that was open is opened again after the reload. */
-const APP_VER="144", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="145", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

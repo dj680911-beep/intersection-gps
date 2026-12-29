@@ -132,3 +132,32 @@ test('圖面更新加快（v144）：找底圖不再完整排版，圖心／比�
   });
   A.deepEqual(r, { out: [], n: 1 }); A.deepEqual(s.log.err, []); await s.close();
 });
+
+test('總表新北版表頭（v145）：新舊表頭都寫得進正確欄位，人工填的欄位不會被清空', async () => {
+  const KEY = '路口識別碼（自動，勿改）', layout = await (async () => { const s = await open(sites(1)); const r = await s.p.evaluate(() => [SHEET_COLS.map(c => c.name), HEADERS]); await s.close(); return r; })();
+  const [now, old] = layout; A.equal(now.length, 109); A.equal(new Set(now).size, 109); A.equal(now[0], '機箱類別'); A.equal(now[91], '備註03');
+  for (const dup of ['分局', '所別', '行政區', '里別', '路口名稱', 'Y北緯', 'x東經', '方位', '拍攝模式']) A.equal(now.includes(dup), false);
+  const run = async (hd, manual) => {
+    const row = hd.map(h => h === manual ? '人工填' : '').concat(['demo0']), g = gasMock({ maxC: 130, grid: [[], [...hd, KEY], row] }), s = await open(sites(1), { gas: p => g.post(p) });
+    const r = await s.p.evaluate(async () => { const c = gasCfg(); c.pending = { demo0: 'up' }; gasPut(c); await pushCloud(); clearTimeout(gasTimer); return [state.cloudErr, gasCfg().pending]; });
+    A.deepEqual(r, [null, {}]); await s.close(); A.equal(g.header().length, hd.length + 1);
+    return g.body().map(b => (h, k = 0) => b[[...hd, KEY].map((x, i) => x === h ? i : -1).filter(i => i >= 0)[k]]);
+  };
+  let [a, b] = await run(now, '繳費日期');
+  A.equal(a('繳費日期'), '人工填'); A.equal(a('機關單位(分局)'), '示範分局'); A.equal(a('機關分岐單位\n(派出所)'), '示範所'); A.equal(a('區公所'), '示範區'); A.equal(a('村里'), '測試里');
+  A.equal(a('機箱安裝路段(路口名稱)'), '示範路0號口'); A.equal(a('機箱安裝位置(安裝位置)'), '示範路0號'); A.equal(a('機箱緯度'), 25); A.equal(a('攝影機緯度'), 25.0001); A.equal(b('攝影機緯度'), 25.0003);
+  A.equal(a('拍攝類型'), '全景'); A.equal(a('攝影機安裝位置'), '示範1'); A.equal(a('總數'), 1); A.equal(b(KEY), 'demo0');
+  [a, b] = await run(old, 'DVS連接埠');
+  A.equal(a('分局'), '示範分局'); A.equal(a('路口名稱'), '示範路0號口'); A.equal(a('Y北緯'), 25); A.equal(a('Y北緯', 1), 25.0001); A.equal(b('Y北緯', 1), 25.0003);
+});
+
+test('匯出總表 Excel（v145）：新北版表頭與顏色、資料在對的欄位、統計公式指到新的欄位', async () => {
+  const s = await open(sites(2)), r = await s.p.evaluate(async () => {
+    await needXlsx(); const wb = new ExcelJS.Workbook(); await wb.xlsx.load(await buildXlsx(state.sites, 'cam')); const w = wb.getWorksheet('工作表1'), st = wb.getWorksheet('統計'), hd = [], v = {};
+    w.getRow(2).eachCell((c, i) => { hd.push(c.value); v[c.value] = [w.getCell(3, i).value, c.fill.fgColor.argb, c.font.color.argb, colName(i - 1), w.getCell(1, i).value.formula]; });
+    return { hd, v, f: st.getCell(3, 3).value.formula, n: [2, 3, 4, 7].map(c => st.getCell(3, c).value.result), same: JSON.stringify(hd) === JSON.stringify(SHEET_COLS.map(c => c.name)) };
+  });
+  A.equal(r.same, true); A.deepEqual(r.v['機箱類別'].slice(0, 3), [null, 'FFFF0000', 'FFFFFFFF']); A.equal(r.v['機箱安裝路段(路口名稱)'][0], '示範路0號口'); A.equal(r.v['機箱數量'][0], 1);
+  A.equal(r.v['村里'][0], '測試里'); A.match(r.f, new RegExp('\\$' + r.v['區公所'][3] + '\\$3.*\\$' + r.v['機箱數量'][3] + '\\$3')); A.match(r.v['機箱數量'][4], /^SUBTOTAL\(9,/); A.deepEqual(r.n, [2, 2, 4, 4]);
+  A.deepEqual(s.log.err, []); await s.close();
+});

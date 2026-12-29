@@ -28,3 +28,5 @@ jobs:
         run: node --test tests/app.test.js
       - name: 修正回歸測試
         run: node --test tests/fixes.test.js
+      - name: 離線總表測試
+        run: node --test tests/offline.test.js

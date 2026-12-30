@@ -21,6 +21,7 @@
 | `index.html` | 正式版全部程式（UI、繪圖、Visio/Excel 匯出、內嵌 Apps Script） | ✅ |
 | `sw.js` | Service Worker 快取（CACHE 名稱） | ✅ |
 | `beta/index.html`、`beta/sw.js` | 舊測試版網址的轉址頁與清快取檔（**不要刪**，手機裡快取的舊測試版靠它轉到正式版） | 盡量不動 |
+| `try/` | 「跟著我走」試用版，由 `tools/make-try.mjs` 產生（見 `docs/開發紀錄/跟著我走.md`） | ⛔ 不要手改 |
 | `refpts/*.json` | 附近桿子參考點，每月 GitHub Actions 由 `tools/build_refpoints.py` 產生 | ⛔（hook 會擋） |
 | `lib/` | 自架程式庫（jszip、exceljs、leaflet），index.html 用 **SRI** 驗證 | ⛔（hook 會擋） |
 | `fonts/twkai/` | 全字庫正楷體子集（OFL） | 盡量不動 |

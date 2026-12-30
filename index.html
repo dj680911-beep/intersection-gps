@@ -451,7 +451,7 @@ img.ico,.extras img,.dragpal img{background:var(--ico-bg);border-radius:3px}
 .fw-sheet label.f{display:block;margin:8px 0 0;font-size:15px;color:var(--muted)}
 .fw-sheet label.f input,.fw-sheet label.f select{display:block;width:100%;margin-top:3px;min-height:48px;font-size:17px;padding:8px 10px;border:1px solid #B4C0CA;border-radius:8px;background:var(--bg);color:var(--ink)}
 .fw-sheet .fbtn{display:inline-flex;align-items:center;justify-content:center}
-.fw-q{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.fw-q>div{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:2px 2px 2px 8px;font-size:15px}.fw-q span{flex:1;min-width:0}.fw-q b{min-width:18px;text-align:center}.fw-q .fb{min-width:40px;min-height:44px;padding:0}
+.fw-q{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.fw-q>div{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:2px 2px 2px 8px;font-size:15px}.fw-q span{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}.fw-q b{min-width:18px;text-align:center}.fw-q .fb{min-width:40px;min-height:44px;padding:0}
 .fw-warn{background:#FFF4D6;color:#1C1A12;border:1px solid #E8A317;border-radius:8px;padding:8px 10px;font-size:15px;margin:8px 0}
 .try-bar{position:sticky;top:0;z-index:12;background:#7A3E00;color:#fff;text-align:center;font-size:14px;font-weight:700;padding:5px 8px}
 @media (orientation:landscape) and (max-height:560px){.fw-sv{flex-basis:200px;min-height:200px}}
@@ -862,13 +862,17 @@ function exList_(sh, at, nr, nc, q) {
   var from = Math.max(0, Math.floor(+q.from || 0));
   if (at['識別碼'] < 0) return { ok: false, version: VERSION, error: '「既有設備」工作表第 1 列找不到「識別碼」標題' };
   if (nr < 1 || from >= nr) return { ok: true, version: VERSION, total: Math.max(0, nr), rows: [] };
-  var n = Math.min(EX_PAGE, nr - from), v = sh.getRange(from + 2, 1, n, nc).getValues(), idc = at['識別碼'], changed = false;
+  var n = Math.min(EX_PAGE, nr - from), v = sh.getRange(from + 2, 1, n, nc).getValues(), idc = at['識別碼'];
   var ids = v.map(function (r) {                      // 有設備種類、還沒有識別碼的列自動補上
     var id = String(r[idc] || '');
-    if (!id && String(r[at['設備種類']] || '').trim()) { id = 'ex' + Utilities.getUuid().replace(/-/g, ''); r[idc] = id; changed = true; }
-    return [id];
+    if (!id && String(r[at['設備種類']] || '').trim()) { id = 'ex' + Utilities.getUuid().replace(/-/g, ''); r[idc] = id; return [id]; }
+    return null;
   });
-  if (changed) sh.getRange(from + 2, idc + 1, n, 1).setValues(ids.map(function (x) { return [text_(x[0])]; }));
+  for (var i = 0; i < n;) {                           // 只寫空白的那幾格，原本有的識別碼不碰
+    if (!ids[i]) { i++; continue; }
+    var j = i; while (j < n && ids[j]) j++;
+    sh.getRange(from + 2 + i, idc + 1, j - i, 1).setValues(ids.slice(i, j)); i = j;
+  }
   var rows = [];
   v.forEach(function (r) {
     if (!String(r[at['設備種類']] || '').trim()) return;
@@ -6614,7 +6618,7 @@ const exHash=s=>{ let a=5381,b=52711; for(let i=0;i<s.length;i++){ const c=s.cha
 /* 一列（依 EX_HDR 順序）→ 清理後的設備；種類看不懂＝null。座標不對的保留、當成待確認 */
 function exRow(v){ const g=k=>v[EX_HDR.indexOf(k)], t=exType(g("設備種類")); if(!t) return null; const r=Object.assign({},t,{no:cleanTxt(g("設備編號"),40),site:cleanTxt(g("路口名稱"),60),addr:cleanTxt(g("地址"),100),note:cleanTxt(g("備註"),100),mount:cleanMount(g("附掛位置")),upd:cleanTxt(g("更新時間"),40),lat0:String(g("北緯")??""),lng0:String(g("東經")??"")});
   const ll=impLL(g("北緯"),g("東經")); if(ll&&!ll.err){ r.lat=ll.lat; r.lng=ll.lng; } else if(ll) r.bad=1; r.ok=hasCoord(r)&&!/待/.test(String(g("位置狀態")||""))?1:0; const h=exHdg(g("拍攝方向")); if(h!=null) r.hdg=h;
-  const id=cleanTxt(g("識別碼"),80); r.id=IMP_ID.test(id)?id:"x"+exHash([t.type,t.kind,r.no,r.site,r.addr,r.lat0,r.lng0].join("|")); return r; }
+  const id=cleanTxt(g("識別碼"),80); r.id=IMP_ID.test(id)&&!(id in {})?id:"x"+exHash([t.type,t.kind,r.no,r.site,r.addr,r.lat0,r.lng0].join("|")); return r; }
 function exBuild(list){ const seen=new Set(), rows=[]; let skip=0, dup=0; list.forEach(v=>{ const r=exRow(v); if(!r) return skip++; if(seen.has(r.id)) return dup++; seen.add(r.id); rows.push(r); }); return {rows,skip,dup}; }
 const exSum=(b)=>`${b.rows.length} 筆（有座標 ${b.rows.filter(hasCoord).length}、位置待確認 ${b.rows.filter(r=>!hasCoord(r)).length}${b.rows.some(r=>r.bad)?`，其中座標看不懂 ${b.rows.filter(r=>r.bad).length}`:""}）${b.skip?`；略過種類看不懂的 ${b.skip} 列`:""}${b.dup?`；重複 ${b.dup} 列`:""}`;
 const exKeepFix=(rows,src)=>{ const s=new Set(rows.map(r=>r.id)), same=ex.db&&ex.db.src===src; return Object.fromEntries(Object.entries(ex.fix).filter(([id,v])=>same&&s.has(id)&&v.up)); };   // 還沒存回的現場校正，重新下載後保留
@@ -6644,10 +6648,10 @@ function fwImpSheet(){ const I=fw.imp, ok=I.map[1]>=0, b=ok?exImpRows():null;
 async function exImpOk(){ const b=exImpRows(); try{ await exPut({t:Date.now(),src:"xlsx",rows:b.rows},exKeepFix(b.rows,"xlsx")); fw.imp=null; fwPins(); fwBar(); fwNearSheet(); toast("已匯入 "+exSum(b),7000); }catch(e){ toast("手機存不下，沒有匯入："+(e.message||e),6000); } }
 async function exExport(){ await needXlsx(); const wb=new ExcelJS.Workbook(), ws=wb.addWorksheet("既有設備"); ws.addRow(EX_HDR).font={bold:true}; const f=v=>typeof v==="string"&&/^[=+\-@]/.test(v)?"'"+v:v;
   exRows().forEach(r=>ws.addRow([r.id,(r.kind||"")+TYPES[r.type].name,r.no,r.site,r.addr,hasCoord(r)?+r.lat:"",hasCoord(r)?+r.lng:"",r.mount,r.hdg??"",r.ok?"已確認":"待確認",r.note,r.upd].map(f))); ws.columns.forEach(c=>c.width=16); await offer("既有設備_"+today()+".xlsx",new Blob([await wb.xlsx.writeBuffer()])); }
-/* 現場校正：先存手機，再由使用者按「存回試算表」 */
+/* 現場校正：先存手機，再由使用者按「存回試算表」。was＝校正當時試算表的內容，之後重新下載也不會變，才比得出別人有沒有改過 */
 async function exFix(id,p){ const r=ex.db&&ex.db.rows.find(x=>x.id===id); const d=fwSite(); if(d) d.devices.filter(x=>x.ex===id).forEach(x=>{ x.lat=p.lat; x.lng=p.lng; delete x.pos; scheduleSave(); }); if(!r) return toast("位置已更新");
-  const fix=Object.assign({},ex.fix,{[id]:{lat:p.lat,lng:p.lng,t:Date.now(),up:1}}); try{ await exPut(ex.db,fix); }catch(e){ return toast("手機存不下校正結果，請再試一次"); } fwPins(); fwNearSheet(); toast(ex.db.src==="sheet"?"位置已校正，存在手機；確認後可以存回試算表":"位置已校正，存在手機"); }
-async function exSend(id,force){ const r=ex.db.rows.find(x=>x.id===id), v=ex.fix[id], c=gasCfg(), j=await gasPost(c.url,{exist:{op:"save",id,lat:v.lat,lng:v.lng,was:r.upd,wasLat:r.lat0,wasLng:r.lng0,force:!!force}},c.token), fix=Object.assign({},ex.fix);
+  const fix=Object.assign({},ex.fix,{[id]:{lat:p.lat,lng:p.lng,t:Date.now(),up:1,was:(ex.fix[id]||{}).was||[r.upd,r.lat0,r.lng0]}}); try{ await exPut(ex.db,fix); }catch(e){ return toast("手機存不下校正結果，請再試一次"); } fwPins(); fwNearSheet(); toast(ex.db.src==="sheet"?"位置已校正，存在手機；確認後可以存回試算表":"位置已校正，存在手機"); }
+async function exSend(id,force){ const v=ex.fix[id], c=gasCfg(), j=await gasPost(c.url,{exist:{op:"save",id,lat:v.lat,lng:v.lng,was:v.was[0],wasLat:v.was[1],wasLng:v.was[2],force:!!force}},c.token), fix=Object.assign({},ex.fix);
   if(j.conflict){ fix[id]=Object.assign({},v,{conf:{lat:j.lat,lng:j.lng,upd:j.upd}}); await exPut(ex.db,fix); return "conf"; } if(j.gone){ fix[id]=Object.assign({},v,{up:0}); await exPut(ex.db,fix); return "gone"; } if(!j.saved) throw new Error("Apps Script 沒有回報存好");
   delete fix[id]; await exPut(Object.assign({},ex.db,{rows:ex.db.rows.map(x=>x.id===id?Object.assign({},x,{lat:v.lat,lng:v.lng,lat0:String(j.lat),lng0:String(j.lng),ok:1,upd:j.upd}):x)}),fix); return "ok"; }
 async function exSave(btn){ if(!gasCfg().url) return toast("還沒設定雲端連線"); btn.disabled=true; btn.textContent="存回中…"; const n={ok:0,conf:0,gone:0}; let err="";

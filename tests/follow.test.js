@@ -62,6 +62,7 @@ test('校正位置：存手機、存回試算表只改那一筆；別人改過�
   fail = 1; await p.evaluate(() => exDownload($('[data-fw=dl]'))); A.equal(await p.evaluate(() => ex.db.rows.length), 2); fail = 0;
   await p.click('[data-fw=exsave]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); A.deepEqual(g.exist()[1].slice(5, 11), [25.04, 121.5, '', '', '已確認', '自己的備註']); A.equal(g.exist()[2][5], 25.041);
   g.exist()[2][5] = 25.05; await p.evaluate(async () => { await exFix('a2', { lat: 25.0411, lng: 121.5 }); }); await p.click('[data-fw=exsave]'); await p.waitForSelector('[data-fw=exmine]'); A.equal(g.exist()[2][5], 25.05); await p.click('[data-fw=exmine]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); A.equal(g.exist()[2][5], 25.0411);
+  await p.evaluate(() => exFix('a2', { lat: 25.0412, lng: 121.5 })); g.exist()[2][5] = 25.06; await p.evaluate(() => exDownload($('[data-fw=dl]'))); await p.click('[data-fw=exsave]'); await p.waitForSelector('[data-fw=extheirs]'); A.equal(g.exist()[2][5], 25.06, '校正後別人改過、又重新下載，還是要先問'); await p.click('[data-fw=extheirs]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); near(await p.evaluate(() => exRows().find(x => x.id === 'a2').lat), 25.06, 1e-9);
   A.deepEqual(s.log.err, []); await s.close();
 });
 
@@ -88,7 +89,7 @@ H.test('v11 既有設備：沒驗證碼拒絕；沒有工作表可以建立；�
   const m = gasMock(); assert(m.post({ exist: { op: 'list' } }).badToken); const P = q => m.post({ token: gasMock.TOKEN, exist: q });
   A.equal(P({ op: 'list' }).none, true); P({ op: 'setup' }); A.deepEqual(m.exist()[0], EXH);
   const n = gasMock({ exist: [['自己的欄', '東經', '北緯', '設備種類', '識別碼'], ['x', 121.5, 25, '機箱', ''], ['y', '', '', '', '']] }), r = n.post({ token: gasMock.TOKEN, exist: { op: 'list' } });
-  A.equal(r.rows.length, 1); A.equal(r.rows[0][5], '25'); A.equal(r.rows[0][6], '121.5'); A.ok(r.rows[0][0]); A.equal(n.exist()[2][4], ''); A.equal(n.exist()[1][0], 'x');
+  A.equal(r.rows.length, 1); A.equal(r.rows[0][5], '25'); A.equal(r.rows[0][6], '121.5'); A.ok(r.rows[0][0]); A.equal(n.exist()[2][4], ''); A.equal(n.exist()[1][0], 'x'); const k = gasMock({ exist: [['識別碼', '設備種類'], [7, '機箱'], ['', '機箱'], [9, '機箱']] }); k.post({ token: gasMock.TOKEN, exist: { op: 'list' } }); A.deepEqual([k.exist()[1][0], k.exist()[3][0]], [7, 9]);
   function assert(v) { A.ok(v); }
 });
 H.test('v11 存回：只改四個欄；衝突、找不到、座標不對都不寫', () => {

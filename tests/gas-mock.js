@@ -15,6 +15,7 @@ function coerce(v) {
 }
 
 module.exports = function mock(opt = {}) {
+  let uid = 0;
   const g = opt.grid || [[], []], calls = [], props = Object.assign({ TOKEN }, opt.props), cache = {}, drive = [];
   let maxC = opt.maxC || 40, maxR = opt.maxR || 1000, writes = 0, fetches = 0;
   const row = r => { while (g.length < r) g.push([]); return g[r - 1]; };
@@ -40,6 +41,9 @@ module.exports = function mock(opt = {}) {
       return range;
     }
   };
+  // v11 既有設備工作表（opt.exist＝二維陣列，沒有就是還沒建立）
+  let exg = opt.exist || null; const exSheet = { getLastRow: () => exg.length, getLastColumn: () => Math.max(0, ...exg.map(r => r.length)),
+    getRange(r, c, nr = 1, nc = 1) { const o = { getValues: () => Array.from({ length: nr }, (_, i) => Array.from({ length: nc }, (_, j) => { const v = (exg[r - 1 + i] || [])[c - 1 + j]; return v === undefined ? '' : v; })), setValues(v) { calls.push('exWrite'); v.forEach((x, i) => x.forEach((y, j) => { (exg[r - 1 + i] = exg[r - 1 + i] || [])[c - 1 + j] = coerce(y); })); return o; }, setValue: y => o.setValues([[y]]), setFontWeight: () => o }; return o; } };
   const folder = {
     getName: () => '示範資料夾', getUrl: () => 'https://example.com/folder',
     getFilesByName(n) { const a = drive.filter(f => f.name === n); return { hasNext: () => a.length > 0, next: () => a.shift() }; },
@@ -50,10 +54,10 @@ module.exports = function mock(opt = {}) {
   const ctx = {
     console: { error() {}, log() {} },
     PropertiesService: { getScriptProperties: () => ({ getProperty: k => (k in props ? props[k] : null), setProperty: (k, v) => { props[k] = String(v); } }) },
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => sheet, getSheets: () => [sheet], getUrl: () => 'https://example.com/sheet', getName: () => '示範總表' }) },
+    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: n => n === '既有設備' ? (exg ? exSheet : null) : sheet, insertSheet: () => { exg = [[]]; return exSheet; }, getSheets: () => [sheet], getUrl: () => 'https://example.com/sheet', getName: () => '示範總表' }) },
     LockService: { getScriptLock: () => lock },
     DriveApp: { getFolderById: () => folder, createFolder: () => folder },
-    Utilities: { getUuid: () => 'u', newBlob: (d, m, n) => ({ d, m, n }), base64Decode: s => Buffer.from(s, 'base64'), formatDate: () => opt.day || '20261223' },
+    Utilities: { getUuid: () => 'u' + (++uid), newBlob: (d, m, n) => ({ d, m, n }), base64Decode: s => Buffer.from(s, 'base64'), formatDate: (d, z, f) => /HH/.test(f) ? '2026-12-30 10:00:0' + (uid++ % 10) : opt.day || '20261223' },
     Logger: { log() {} },
     CacheService: { getScriptCache: () => ({ get: k => (opt.noRate ? null : cache[k] || null), put: (k, v) => { cache[k] = v; } }) },
     UrlFetchApp: { fetch() { fetches++; return { getResponseCode: () => 200, getContentText: () => JSON.stringify(claude) }; } },
@@ -62,6 +66,7 @@ module.exports = function mock(opt = {}) {
   vm.createContext(ctx); vm.runInContext(src(), ctx);
   return {
     g, calls, props, drive, fetches: () => fetches,
+    exist: () => exg,
     header: () => g[1].map(String),
     body: () => g.slice(2).filter(r => r.some(v => v !== '' && v != null)),
     post: p => JSON.parse(ctx.doPost({ postData: { contents: typeof p === 'string' ? p : JSON.stringify(p) } }).t)

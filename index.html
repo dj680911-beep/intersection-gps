@@ -352,7 +352,7 @@ body{font-size:17px}
 .site b{font-size:19px;line-height:1.3;white-space:normal;color:var(--ink)}.site span{font-size:15px}
 .site .pill.warn,.pill.warn{font-size:14px;font-weight:700;padding:2px 9px;background:#FCE8C3;color:#6B4100}
 .fold{border-top:1px solid var(--line)}.folds{border-bottom:1px solid var(--line)}
-.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:58px;font-size:18px;font-weight:700}
+.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:50px;font-size:18px;font-weight:700}
 .fold>summary::-webkit-details-marker{display:none}
 .fold>summary small{font-size:14px;font-weight:400;color:var(--muted)}
 .fold>summary::after{content:"";margin:0 8px 0 auto;width:9px;height:9px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
@@ -482,15 +482,12 @@ body.fw-on .toast{z-index:40;bottom:auto;top:calc(68px + env(safe-area-inset-top
 </header>
 
 <main class="wrap" id="wrap">
-  <aside class="rail">   <!-- kani 2026-12-30「介面清楚一點、簡潔一點」（A＋B 版）：先看到路口清單，其他功能收在下面四個可展開項目 -->
+  <aside class="rail">   <!-- kani 2026-12-30「介面清楚一點、簡潔一點」（A＋B 版）：其他功能收成四個可展開項目；v150「匯出、上傳總表、統計、備份與設定要在上面」：路口清單放最下面 -->
     <button class="btn primary" id="btnNew" type="button">＋ 新增路口</button>
     <button class="btn" id="btnFw" type="button" data-fwopen hidden><svg class="t-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 6.5l3.6 10L12 14.4 8.4 16.5z"/></svg>跟著我走</button>
     <button class="msg err warn-btn" type="button" id="cloudWarn" hidden></button>
     <p class="hint" id="bkMsg" hidden style="margin:0;font-size:12px;color:var(--danger,#B42318)"></p>
     <div id="betaMsg" hidden class="msg" style="margin:0;display:grid;gap:6px;background:#FFF4D6;color:#1C1A12;border:1px solid #E8A317;border-radius:6px;padding:8px 10px;font-size:13px"></div>
-    <div class="find"><input class="search" id="q" type="search" aria-label="搜尋路口、行政區、機箱編號" placeholder="搜尋路口"><button class="btn" type="button" id="btnFilt" aria-expanded="false">篩選</button></div>
-    <div class="filters" id="filters" hidden role="group" aria-label="篩選和排序"><select id="fStatus" aria-label="依狀態篩選"></select><select id="fDist" aria-label="依行政區篩選"></select><select id="fSort" class="wide" aria-label="排序"></select><button type="button" class="btn small ghost wide" id="fReset" hidden>清除篩選</button></div>
-    <ul class="sites" id="sites"></ul>
     <div class="folds">
     <details class="fold" id="foldOut"><summary>匯出<small>Excel、配置圖、地圖</small></summary><div class="fold-in">
       <button class="btn" id="btnXlsx" type="button">匯出總表 Excel</button>
@@ -566,6 +563,9 @@ body.fw-on .toast{z-index:40;bottom:auto;top:calc(68px + env(safe-area-inset-top
     </div>
     </div></details>
     </div>
+    <div class="find"><input class="search" id="q" type="search" aria-label="搜尋路口、行政區、機箱編號" placeholder="搜尋路口"><button class="btn" type="button" id="btnFilt" aria-expanded="false">篩選</button></div>
+    <div class="filters" id="filters" hidden role="group" aria-label="篩選和排序"><select id="fStatus" aria-label="依狀態篩選"></select><select id="fDist" aria-label="依行政區篩選"></select><select id="fSort" class="wide" aria-label="排序"></select><button type="button" class="btn small ghost wide" id="fReset" hidden>清除篩選</button></div>
+    <ul class="sites" id="sites"></ul>
   </aside>
 
   <div class="editor" id="editor"></div>
@@ -6679,7 +6679,7 @@ if(TRY_BUILD){ const b=document.createElement("div"); b.className="try-bar"; b.i
 if(!IN_ARTIFACT) $("#btnFw").hidden=false;
 document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-fwopen]"); if(t) fwOpen(t.dataset.fwopen==="site"&&!!state.draft); });
 
-const APP_VER="149", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="150", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

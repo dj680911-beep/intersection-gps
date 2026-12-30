@@ -1,0 +1,98 @@
+// kani 2026-12-30「跟著我走」。執行：node --test tests/follow.test.js（全部虛構資料）
+// 正式版還沒有這個功能時，改測試用版（try/index.html）
+{ const fs = require('fs'), path = require('path'), ix = path.join(__dirname, '../index.html'); if (!process.env.APP_HTML && !/function fwOpen\(/.test(fs.readFileSync(ix, 'utf8'))) process.env.APP_HTML = path.join(__dirname, '../try/index.html'); }
+const H = require('./app-helper'), { A, gasMock, sites, open } = H;
+const test = (name, fn) => H.test(name, { timeout: 60000 }, fn);
+const near = (a, b, e, m) => A.ok(Math.abs(a - b) <= e, `${m || ''} ${a} 應該接近 ${b}`);
+const HDR = ['識別碼', '設備種類', '設備編號', '路口名稱', '地址', '北緯', '東經', '附掛位置', '拍攝方向', '位置狀態', '備註', '更新時間'];
+// 不連 GPS：直接餵讀數
+const start = p => p.evaluate(() => { if (TRY_BUILD) { const c = gasCfg(); if (c.url) { c.tryOk = c.url; gasPut(c); } } fwStart = () => {}; loadRefs = async () => [{ k: 't', e: 10, n: 5, no: 'T123', src: '開放資料' }]; osmAddress = async () => '示範路12號'; autoRoads = async () => {}; geoFill = async () => {};
+  window.gps = (la, lo, acc, o = {}) => { const n = Date.now; if (o.dt) { window.__dt = (window.__dt || 0) + o.dt; } Date.now = () => n(); fwGps({ coords: { latitude: la, longitude: lo, accuracy: acc, speed: o.speed ?? null } }); }; });
+const T = 1 / 111320;
+
+test('手機朝向：平拿、斜拿、直立都算出同一個方向；磁北修正；iPhone 用指南針校正', async () => {
+  const s = await open([]), r = await s.p.evaluate(() => { const o = []; for (const b of [0, 30, 60, 89, 100]) o.push(fwHeadOf(330, b, 0, 0)); o.push(fwHeadOf(330, 0, 0, 90), fwHeadOf(0, 180, 0, 0) === null ? 0 : 1);
+    fw.open = false; fw.c = { lat: 25.04, lng: 121.5 }; fw.trim = 0; fw.iosOff = null; fwOrient({ alpha: 100, beta: 10, gamma: 0, webkitCompassHeading: 40, webkitCompassAccuracy: 5 }); o.push(fw.raw); fwOrient({ alpha: 80, beta: 85, gamma: 0, webkitCompassHeading: 200, webkitCompassAccuracy: 5 }); o.push(fw.raw, fwDecl(22.63)); return o; });
+  r.slice(0, 5).forEach(v => near(v, 30, 0.01)); near(r[5], 120, 0.01); near(r[7], 40 - 5.07, 0.01, 'iPhone 平拿'); near(r[8], 60 - 5.07, 0.01, 'iPhone 直立不跟著亂跳'); near(r[9], -4.36, 0.03); await s.close();
+});
+
+test('GPS：跳點不採用；站著不動取平均；誤差不誇大；走動時跟上', async () => {
+  const s = await open([]), p = s.p; await start(p);
+  const r = await p.evaluate(T => { fwOpen(); const o = []; gps(25, 121.5, 10); gps(25 + 4 * T, 121.5, 10); o.push((fw.me.lat - 25) / T, fw.me.acc); gps(25.02, 121.5, 10); o.push((fw.me.lat - 25) / T); gps(25 + 60 * T, 121.5, 10, { speed: 1.5 }); return o; }, T);
+  near(r[0], 2, 0.1); A.equal(r[1], 10); near(r[2], 2, 0.1, '跳點'); await s.close();
+});
+
+test('地圖投影：畫面座標和經緯度來回一致（旋轉、傾斜都一樣），標記位置跟 CSS 畫面相同', async () => {
+  const s = await open([]), p = s.p; await start(p);
+  const r = await p.evaluate(() => { fwOpen(); gps(25.04, 121.5, 5); fw.h = 37; const V = fwView(), a = fwUnproj(V, 80, 60), b = fwProj(V, a[0], a[1]); fw.up = 0;
+    const w = $('#fwWorld'), [cx, cy] = fwPx(fw.c.lat, fw.c.lng); cancelAnimationFrame(fw.raf); fw.raw = null; fw.rot = 37; fwDraw(); const e = document.createElement('div'); e.style.cssText = `position:absolute;width:0;height:0;left:${cx + a[0] - fw.o[0]}px;top:${cy + a[1] - fw.o[1]}px`; w.appendChild(e); const q = e.getBoundingClientRect(), m = $('#fwMap').getBoundingClientRect(), g = fwLL(...fwPx(25.04, 121.5)); return [b, [q.left - m.left, q.top - m.top], g]; });
+  near(r[0][0], 80, 0.01); near(r[0][1], 60, 0.01); near(r[1][0], 80, 1.5, 'CSS'); near(r[1][1], 60, 1.5, 'CSS'); near(r[2].lat, 25.04, 1e-6); await s.close();
+});
+
+test('GPS 誤差超過 20 公尺：要先用準星對準才能加；點參考點直接用它的位置和編號', async () => {
+  const s = await open([]), p = s.p; await start(p);
+  await p.evaluate(() => { fwOpen(); gps(25.04, 121.5, 35); }); await p.click('[data-fw=add]'); A.ok(await p.isDisabled('#fwAimOk')); A.equal(await p.evaluate(() => state.sites.length), 0);
+  await p.waitForSelector('[data-fw=ref]', { state: 'attached' }); await p.evaluate(() => $('[data-fw=ref]').click()); A.ok(!await p.isDisabled('#fwAimOk')); await p.click('#fwAimOk'); await p.click('[data-fw=q][data-k=box][data-v="1"]'); await p.click('[data-fw=addok]');
+  const d = await p.evaluate(() => state.draft.devices[0]); A.equal(d.type, 'box'); A.equal(d.pole, 'T123'); A.equal(d.mount, '台電桿'); A.equal(d.llFrom, 'ref'); near((d.lat - 25.04) / T, 5, 0.6);
+  await p.reload(); await p.waitForFunction(() => state.sites.length === 1); A.equal(await p.evaluate(() => state.sites[0].devices.map(x => x.type).sort().join()), 'box,tpc'); A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('附近有建檔路口：先問接續；取消加設備不留空白路口', async () => {
+  const s = await open(sites(1)), p = s.p; await start(p);
+  await p.evaluate(() => { fwOpen(); gps(25.0002, 121.5, 5); }); A.match(await p.textContent('#fwBar'), /接續「示範路0號口」/); await p.click('[data-fw=contno]'); await p.click('[data-fw=add]'); await p.click('#fwAimOk'); await p.click('[data-fw=addno]');
+  A.equal(await p.evaluate(() => state.sites.length), 1); await p.evaluate(() => { fwClose(); fwOpen(); gps(25.0002, 121.5, 5); }); await p.click('[data-fw=cont]'); A.equal(await p.evaluate(() => state.draft.id), 'demo0'); A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('既有設備：分批下載、查周邊、勾選不重複、數量一起算、灰色既設、取消勾選可以勾回來', async () => {
+  const rows = [['', '機箱', 'M1', '甲路口', '示範路1號', 25.0401, 121.5, '', '', '已確認', '', ''], ['', '車牌攝影機', '0012', '甲路口', '示範路2號', 25.0402, 121.5001, '號誌桿', '東北', '', '=1+1', ''], ['', '看不懂的東西', 'X', '', '', '', '', '', '', '', '', ''], ['', '全景攝影機', 'C9', '', '示範路9號', '', '', '', '', '待確認', '', '']];
+  const g = gasMock({ exist: [HDR, ...rows] }), s = await open([], { gas: p => g.post(p) }), p = s.p; await start(p);
+  await p.evaluate(() => { fwOpen(); gps(25.04, 121.5, 5); }); await p.click('[data-fw=near]'); await p.click('[data-fw=dl]'); await p.waitForSelector('[data-fwex]');
+  A.equal(await p.locator('[data-fwex]').count(), 2); A.match(await p.textContent('#fwNearL'), /C9（位置待確認）/); A.ok(g.exist().slice(1, 3).every(r => /^ex/.test(r[0])));
+  for (let i = 0; i < 2; i++) await p.locator('[data-fwex]').nth(i).check(); await p.click('[data-fw=shut]');
+  let r = await p.evaluate(() => { fwPick(exRows()[0], true); const d = state.draft, c = counts(d), L = layoutSite(d, null), svg = renderSVG(L), R = siteRows([d], 'cam'); return [d.devices.length, c.box, c.plate, (svg.match(/>既設</g) || []).length, /url\(#oldGray\)/.test(svg), R.rows.length, d.devices[1].hdg, d.devices[1].label]; });
+  A.deepEqual(r, [2, 1, 1, 2, true, 1, 45, '0012']);
+  await p.click('[data-fw=list]'); await p.locator('[data-fwon]').nth(0).click(); A.equal(await p.evaluate(() => state.draft.devices.length), 1); await p.locator('[data-fwon]').nth(1).click(); A.equal(await p.evaluate(() => state.draft.devices.length), 2);
+  await p.locator('[data-fw=gray]').first().click(); A.equal(await p.evaluate(() => (renderSVG(layoutSite(state.draft, null)).match(/>既設</g) || []).length), 1); A.deepEqual(s.log.err, []); A.deepEqual(s.log.csp, []); await s.close();
+});
+
+test('校正位置：存手機、存回試算表只改那一筆；別人改過先問；下載失敗保留舊資料', async () => {
+  const g = gasMock({ exist: [HDR, ['a1', '機箱', 'M1', '', '示範路1號', '', '', '', '', '待確認', '自己的備註', ''], ['a2', '機箱', 'M2', '', '', 25.041, 121.5, '', '', '', '', '']] }); let fail = 0;
+  const s = await open([], { gas: p => fail ? 'abort' : g.post(p) }), p = s.p; await start(p);
+  await p.evaluate(async () => { fwOpen(); gps(25.04, 121.5, 5); fwNearSheet(); }); await p.click('[data-fw=dl]'); await p.waitForFunction(() => ex.db); await p.fill('[data-fwr=q]', '示範路'); await p.click('[data-fw=exaim][data-id=a1]'); await p.click('#fwAimOk'); await p.waitForSelector('[data-fw=exsave]');
+  fail = 1; await p.evaluate(() => exDownload($('[data-fw=dl]'))); A.equal(await p.evaluate(() => ex.db.rows.length), 2); fail = 0;
+  await p.click('[data-fw=exsave]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); A.deepEqual(g.exist()[1].slice(5, 11), [25.04, 121.5, '', '', '已確認', '自己的備註']); A.equal(g.exist()[2][5], 25.041);
+  g.exist()[2][5] = 25.05; await p.evaluate(async () => { await exFix('a2', { lat: 25.0411, lng: 121.5 }); }); await p.click('[data-fw=exsave]'); await p.waitForSelector('[data-fw=exmine]'); A.equal(g.exist()[2][5], 25.05); await p.click('[data-fw=exmine]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); A.equal(g.exist()[2][5], 25.0411);
+  A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('匯入 Excel：欄位名稱不同也對得到、TWD97 座標、密碼欄不列出、確認後才取代', async () => {
+  const s = await open([]), p = s.p; await start(p);
+  await p.evaluate(async () => { fwOpen(); gps(25.0372, 121.515, 5); await needXlsx(); const wb = new ExcelJS.Workbook(), ws = wb.addWorksheet('清冊'); ws.addRow(['設備清冊']); ws.addRow(['類別', '編號', '設置地點', 'Y', 'X', '連線密碼']); ws.addRow(['攝影機', 'K-1', '<img src=x onerror=alert(1)>路', 2770000, 302000, 'secret']); await exReadXlsx(new File([await wb.xlsx.writeBuffer()], 'a.xlsx')); });
+  A.equal(await p.evaluate(() => ex.db), null); A.doesNotMatch(await p.textContent('#fwSheet'), /連線密碼/); await p.click('[data-fw=impok]'); await p.waitForFunction(() => ex.db);
+  const r = await p.evaluate(() => ({ r: ex.db.rows[0], j: JSON.stringify(ex.db), img: document.querySelectorAll('#fwSheet img').length })); near(r.r.lat, 25.0372, 1e-3); A.equal(r.r.no, 'K-1'); A.doesNotMatch(r.j, /secret/); A.equal(r.img, 0); A.deepEqual(s.log.err, []); await s.close();
+});
+
+test('街景：有金鑰才嵌入、走 15 公尺才換、收合不載入；沒金鑰只給外部連結', async () => {
+  const s = await open([]), p = s.p; await start(p);
+  const r = await p.evaluate(T => { const o = []; fwOpen(); gps(25.04, 121.5, 5); fwSvTick(); o.push(document.querySelectorAll('#fwSv iframe').length); fwSet({ key: 'k'.repeat(39) }); fwSvBar(); fwSvTick(); const f = () => { const l = [...document.querySelectorAll('#fwSv iframe')]; return l.length ? l[0].src : ''; }; o.push(f()); fw.sv.t -= 9000; gps(25.04 + 8 * T, 121.5, 5, { speed: 1 }); fwSvTick(); o.push(f() === o[1]); gps(25.04 + 20 * T, 121.5, 5, { speed: 1 }); fwSvTick(); o.push(f() !== o[1]); fwSet({ svOn: 0 }); fwSvBar(); fwSvTick(); o.push(f()); return o; }, T);
+  A.equal(r[0], 0); A.match(r[1], /^https:\/\/www\.google\.com\/maps\/embed\/v1\/streetview\?key=k+&location=25\.040000,121\.500000/); A.equal(r[2], true); A.equal(r[3], true); A.equal(r[4], ''); A.deepEqual(s.log.csp, []); await s.close();
+});
+
+test('準星、既有設備的位置在圖面上不會被推到路邊；旁邊的元件讓開', async () => {
+  const s = await open([]), r = await s.p.evaluate(T => { const d = normalize({ id: 'z', lat: 25, lng: 121.5, devices: [{ id: 'a', type: 'box', lat: 25, lng: 121.5, llFrom: 'aim' }, { id: 'b', type: 'box', lat: 25 + 4 * T, lng: 121.5, llFrom: 'exist', old: 1 }, { id: 'c', type: 'cam', kind: '全景', pole: 'P1', mount: '路燈桿', lat: 25 + 4 * T, lng: 121.5, llFrom: 'aim' }] }); const L = layoutSite(d, null); return L.items.filter(i => i.kind === 'star').map(i => i.props.map(p => p.join('=')).join(',')); }, T);
+  A.equal(r.length, 3); r.slice(1).forEach(x => A.match(x, /南北偏移\(m\)=4(,|$)/)); r.forEach(x => A.doesNotMatch(x, /移到路邊|貼齊/)); await s.close();
+});
+
+const EXH = HDR;
+H.test('v11 既有設備：沒驗證碼拒絕；沒有工作表可以建立；自動補識別碼；欄位順序不同也對得到', () => {
+  const m = gasMock(); assert(m.post({ exist: { op: 'list' } }).badToken); const P = q => m.post({ token: gasMock.TOKEN, exist: q });
+  A.equal(P({ op: 'list' }).none, true); P({ op: 'setup' }); A.deepEqual(m.exist()[0], EXH);
+  const n = gasMock({ exist: [['自己的欄', '東經', '北緯', '設備種類', '識別碼'], ['x', 121.5, 25, '機箱', ''], ['y', '', '', '', '']] }), r = n.post({ token: gasMock.TOKEN, exist: { op: 'list' } });
+  A.equal(r.rows.length, 1); A.equal(r.rows[0][5], '25'); A.equal(r.rows[0][6], '121.5'); A.ok(r.rows[0][0]); A.equal(n.exist()[2][4], ''); A.equal(n.exist()[1][0], 'x');
+  function assert(v) { A.ok(v); }
+});
+H.test('v11 存回：只改四個欄；衝突、找不到、座標不對都不寫', () => {
+  const m = gasMock({ exist: [EXH, ['a', '機箱', '001', '', '', 25, 121.5, '', '', '待確認', '備註', '']] }), P = o => m.post({ token: gasMock.TOKEN, exist: Object.assign({ op: 'save', id: 'a', lat: 25.1, lng: 121.6, was: '', wasLat: '25', wasLng: '121.5' }, o) });
+  for (const o of [{ lat: 99 }, { lat: '25.1' }, { id: '=1' }]) A.equal(P(o).ok, false); A.equal(P({ id: 'zz' }).gone, true); A.equal(P({ was: '昨天' }).conflict, true); A.equal(P({ wasLat: '24' }).conflict, true); A.equal(P({ op: 'del' }).ok, false); A.equal(m.calls.includes('exWrite'), false);
+  A.equal(P({}).saved, true); const r = m.exist()[1]; A.deepEqual([r[0], r[2], r[5], r[6], r[9], r[10]], ['a', '001', 25.1, 121.6, '已確認', '備註']); A.equal(P({}).conflict, true); A.equal(P({ force: true }).saved, true);
+});

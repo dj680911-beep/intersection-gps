@@ -1183,7 +1183,7 @@ const fmt6 = v => (v===""||v==null||isNaN(v)) ? "" : Number(v).toFixed(6);
 /* ---------- state & storage ---------- */
 const gpsRun=new Map(), roadRun=new Map(), geoRun=new Map();   // 路口id → 這一次的編號（每個路口各自記，互不影響；同一路口以最後一次為準）
 const state = { autoGps:!IN_ARTIFACT, mapMem:{}, sites:[], sel:null, draft:null, dirty:false, q:"", mode:"cam", corner:"NE", db:null, store:"local", confirmDel:false, coordMsg:null };
-const TRY_BUILD=1;   // 試用版編號：tools/make-try.mjs 產生 try/ 時改成數字；正式版固定 0
+const TRY_BUILD=2;   // 試用版編號：tools/make-try.mjs 產生 try/ 時改成數字；正式版固定 0
 const LS_KEY="ixtry-sites-v1";
 /* kani 2026-12-19 復盤①：手機 localStorage 只有約 5MB，路口多了會存不進去（以前失敗也顯示「已存」）。
    現在每次存檔同時寫一份到 IndexedDB（容量大很多）；開啟時兩邊取較新的那份。兩邊都失敗才跳紅字警告。 */
@@ -6323,15 +6323,24 @@ function fwOrient(ev){
   const la=(fw.me||fw.c||{lat:25}).lat; fw.raw=((h+fwDecl(la)+fw.trim)%360+360)%360; fw.compassAt=Date.now(); fwKick();
 }
 const fwHdg=()=>fw.raw!=null&&Date.now()-fw.compassAt<4000?norm360(fw.h2==null?fw.raw:fw.h2):null;   // 給攝影機方向用（平滑後的正北方向）；讀不到＝null
-/* GPS：剔除跳點；站著不動時把最近 30 秒的讀數依準確度加權平均；走動時立刻跟上 */
+/* kani 2026-12-30「定位可以再準一點嗎」：校正位置＝使用者把準星對準航照上自己站的地方，差多少之後的讀數一起修正。
+   GPS 在同一帶、短時間內多半往同一邊偏，所以離開 150 公尺或超過 10 分鐘就不再套用 */
+const FW_FIX_MS=600000, FW_FIX_M=150, FW_AIM_M=10;
+function fwCorr(p){ const c=fw.corr; if(!c) return null; if(Date.now()-c.t<FW_FIX_MS&&distM(c.at.lat,c.at.lng,p.lat,p.lng)<FW_FIX_M) return c; fw.corr=null; fw.buf=[]; fw.me=null; fwSide(); toast("位置校正已失效（超過 10 分鐘或離開 150 公尺），要準一點請再校正一次",6000); return null; }
+function fwCalib(p){ const m=fw.me; if(!m||Date.now()-m.t>12000){ toast("GPS 訊號中斷，沒有校正。等有訊號再試一次"); return; }
+  const d=distM(m.lat,m.lng,p.lat,p.lng); if(d>Math.max(40,m.acc*3)){ toast(`跟 GPS 差了 ${Math.round(d)} 公尺，太遠了，沒有校正。請確認對準的是你站的地方`,6000); return; }
+  const o=fw.corr||{lat:0,lng:0}; fw.corr={lat:o.lat+p.lat-m.lat,lng:o.lng+p.lng-m.lng,t:Date.now(),at:{lat:m.lat,lng:m.lng}}; fw.buf=fw.buf.map(q=>Object.assign({},q,{lat:q.lat+p.lat-m.lat,lng:q.lng+p.lng-m.lng})); fw.me=Object.assign({},m,{lat:p.lat,lng:p.lng}); fw.pinAt=null; fwPill();
+  toast(`已校正 ${d<1?"不到 1":Math.round(d)} 公尺，這附近 10 分鐘內有效`,5000); }
+/* GPS：剔除跳點；站著不動時把最近 60 秒的讀數依準確度加權平均；走動時立刻跟上 */
 function fwGps(p){
-  const k=p.coords, now=Date.now(); if(!(k.accuracy<=200)) { fw.gpsErr="GPS 訊號很弱"; return fwPill(); }
-  const r={lat:k.latitude,lng:k.longitude,acc:k.accuracy,t:now}; gpsWarm.got.push(Object.assign({},r)); if(gpsWarm.got.length>30) gpsWarm.got.shift();
+  const k=p.coords, now=Date.now(); if(!(k.accuracy<=200)) { fw.gpsErr=k.accuracy>900?"位置太粗略，請到手機設定把瀏覽器的「精確位置」打開":"GPS 訊號很弱，請移到空曠處"; return fwPill(); }
+  const r={lat:k.latitude,lng:k.longitude,acc:k.accuracy,t:now}; gpsWarm.got.push(Object.assign({},r)); { const c=fwCorr(r); if(c){ r.lat+=c.lat; r.lng+=c.lng; } } if(gpsWarm.got.length>30) gpsWarm.got.shift();
   const L=fw.me; let d=0;
   if(L){ d=distM(L.lat,L.lng,r.lat,r.lng); const dt=Math.max(0.5,(now-L.t)/1000); if(d>25+r.acc+L.acc&&d/dt>45&&++fw.jump<3) return; if(r.acc>L.acc*3+15&&now-L.t<8000) return; }
   fw.jump=0; fw.gpsErr="";
-  const moving=(k.speed!=null&&k.speed>0.7)||d>Math.max(6,Math.min(20,r.acc*0.8)); fw.buf=moving?[r]:fw.buf.filter(q=>now-q.t<30000).concat([r]).slice(-25);
-  const best=Math.min(...fw.buf.map(q=>q.acc)), keep=fw.buf.filter(q=>q.acc<=Math.max(best*1.5,best+5)); let w=0,la=0,lo=0;
+  const off=d>Math.max(6,Math.min(20,r.acc*0.8)), slow=k.speed!=null&&k.speed<=0.3; fw.offN=off?(fw.offN||0)+1:0; if(off&&slow&&fw.offN<3) return;   // 手機說沒在動、位置卻飄走：連續 3 筆才相信
+  const moving=(k.speed!=null&&k.speed>0.7)||off; fw.buf=moving?[r]:fw.buf.filter(q=>now-q.t<60000).concat([r]).slice(-60);
+  const best=Math.min(...fw.buf.map(q=>q.acc)), good=fw.buf.filter(q=>q.acc<=Math.max(best*1.5,best+5)), md=a=>{ a.sort((x,y)=>x-y); return a[a.length>>1]; }, ma=md(good.map(q=>q.lat)), mo=md(good.map(q=>q.lng)), dd=q=>distM(ma,mo,q.lat,q.lng), lim=Math.max(2,md(good.map(dd))*2.5), keep=good.filter(q=>dd(q)<=lim); let w=0,la=0,lo=0;   // 以中位數為準，離太遠的讀數不算進平均
   keep.forEach(q=>{ const v=1/Math.max(1,q.acc)**2; w+=v; la+=q.lat*v; lo+=q.lng*v; }); la/=w; lo/=w;
   fw.me={lat:la,lng:lo,acc:Math.round(Math.max(best,...keep.map(q=>distM(la,lo,q.lat,q.lng)))),t:now};   // 連續讀數的誤差彼此相關，不宣稱平均後比最好的一筆更準
   if(!fw.c||!fw.placed){ fw.c={lat:la,lng:lo}; fw.placed=1; }
@@ -6351,7 +6360,7 @@ function fwOpen(inSite){
   if(IN_ARTIFACT) return toast("Claude 內的頁面不能定位，請用手機版網址");
   try{ if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function") DeviceOrientationEvent.requestPermission().then(r=>{ if(r!=="granted") toast("沒有方向感測權限，地圖改成北方朝上，可以用兩指旋轉"); }).catch(()=>{}); }catch(e){}
   if(!fw.el) fwBuild(); coolGps();
-  Object.assign(fw,{open:true,aim:null,sheet:null,ask:null,follow:true,buf:[],me:null,c:null,placed:0,asked:inSite?1:0,sid:inSite&&state.draft?state.draft.id:null,raw:null,h2:null,iosOff:null,refAt:null,refs:[],sv:null,road:null,gpsErr:"",drag0:0});
+  Object.assign(fw,{open:true,aim:null,sheet:null,ask:null,follow:true,buf:[],me:null,c:null,placed:0,asked:inSite?1:0,sid:inSite&&state.draft?state.draft.id:null,raw:null,h2:null,iosOff:null,corr:null,offN:0,refAt:null,refs:[],sv:null,road:null,gpsErr:"",drag0:0});
   const d=fwSite(), r=recentFix(10000); if(r){ fw.me={lat:r.lat,lng:r.lng,acc:r.accuracy,t:Date.now()}; fw.c={lat:r.lat,lng:r.lng}; fw.placed=1; } else if(d&&hasCoord(d)) fw.c={lat:+d.lat,lng:+d.lng};
   fw.el.hidden=false; document.body.classList.add("fw-on"); exLoad().then(()=>{ if(fw.open){ fwPins(); fwBar(); } });
   if(fw.me&&!fw.asked) fwAskSite();
@@ -6460,23 +6469,23 @@ function fwSvTick(){
   f.src=`https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(c.key)}&location=${p.lat.toFixed(6)},${p.lng.toFixed(6)}&heading=${h}&fov=90&language=zh-TW`;
   const box=$("#fwSv"), old=[...box.querySelectorAll("iframe")]; f.style.zIndex=0; f.addEventListener("load",()=>old.forEach(x=>x.remove()),{once:true}); box.insertBefore(f,box.firstChild); old.forEach(x=>x.style.zIndex=1);
 }
-function fwTick(){ fwSvTick(); fwPill(); const c=fw.me; if(c&&(!fw.pinAt||distM(fw.pinAt.lat,fw.pinAt.lng,c.lat,c.lng)>15)){ fw.pinAt={lat:c.lat,lng:c.lng}; fwPins(); fwBar(); } if(fw.upWas!==fwUp()){ fw.upWas=fwUp(); fwSide(); fwKick(); } }
+function fwTick(){ fwSvTick(); fwPill(); if(fw.aim&&!fw.aim.moved&&!fw.aim.ref) fwAimTxt(); const c=fw.me; if(c&&(!fw.pinAt||distM(fw.pinAt.lat,fw.pinAt.lng,c.lat,c.lng)>15)){ fw.pinAt={lat:c.lat,lng:c.lng}; fwPins(); fwBar(); } if(fw.upWas!==fwUp()){ fw.upWas=fwUp(); fwSide(); fwKick(); } }
 
 /* ---------- 操作列 ---------- */
 function fwUi(){ fwSvBar(); fwSide(); fwBar(); fwPill(); fwSheet(null); fwPins(); }
-function fwPill(){ const el=$("#fwPill"); if(!el) return; const m=fw.me, stale=m&&Date.now()-m.t>12000; let t=fw.gpsErr||(m?`GPS 誤差約 ${m.acc} 公尺${stale?"（訊號中斷）":""}`:"GPS 定位中…");
+function fwPill(){ const el=$("#fwPill"); if(!el) return; const m=fw.me, stale=m&&Date.now()-m.t>12000; let t=fw.gpsErr||(m?`GPS 誤差約 ${m.acc} 公尺${fw.corr?"・已校正":m.acc>FW_AIM_M?"，偏大，請按「校正位置」":""}${stale?"（訊號中斷）":""}`:"GPS 定位中…");
   if(fw.raw==null) t+="・沒有指南針，北方朝上"; else if(Date.now()-fw.compassAt>4000) t+="・指南針中斷"; else if(fw.cAcc!=null&&(fw.cAcc<0||fw.cAcc>25)) t+="・指南針不準，手機畫 8 字校正"; el.textContent=t; el.classList.toggle("bad",!!fw.gpsErr||!!stale||!!(m&&m.acc>GPS_WARN_M)); }
-function fwSide(){ const up=fwUp(), c=fwCfg(); $("#fwSide").innerHTML=(fw.aim?"":`<button type="button" class="fb" data-fw="up">${up?"前方<br>朝上":"北方<br>朝上"}</button>`)+`<button type="button" class="fb" data-fw="zin" aria-label="放大">＋</button><button type="button" class="fb" data-fw="zout" aria-label="縮小">−</button>${fw.follow&&!fw.aim?"":`<button type="button" class="fb pri" data-fw="me">我的<br>位置</button>`}`; }
+function fwSide(){ const up=fwUp(), c=fwCfg(); $("#fwSide").innerHTML=(fw.aim?"":`<button type="button" class="fb" data-fw="up">${up?"前方<br>朝上":"北方<br>朝上"}</button>`)+`<button type="button" class="fb" data-fw="zin" aria-label="放大">＋</button><button type="button" class="fb" data-fw="zout" aria-label="縮小">−</button>${fw.aim?"":`<button type="button" class="fb ${fw.corr?"on":""}" data-fw="calib">校正<br>位置</button>`}${fw.follow&&!fw.aim?"":`<button type="button" class="fb pri" data-fw="me">我的<br>位置</button>`}`; }
 function fwBar(){
   if(!fw.open) return; const d=fwSite(), n=((d&&d.devices)||[]).filter(x=>x.type!=="range").length, b=$("#fwBar"); $("#fwName").textContent=(TRY_BUILD?"試用版・":"")+(d?d.name||"未命名路口":"跟著我走"); $("#fwCross").hidden=false; $("#fwCross").style.display=fw.aim?"":"none";
   if(fw.aim){ b.innerHTML=`<div class="fw-ask"><div id="fwAimTxt"></div><div class="row" style="display:flex;gap:8px"><button type="button" class="fb" data-fw="aimno" style="flex:1">取消</button><button type="button" class="fb pri" id="fwAimOk" data-fw="aimok" style="flex:2">就是這裡</button></div></div>`; return fwAimTxt(); }
   if(fw.ask){ b.innerHTML=`<div class="fw-ask">附近已經有建檔的路口，要接續嗎？<div class="row" style="display:flex;flex-wrap:wrap;gap:8px">${fw.ask.map(x=>`<button type="button" class="fb pri" data-fw="cont" data-id="${esc(x.s.id)}">接續「${esc(x.s.name||"未命名路口")}」（${x.m} 公尺）</button>`).join("")}<button type="button" class="fb" data-fw="contno">新建路口</button></div></div>`; return; }
   const E=exNear(); b.innerHTML=`<div class="fw-bar"><button type="button" class="fb" data-fw="near">周邊設備<br>${ex.db?E.list.length+" 個":"未載入"}</button><button type="button" class="fb pri" data-fw="add">＋ 加設備</button><button type="button" class="fb" data-fw="list" ${n?"":"disabled"}>確認元件<br>${n} 個</button></div>`;
 }
-/* 準星：對準航照上的實際位置。GPS 誤差超過 20 公尺，一定要拖過地圖（或點桿子參考點）才能放 */
-const fwAimOk=()=>!!fw.c&&(fw.aim.moved||fw.aim.ref||(!!fw.me&&fw.me.acc<=GPS_WARN_M&&Date.now()-fw.me.t<12000));
+/* 準星：對準航照上的實際位置。GPS 誤差超過 10 公尺（校正過的 20 公尺），一定要拖過地圖（或點桿子參考點）才能放 */
+const fwAimOk=()=>!!fw.c&&(fw.aim.moved||fw.aim.ref||(fw.aim.mode!=="me"&&!!fw.me&&fw.me.acc<=(fw.corr?GPS_WARN_M:FW_AIM_M)&&Date.now()-fw.me.t<12000));
 function fwAimTxt(){ const a=fw.aim, el=$("#fwAimTxt"); if(!a||!el) return; const ok=fwAimOk();
-  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.moved?"已用準星對準，放大可以對得更準":ok?`目前是 GPS 位置（誤差約 ${fw.me.acc} 公尺）。拖動地圖把準星對準實際位置會更準`:fw.me?`GPS 誤差約 ${fw.me.acc} 公尺，太大。請拖動地圖，把準星對準實際位置`:"還沒有 GPS，請拖動地圖把準星對準實際位置"}`; $("#fwAimOk").disabled=!ok; }
+  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.moved?"已用準星對準，放大可以對得更準":a.mode==="me"?"站著不要動，拖動地圖，把準星對準航照上你站的地方（斑馬線角、路緣最好認），或點旁邊的桿子":ok?`目前是 GPS 位置（誤差約 ${fw.me.acc} 公尺${fw.corr?"，已校正":""}，已取樣 ${Math.round((Date.now()-fw.buf.reduce((t,q)=>Math.min(t,q.t),Date.now()))/1000)} 秒，站著越久越穩）。拖動地圖把準星對準實際位置會更準`:fw.me?`GPS 誤差約 ${fw.me.acc} 公尺，太大。請拖動地圖，把準星對準實際位置`:"還沒有 GPS，請拖動地圖把準星對準實際位置"}`; $("#fwAimOk").disabled=!ok; }
 function fwAim(o){ const c=o.at&&hasCoord(o.at)?{lat:+o.at.lat,lng:+o.at.lng}:fw.follow&&fw.me?{lat:fw.me.lat,lng:fw.me.lng}:fw.c; if(!c) return toast("還沒有位置，請等 GPS 或移到空曠處");
   fw.aim=Object.assign({h:fw.h,moved:!fw.follow&&!o.at,z0:fw.z},o); fw.c=c; fw.z=Math.max(fw.z,20.4); fwSheet(null); fwBar(); fwSide(); fwKick(); }
 function fwAimEnd(){ if(!fw.aim) return; if(fw.aim.z0) fw.z=fw.aim.z0; fw.aim=null; fw.follow=!!fw.me; fwBar(); fwSide(); fwKick(); }
@@ -6572,7 +6581,7 @@ function fwClick(e){
     me:()=>{ if(!fw.me) return toast("還沒有 GPS 位置"); if(fw.aim){ fw.c={lat:fw.me.lat,lng:fw.me.lng}; fw.aim.moved=0; fw.aim.ref=null; fwAimTxt(); } else { fw.follow=true; fwSide(); } fwKick(); },
     cont:()=>{ fw.ask=null; openSite(id); fw.sid=id; fwUi(); }, contno:()=>{ fw.ask=null; fwBar(); },
     near:fwNearSheet, r:()=>{ fwSet({r:+t.dataset.v}); fwPins(); fwBar(); fwNearSheet(); },
-    add:()=>fwAim({mode:"add",title:"把準星對準要加設備的位置"}), aimno:fwAimEnd,
+    add:()=>fwAim({mode:"add",title:"把準星對準要加設備的位置"}), aimno:fwAimEnd, calib:()=>{ if(!fw.me) return toast("等 GPS 定位後再校正"); fw.follow=true; fwAim({mode:"me",title:"校正位置"}); },
     ref:()=>{ const r=fw.refs[+t.dataset.i]; if(!r) return; if(!fw.aim) return toast(`${(REF_KIND[r.k]||REF_KIND.t)[0]} ${r.no||"（沒有編號）"}：按「加設備」後點它，可以直接用它的位置`); fw.c={lat:r.lat,lng:r.lng}; fw.aim.ref=r; fw.aim.moved=0; fwAimTxt(); fwKick(); },
     aimok:fwAimDone, addno:()=>{ const x=d&&fxOf(d); if(x){ fxDrop(x); state.fx=null; } fwSheet(null); fwAimEnd(); if(d&&!d.devices.length&&siteBlank(d)&&!(d.fwOff||[]).length){ fw.sid=null; deleteSiteQuiet(d.id); } },
     q:()=>{ const fx=fxOf(d), k=t.dataset.k; fx.qty[k]=Math.max(0,Math.min(FX_MAXQ,fxQ(fx,k)+ +t.dataset.v)); fx.msg=null; fwAddSheet(); },
@@ -6599,6 +6608,7 @@ function fwAimDone(){
   if(a.mode==="add"){ const d=fwNeedSite(), fx=fxOf(d); if(!String(fx.mount||"").trim()&&!FX_DEVS.some(([k])=>fxQ(fx,k))) { fx.no=""; fx.place=""; fx.addr=""; } fx.fix=Object.assign({src},p,acc?{acc}:{}); if(a.ref){ fx.mount=REF_MOUNT[a.ref.k]||"其他桿"; fx.no=cleanTxt(a.ref.no,30); delete fx.noAuto; delete fx.noSrc; delete fx.mountAuto; }
     fwAddSheet(); fxPrefetch(p); const typing=()=>{ const el=document.activeElement; return el&&el.closest&&el.closest("#fwSheet")&&/^(INPUT|SELECT)$/.test(el.tagName); }; const re=()=>{ if(fw.sheet==="add"&&state.fx===fx&&!typing()) fwAddSheet(); }; fxAutoNo(fx).then(re); return fxAutoAddr(fx).then(re); }
   if(a.mode==="dev"){ const d=fwSite(), x=d&&d.devices.find(v=>v.id===a.id); if(x){ x.lat=p.lat; x.lng=p.lng; ["pos","gps0","llOrig","snapInfo","acc","boxFix","llFrom"].forEach(k=>delete x[k]); if(src==="gps") x.acc=acc; else x.llFrom=src; const c=cornerFromOffset(offsetM(d,x)); if(c) x.corner=c; scheduleSave(); toast("位置已更新"); } }
+  if(a.mode==="me") fwCalib(p);
   if(a.mode==="ex") exFix(a.id,p);
   fwAimEnd(); fwPins(); fwBar();
 }
@@ -6683,7 +6693,7 @@ if(TRY_BUILD){ const b=document.createElement("div"); b.className="try-bar"; b.i
 if(!IN_ARTIFACT) $("#btnFw").hidden=false;
 document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-fwopen]"); if(t) fwOpen(t.dataset.fwopen==="site"&&!!state.draft); });
 
-const APP_VER="1", SW_CACHE="ixtry-v1", UPD_KEY="ixtry-autoupd";
+const APP_VER="2", SW_CACHE="ixtry-v1", UPD_KEY="ixtry-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -29,9 +29,11 @@ test('校正位置：之後的讀數一起修正；離太遠、差太多、過�
   A.equal(r[0], false, '要先拖過地圖才能校正'); [6, 6, 36, 36].forEach((v, i) => near(r[i + 1], v, 0.2)); A.equal(r[5], true); near(r[6], 30, 0.2); A.equal(r[7], null); await s.close();
 });
 
-test('GPS 誤差 15 公尺：沒校正要先對準；校正過可以直接用', async () => {
-  const s = await open([]), p = s.p; await start(p); await p.evaluate(() => { fwOpen(); gps(25, 121.5, 15); }); A.match(await p.textContent('#fwPill'), /校正位置/); await p.click('[data-fw=add]'); A.ok(await p.isDisabled('#fwAimOk')); await p.click('[data-fw=aimno]');
-  await p.click('[data-fw=calib]'); await p.waitForSelector('[data-fw=ref]', { state: 'attached' }); await p.evaluate(() => $('[data-fw=ref]').click()); await p.click('#fwAimOk'); A.match(await p.textContent('#fwPill'), /已校正/); await p.click('[data-fw=add]'); A.ok(!await p.isDisabled('#fwAimOk')); A.equal(await p.evaluate(() => state.sites.length), 0); A.deepEqual(s.log.err, []); await s.close();
+const drag = async p => { const b = await p.locator('#fwMap').boundingBox(), x = b.x + 90, y = b.y + b.height / 2 + 60; await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x + 20, y + 15, { steps: 4 }); await p.mouse.up(); };
+test('加設備一定要用準星：GPS 很準、校正過、先拖過地圖都不能跳過', async () => {
+  const s = await open([]), p = s.p; await start(p); await p.evaluate(() => { fwOpen(); gps(25, 121.5, 15); }); A.match(await p.textContent('#fwPill'), /校正位置/); await p.evaluate(() => gps(25, 121.5, 3)); await p.click('[data-fw=add]'); A.ok(await p.isDisabled('#fwAimOk')); await p.click('[data-fw=aimno]');
+  await drag(p); A.equal(await p.evaluate(() => fw.follow), false); await p.click('[data-fw=add]'); A.ok(await p.isDisabled('#fwAimOk')); await drag(p); A.ok(!await p.isDisabled('#fwAimOk')); await p.click('[data-fw=me]'); A.ok(await p.isDisabled('#fwAimOk')); await p.click('[data-fw=aimno]');
+  await p.click('[data-fw=calib]'); await p.waitForSelector('[data-fw=ref]', { state: 'attached' }); await p.evaluate(() => $('[data-fw=ref]').click()); await p.click('#fwAimOk'); A.match(await p.textContent('#fwPill'), /已校正/); await p.click('[data-fw=add]'); A.ok(await p.isDisabled('#fwAimOk')); A.equal(await p.evaluate(() => state.sites.length), 0); A.deepEqual(s.log.err, []); await s.close();
 });
 
 test('地圖投影：畫面座標和經緯度來回一致（旋轉、傾斜都一樣），標記位置跟 CSS 畫面相同', async () => {
@@ -51,7 +53,7 @@ test('GPS 誤差超過 20 公尺：要先用準星對準才能加；點參考點
 
 test('附近有建檔路口：先問接續；取消加設備不留空白路口', async () => {
   const s = await open(sites(1)), p = s.p; await start(p);
-  await p.evaluate(() => { fwOpen(); gps(25.0002, 121.5, 5); }); A.match(await p.textContent('#fwBar'), /接續「示範路0號口」/); await p.click('[data-fw=contno]'); await p.click('[data-fw=add]'); await p.click('#fwAimOk'); await p.click('[data-fw=addno]');
+  await p.evaluate(() => { fwOpen(); gps(25.0002, 121.5, 5); }); A.match(await p.textContent('#fwBar'), /接續「示範路0號口」/); await p.click('[data-fw=contno]'); await p.click('[data-fw=add]'); await drag(p); await p.click('#fwAimOk'); await p.click('[data-fw=addno]');
   A.equal(await p.evaluate(() => state.sites.length), 1); await p.evaluate(() => { fwClose(); fwOpen(); gps(25.0002, 121.5, 5); }); await p.click('[data-fw=cont]'); A.equal(await p.evaluate(() => state.draft.id), 'demo0'); A.deepEqual(s.log.err, []); await s.close();
 });
 
@@ -70,9 +72,9 @@ test('既有設備：分批下載、查周邊、勾選不重複、數量一起�
 test('校正位置：存手機、存回試算表只改那一筆；別人改過先問；下載失敗保留舊資料', async () => {
   const g = gasMock({ exist: [HDR, ['a1', '機箱', 'M1', '', '示範路1號', '', '', '', '', '待確認', '自己的備註', ''], ['a2', '機箱', 'M2', '', '', 25.041, 121.5, '', '', '', '', '']] }); let fail = 0;
   const s = await open([], { gas: p => fail ? 'abort' : g.post(p) }), p = s.p; await start(p);
-  await p.evaluate(async () => { fwOpen(); gps(25.04, 121.5, 5); fwNearSheet(); }); await p.click('[data-fw=dl]'); await p.waitForFunction(() => ex.db); await p.fill('[data-fwr=q]', '示範路'); await p.click('[data-fw=exaim][data-id=a1]'); await p.click('#fwAimOk'); await p.waitForSelector('[data-fw=exsave]');
+  await p.evaluate(async () => { fwOpen(); gps(25.04, 121.5, 5); fwNearSheet(); }); await p.click('[data-fw=dl]'); await p.waitForFunction(() => ex.db); await p.fill('[data-fwr=q]', '示範路'); await p.click('[data-fw=exaim][data-id=a1]'); await drag(p); const at = await p.evaluate(() => [+fw.c.lat.toFixed(6), +fw.c.lng.toFixed(6)]); await p.click('#fwAimOk'); await p.waitForSelector('[data-fw=exsave]');
   fail = 1; await p.evaluate(() => exDownload($('[data-fw=dl]'))); A.equal(await p.evaluate(() => ex.db.rows.length), 2); fail = 0;
-  await p.click('[data-fw=exsave]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); A.deepEqual(g.exist()[1].slice(5, 11), [25.04, 121.5, '', '', '已確認', '自己的備註']); A.equal(g.exist()[2][5], 25.041);
+  await p.click('[data-fw=exsave]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); A.deepEqual(g.exist()[1].slice(5, 11), [...at, '', '', '已確認', '自己的備註']); A.equal(g.exist()[2][5], 25.041);
   g.exist()[2][5] = 25.05; await p.evaluate(async () => { await exFix('a2', { lat: 25.0411, lng: 121.5 }); }); await p.click('[data-fw=exsave]'); await p.waitForSelector('[data-fw=exmine]'); A.equal(g.exist()[2][5], 25.05); await p.click('[data-fw=exmine]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); A.equal(g.exist()[2][5], 25.0411);
   await p.evaluate(() => exFix('a2', { lat: 25.0412, lng: 121.5 })); g.exist()[2][5] = 25.06; await p.evaluate(() => exDownload($('[data-fw=dl]'))); await p.click('[data-fw=exsave]'); await p.waitForSelector('[data-fw=extheirs]'); A.equal(g.exist()[2][5], 25.06, '校正後別人改過、又重新下載，還是要先問'); await p.click('[data-fw=extheirs]'); await p.waitForFunction(() => !Object.keys(ex.fix).length); near(await p.evaluate(() => exRows().find(x => x.id === 'a2').lat), 25.06, 1e-9);
   A.deepEqual(s.log.err, []); await s.close();

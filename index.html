@@ -6469,7 +6469,7 @@ function fwSvTick(){
   f.src=`https://www.google.com/maps/embed/v1/streetview?key=${encodeURIComponent(c.key)}&location=${p.lat.toFixed(6)},${p.lng.toFixed(6)}&heading=${h}&fov=90&language=zh-TW`;
   const box=$("#fwSv"), old=[...box.querySelectorAll("iframe")]; f.style.zIndex=0; f.addEventListener("load",()=>old.forEach(x=>x.remove()),{once:true}); box.insertBefore(f,box.firstChild); old.forEach(x=>x.style.zIndex=1);
 }
-function fwTick(){ fwSvTick(); fwPill(); if(fw.aim&&!fw.aim.moved&&!fw.aim.ref) fwAimTxt(); const c=fw.me; if(c&&(!fw.pinAt||distM(fw.pinAt.lat,fw.pinAt.lng,c.lat,c.lng)>15)){ fw.pinAt={lat:c.lat,lng:c.lng}; fwPins(); fwBar(); } if(fw.upWas!==fwUp()){ fw.upWas=fwUp(); fwSide(); fwKick(); } }
+function fwTick(){ fwSvTick(); fwPill(); const c=fw.me; if(c&&(!fw.pinAt||distM(fw.pinAt.lat,fw.pinAt.lng,c.lat,c.lng)>15)){ fw.pinAt={lat:c.lat,lng:c.lng}; fwPins(); fwBar(); } if(fw.upWas!==fwUp()){ fw.upWas=fwUp(); fwSide(); fwKick(); } }
 
 /* ---------- 操作列 ---------- */
 function fwUi(){ fwSvBar(); fwSide(); fwBar(); fwPill(); fwSheet(null); fwPins(); }
@@ -6482,12 +6482,12 @@ function fwBar(){
   if(fw.ask){ b.innerHTML=`<div class="fw-ask">附近已經有建檔的路口，要接續嗎？<div class="row" style="display:flex;flex-wrap:wrap;gap:8px">${fw.ask.map(x=>`<button type="button" class="fb pri" data-fw="cont" data-id="${esc(x.s.id)}">接續「${esc(x.s.name||"未命名路口")}」（${x.m} 公尺）</button>`).join("")}<button type="button" class="fb" data-fw="contno">新建路口</button></div></div>`; return; }
   const E=exNear(); b.innerHTML=`<div class="fw-bar"><button type="button" class="fb" data-fw="near">周邊設備<br>${ex.db?E.list.length+" 個":"未載入"}</button><button type="button" class="fb pri" data-fw="add">＋ 加設備</button><button type="button" class="fb" data-fw="list" ${n?"":"disabled"}>確認元件<br>${n} 個</button></div>`;
 }
-/* 準星：對準航照上的實際位置。GPS 誤差超過 10 公尺（校正過的 20 公尺），一定要拖過地圖（或點桿子參考點）才能放 */
-const fwAimOk=()=>!!fw.c&&(fw.aim.moved||fw.aim.ref||(fw.aim.mode!=="me"&&!!fw.me&&fw.me.acc<=(fw.corr?GPS_WARN_M:FW_AIM_M)&&Date.now()-fw.me.t<12000));
+/* 準星：對準航照上的實際位置。kani 2026-12-30「加設備時用準星做進去」：不管 GPS 多準，都要拖過地圖（或點桿子參考點）才能放，不直接用藍點 */
+const fwAimOk=()=>!!fw.c&&!!(fw.aim.moved||fw.aim.ref);
 function fwAimTxt(){ const a=fw.aim, el=$("#fwAimTxt"); if(!a||!el) return; const ok=fwAimOk();
-  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.moved?"已用準星對準，放大可以對得更準":a.mode==="me"?"站著不要動，拖動地圖，把準星對準航照上你站的地方（斑馬線角、路緣最好認），或點旁邊的桿子":ok?`目前是 GPS 位置（誤差約 ${fw.me.acc} 公尺${fw.corr?"，已校正":""}，已取樣 ${Math.round((Date.now()-fw.buf.reduce((t,q)=>Math.min(t,q.t),Date.now()))/1000)} 秒，站著越久越穩）。拖動地圖把準星對準實際位置會更準`:fw.me?`GPS 誤差約 ${fw.me.acc} 公尺，太大。請拖動地圖，把準星對準實際位置`:"還沒有 GPS，請拖動地圖把準星對準實際位置"}`; $("#fwAimOk").disabled=!ok; }
+  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.moved?"已用準星對準，放大可以對得更準":a.mode==="me"?"站著不要動，拖動地圖，把準星對準航照上你站的地方（斑馬線角、路緣最好認），或點旁邊的桿子":fw.me?"拖動地圖，把準星對準實際位置，或點旁邊的桿子。藍點只是大概位置":"還沒有 GPS，請拖動地圖把準星對準實際位置"}`; $("#fwAimOk").disabled=!ok; }
 function fwAim(o){ const c=o.at&&hasCoord(o.at)?{lat:+o.at.lat,lng:+o.at.lng}:fw.follow&&fw.me?{lat:fw.me.lat,lng:fw.me.lng}:fw.c; if(!c) return toast("還沒有位置，請等 GPS 或移到空曠處");
-  fw.aim=Object.assign({h:fw.h,moved:!fw.follow&&!o.at,z0:fw.z},o); fw.c=c; fw.z=Math.max(fw.z,20.4); fwSheet(null); fwBar(); fwSide(); fwKick(); }
+  fw.aim=Object.assign({h:fw.h,moved:0,z0:fw.z},o); fw.c=c; fw.z=Math.max(fw.z,20.4); fwSheet(null); fwBar(); fwSide(); fwKick(); }
 function fwAimEnd(){ if(!fw.aim) return; if(fw.aim.z0) fw.z=fw.aim.z0; fw.aim=null; fw.follow=!!fw.me; fwBar(); fwSide(); fwKick(); }
 
 /* ---------- 各個面板 ---------- */
@@ -6604,10 +6604,10 @@ function deleteSiteQuiet(id){ clearTimeout(saveTimer); state.dirty=false; state.
 function fwExSheet(r){ const o=fwOther(r.id); fwSheet("exone",fwHd(`${esc(r.kind||"")}${esc(TYPES[r.type].name)} ${esc(r.no)}`)+`<p class="hint">既有設備${r.ok?"":"（位置待確認）"}${[r.site,r.addr,r.mount,r.note].filter(Boolean).map(v=>"・"+esc(v)).join("")}</p>${o?`<p class="fw-warn">這個設備已經在「${esc(o.name||"未命名路口")}」裡</p>`:""}<div class="row"><button type="button" class="fb pri" data-fw="expick" data-id="${esc(r.id)}">加入圖面</button><button type="button" class="fb" data-fw="exaim" data-id="${esc(r.id)}">校正位置</button></div>`); }
 function fwAimDone(){
   const a=fw.aim; if(!a||!fwAimOk()) return; const p={lat:+fw.c.lat.toFixed(6),lng:+fw.c.lng.toFixed(6)}; if(!inTW(p.lat,p.lng)) return toast(NOT_TW);
-  const src=a.ref?"ref":a.moved?"aim":"gps", acc=src==="gps"?fw.me.acc:null;
-  if(a.mode==="add"){ const d=fwNeedSite(), fx=fxOf(d); if(!String(fx.mount||"").trim()&&!FX_DEVS.some(([k])=>fxQ(fx,k))) { fx.no=""; fx.place=""; fx.addr=""; } fx.fix=Object.assign({src},p,acc?{acc}:{}); if(a.ref){ fx.mount=REF_MOUNT[a.ref.k]||"其他桿"; fx.no=cleanTxt(a.ref.no,30); delete fx.noAuto; delete fx.noSrc; delete fx.mountAuto; }
+  const src=a.ref?"ref":"aim";
+  if(a.mode==="add"){ const d=fwNeedSite(), fx=fxOf(d); if(!String(fx.mount||"").trim()&&!FX_DEVS.some(([k])=>fxQ(fx,k))) { fx.no=""; fx.place=""; fx.addr=""; } fx.fix=Object.assign({src},p); if(a.ref){ fx.mount=REF_MOUNT[a.ref.k]||"其他桿"; fx.no=cleanTxt(a.ref.no,30); delete fx.noAuto; delete fx.noSrc; delete fx.mountAuto; }
     fwAddSheet(); fxPrefetch(p); const typing=()=>{ const el=document.activeElement; return el&&el.closest&&el.closest("#fwSheet")&&/^(INPUT|SELECT)$/.test(el.tagName); }; const re=()=>{ if(fw.sheet==="add"&&state.fx===fx&&!typing()) fwAddSheet(); }; fxAutoNo(fx).then(re); return fxAutoAddr(fx).then(re); }
-  if(a.mode==="dev"){ const d=fwSite(), x=d&&d.devices.find(v=>v.id===a.id); if(x){ x.lat=p.lat; x.lng=p.lng; ["pos","gps0","llOrig","snapInfo","acc","boxFix","llFrom"].forEach(k=>delete x[k]); if(src==="gps") x.acc=acc; else x.llFrom=src; const c=cornerFromOffset(offsetM(d,x)); if(c) x.corner=c; scheduleSave(); toast("位置已更新"); } }
+  if(a.mode==="dev"){ const d=fwSite(), x=d&&d.devices.find(v=>v.id===a.id); if(x){ x.lat=p.lat; x.lng=p.lng; ["pos","gps0","llOrig","snapInfo","acc","boxFix","llFrom"].forEach(k=>delete x[k]); x.llFrom=src; const c=cornerFromOffset(offsetM(d,x)); if(c) x.corner=c; scheduleSave(); toast("位置已更新"); } }
   if(a.mode==="me") fwCalib(p);
   if(a.mode==="ex") exFix(a.id,p);
   fwAimEnd(); fwPins(); fwBar();

@@ -22,6 +22,18 @@ test('GPS：跳點不採用；站著不動取平均；誤差不誇大；走動�
   near(r[0], 2, 0.1); A.equal(r[1], 10); near(r[2], 2, 0.1, '跳點'); await s.close();
 });
 
+test('校正位置：之後的讀數一起修正；離太遠、差太多、過期都不套用；飄走的讀數不採用', async () => {
+  const s = await open([]), p = s.p; await start(p);
+  const r = await p.evaluate(T => { const o = [], n = () => o.push((fw.me.lat - 25) / T); fwOpen(); gps(25, 121.5, 8); fwAim({ mode: 'me', title: 'x' }); o.push(fwAimOk()); fw.c = { lat: 25 + 6 * T, lng: 121.5 }; fw.aim.moved = 1; fwAimDone(); n(); gps(25, 121.5, 8, { speed: 0 }); n(); gps(25 + 30 * T, 121.5, 8, { speed: 1.4 }); n();
+    gps(25 + 45 * T, 121.5, 8, { speed: 0 }); n(); const was = fw.corr.lat; fwCalib({ lat: 25 + 200 * T, lng: 121.5 }); o.push(fw.corr.lat === was); fw.corr.t -= 700000; gps(25 + 30 * T, 121.5, 8, { speed: 1.4 }); n(); o.push(fw.corr); return o; }, T);
+  A.equal(r[0], false, '要先拖過地圖才能校正'); [6, 6, 36, 36].forEach((v, i) => near(r[i + 1], v, 0.2)); A.equal(r[5], true); near(r[6], 30, 0.2); A.equal(r[7], null); await s.close();
+});
+
+test('GPS 誤差 15 公尺：沒校正要先對準；校正過可以直接用', async () => {
+  const s = await open([]), p = s.p; await start(p); await p.evaluate(() => { fwOpen(); gps(25, 121.5, 15); }); A.match(await p.textContent('#fwPill'), /校正位置/); await p.click('[data-fw=add]'); A.ok(await p.isDisabled('#fwAimOk')); await p.click('[data-fw=aimno]');
+  await p.click('[data-fw=calib]'); await p.waitForSelector('[data-fw=ref]', { state: 'attached' }); await p.evaluate(() => $('[data-fw=ref]').click()); await p.click('#fwAimOk'); A.match(await p.textContent('#fwPill'), /已校正/); await p.click('[data-fw=add]'); A.ok(!await p.isDisabled('#fwAimOk')); A.equal(await p.evaluate(() => state.sites.length), 0); A.deepEqual(s.log.err, []); await s.close();
+});
+
 test('地圖投影：畫面座標和經緯度來回一致（旋轉、傾斜都一樣），標記位置跟 CSS 畫面相同', async () => {
   const s = await open([]), p = s.p; await start(p);
   const r = await p.evaluate(() => { fwOpen(); gps(25.04, 121.5, 5); fw.h = 37; const V = fwView(), a = fwUnproj(V, 80, 60), b = fwProj(V, a[0], a[1]); fw.up = 0;

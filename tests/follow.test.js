@@ -51,6 +51,18 @@ test('GPS 誤差超過 20 公尺：要先用準星對準才能加；點參考點
   await p.reload(); await p.waitForFunction(() => state.sites.length === 1); A.equal(await p.evaluate(() => state.sites[0].devices.map(x => x.type).sort().join()), 'box,tpc'); A.deepEqual(s.log.err, []); await s.close();
 });
 
+test('只放一個元件：桿子、民宅、網路點、公梯、文字都放在準星位置，圖面看得到、存檔還在', async () => {
+  const s = await open([]), p = s.p; await start(p); await p.evaluate(() => { loadRefs = async () => []; fwOpen(); gps(25.04, 121.5, 5); });
+  const T9 = ['house', 'cht', 'lamp', 'tpc', 'lead', 'sig', 'net', 'ladder', 'label'], at = [];
+  for (const [i, t] of T9.entries()) { await p.click('[data-fw=add]'); await p.evaluate(i => { fw.c = { lat: 25.04 + (i % 3 - 1) * 0.00025, lng: 121.5 + ((i / 3 | 0) - 1) * 0.0003 }; fw.aim.moved = 1; fwAimTxt(); }, i); at.push(await p.evaluate(() => [+fw.c.lat.toFixed(6), +fw.c.lng.toFixed(6)])); await p.click('#fwAimOk'); await p.click(`[data-fw=solo][data-k=${t}]`);
+    if (t === 'house') { await p.waitForTimeout(80); A.equal(await p.inputValue('#fwSheet [data-fx=no]'), '12號'); await p.fill('#fwSheet [data-fx=no]', '78號'); } if (t === 'cht') await p.fill('#fwSheet [data-fx=no]', 'P5');
+    if (t === 'label') { await p.click('[data-fw=addok]'); A.equal(await p.evaluate(() => state.draft.devices.length), 8, '沒寫字不能加'); await p.fill('#fwSheet [data-fx=text]', '示範文字'); } await p.click('[data-fw=addok]'); await p.waitForFunction(n => state.draft.devices.length === n, i + 1); }
+  await p.click('[data-fw=add]'); await drag(p); await p.click('#fwAimOk'); await p.click('[data-fw=q][data-k=box][data-v="1"]'); await p.click('[data-fw=solo][data-k=house]'); A.equal(await p.evaluate(() => state.fx.solo), undefined); await p.click('[data-fw=addno]');
+  const r = await p.evaluate(() => { const d = state.draft; fxSiteFromDevs(d); fxAutoScale(d); const L = layoutSite(d, null), svg = renderSVG(L); return { dev: d.devices.map(x => [x.type, x.lat, x.lng, x.llFrom]), stars: L.items.filter(x => x.kind === 'star').length, t: ['78號', 'P5', '示範文字'].map(t => svg.includes(t)), h: d.devices[0].place, c: [d.lat, d.lng], svg }; });
+  A.deepEqual(r.dev, T9.map((t, i) => [t, ...at[i], 'aim'])); A.equal(r.stars, 5, "桿子才畫 ★"); A.deepEqual(r.t, [true, true, true]); near(r.c[0], 25.04, 2e-6); near(r.c[1], 121.5, 2e-6); if (process.env.SVG) require('fs').writeFileSync(process.env.SVG, r.svg);
+  await p.reload(); await p.waitForFunction(() => state.sites.length === 1); A.deepEqual(await p.evaluate(() => state.sites[0].devices.map(x => [x.type, x.lat, x.lng, x.llFrom])), r.dev); A.deepEqual(s.log.err, []); await s.close();
+});
+
 test('附近有建檔路口：先問接續；取消加設備不留空白路口', async () => {
   const s = await open(sites(1)), p = s.p; await start(p);
   await p.evaluate(() => { fwOpen(); gps(25.0002, 121.5, 5); }); A.match(await p.textContent('#fwBar'), /接續「示範路0號口」/); await p.click('[data-fw=contno]'); await p.click('[data-fw=add]'); await drag(p); await p.click('#fwAimOk'); await p.click('[data-fw=addno]');

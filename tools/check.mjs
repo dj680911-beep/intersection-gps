@@ -19,7 +19,7 @@ const read = (f) => fs.readFileSync(path.join(root, f), "utf8");
 const appVer = (s) => +((s || "").match(/const APP_VER="(\d+)"/) || [])[1] || 0;
 
 // 1. 語法與 Apps Script 版本號：跟改檔時的 hook 用同一支程式
-for (const f of ["index.html", "beta/index.html", "sw.js", "beta/sw.js"]) {
+for (const f of ["index.html", "beta/index.html", "sw.js", "beta/sw.js", "try/index.html", "try/sw.js"]) {
   const r = spawnSync(process.execPath, [path.join(root, ".claude/hooks/check-html.mjs")], {
     input: JSON.stringify({ tool_input: { file_path: path.join(root, f) } }), encoding: "utf8",
   });

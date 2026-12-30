@@ -183,3 +183,15 @@ test('總表攝影機三欄（v146）：往攝方位＝鏡頭朝向、安裝位�
   if (process.env.SHOT) await s.p.screenshot({ path: process.env.SHOT });
   A.deepEqual(s.log.err, []); await s.close();
 });
+
+test('首頁收合（v148）：路口清單在最前面、收合狀態會記住；總表沒寫成功時收起來也看得到，點了會打開', async () => {
+  const s = await open(sites(2), { folds: false, gas: p => ({ ok: false, error: '測試失敗' }) }), p = s.p, vis = q => p.locator(q).isVisible();
+  A.deepEqual([await vis('#sites'), await vis('#btnXlsx'), await vis('#btnUpload'), await vis('#cloudWarn'), await vis('#filters')], [true, false, false, false, false]);
+  await p.click('#foldOut>summary'); A.equal(await vis('#btnXlsx'), true); await wait(200);
+  await p.reload(); await p.waitForFunction(() => state.sites.length === 2); A.deepEqual([await vis('#btnXlsx'), await vis('#btnUpload')], [true, false]);
+  await p.evaluate(() => { state.cloudErr = '測試失敗'; renderCloud(); }); A.equal(await vis('#cloudWarn'), true);
+  await p.click('#cloudWarn'); A.deepEqual([await vis('#btnUpload'), /測試失敗/.test(await p.textContent('#cloudStatus')), await vis('#cloudStatus')], [true, true, true]);
+  await p.click('#btnFilt'); await p.selectOption('#fDist', { index: 1 }); A.equal(await p.textContent('#btnFilt'), '篩選中');
+  await p.click('.site'); A.equal(await vis('#fabBtn'), true); await p.click('#fabBtn'); await p.click('[data-jump="tab:map"]'); A.equal(await p.evaluate(() => state.tab), 'map');
+  await p.click('#btnBack'); await p.click('#galBtn'); A.equal(await vis('#gal'), true); A.deepEqual(s.log.err, []); await s.close();
+});

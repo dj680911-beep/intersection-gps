@@ -5,22 +5,22 @@
 <link rel="stylesheet" href="https://dj680911-beep.github.io/intersection-gps/fonts/twkai/twkai.css">
 <style>
 /* Layout: field-notebook tool. Phone = one column (list → editor). Desktop = list rail + editor. */
-:root{
-  --bg:#F3F4F1; --panel:#FFFFFF; --ink:#1C2321; --muted:#5E6864; --line:#D8DCD6;
-  --accent:#1E4F8F; --accent-ink:#FFFFFF; --signal:#E8A317; --danger:#B3261E; --ok:#2E7D4F;
-  --chip:#E8ECE6; --road:#C9CDC6;
+:root{   /* kani 2026-12-30「a+b」：A 的白底、藍色、細線＋B 的大字、大按鈕 */
+  --bg:#FFFFFF; --panel:#FFFFFF; --ink:#14202B; --muted:#4A5864; --line:#CFD7DE;
+  --accent:#0B5FCC; --accent-ink:#FFFFFF; --signal:#E8A317; --danger:#B3261E; --ok:#1F7A4A;
+  --chip:#EDF3F9; --road:#C9CDC6; --ico-bg:transparent;
   --f-body:"Microsoft JhengHei","微軟正黑體","PingFang TC","Noto Sans TC",system-ui,sans-serif;   /* kani 2026-12-09: 操作介面 正黑體 */
   --f-mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
   --r:10px;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#131716; --panel:#1C2120; --ink:#E9ECE8; --muted:#9AA39F; --line:#2E3532;
-  --accent:#6EA2E6; --accent-ink:#0D1B2E; --signal:#F0B43C; --danger:#F08A80; --ok:#6CC28F;
-  --chip:#262C2A; --road:#3A403D; color-scheme:dark}}
+  --bg:#10161C; --panel:#10161C; --ink:#EDF2F6; --muted:#A9B6C1; --line:#35424E;
+  --accent:#7DB2FF; --accent-ink:#08182C; --signal:#F0B43C; --danger:#FF9A8F; --ok:#6CC28F;
+  --chip:#1D2731; --road:#3A403D; --ico-bg:#fff; color-scheme:dark}}
 :root[data-theme="dark"]{
-  --bg:#131716; --panel:#1C2120; --ink:#E9ECE8; --muted:#9AA39F; --line:#2E3532;
-  --accent:#6EA2E6; --accent-ink:#0D1B2E; --signal:#F0B43C; --danger:#F08A80; --ok:#6CC28F;
-  --chip:#262C2A; --road:#3A403D; color-scheme:dark}
+  --bg:#10161C; --panel:#10161C; --ink:#EDF2F6; --muted:#A9B6C1; --line:#35424E;
+  --accent:#7DB2FF; --accent-ink:#08182C; --signal:#F0B43C; --danger:#FF9A8F; --ok:#6CC28F;
+  --chip:#1D2731; --road:#3A403D; --ico-bg:#fff; color-scheme:dark}
 *{box-sizing:border-box}
 html,body{background:var(--bg);color:var(--ink)}
 body{font-family:var(--f-body);font-size:15px;line-height:1.5;
@@ -327,6 +327,94 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
   .tabs button[data-tab="map"]{display:none}
   #editor[data-tab="map"] [data-pane="data"]{display:block}
 }
+/* ---------- kani 2026-12-30 v148「a+b」：白底細線＋大字大按鈕，首頁收合 ---------- */
+body{font-size:17px}
+.t-ic{width:24px;height:24px;display:block;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.top{padding-block:8px;flex-wrap:nowrap}
+.brand h1{font-size:20px}.sync{font-size:14px}
+.gal-btn,.fab-btn{position:static;display:inline-grid;place-items:center;flex:none;width:48px;height:48px;padding:0;border:0;border-radius:10px;background:transparent;box-shadow:none;color:var(--ink);opacity:1;cursor:pointer}
+.fab-btn[aria-expanded="true"]{background:var(--chip)}
+.fab{position:relative;right:auto;bottom:auto;display:block;flex:none}
+.fab .fab-menu{position:absolute;right:0;top:100%;z-index:20}.fab-menu button{font-size:17px;min-height:48px}
+.btn{min-height:52px;font-weight:700;border-color:#B4C0CA;border-radius:10px}
+.btn.small{min-height:46px;font-size:15px}
+.btn.ghost{border-color:var(--line)}
+.btn.primary{border-color:var(--accent)}.btn.danger{border-color:var(--danger)}
+.ic-btn.btn{border:0;padding:0;min-width:46px}
+/* 首頁 */
+.rail>#btnNew{min-height:60px;font-size:20px}
+.warn-btn{border:1px solid var(--danger);font:inherit;font-weight:700;text-align:left;cursor:pointer;margin:0;min-height:48px}
+.find{display:flex;gap:8px}.find .search{flex:1;min-width:0;min-height:52px;font-size:17px;border-color:#B4C0CA}.find .btn{flex:none}
+.filters[hidden]{display:none}.filters select{font-size:16px;min-height:48px}
+.sites{gap:0;border-top:1px solid var(--line)}
+.site{grid-template-columns:minmax(0,1fr) auto;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 4px;min-height:72px}
+.site.on{background:var(--chip);box-shadow:none;padding-inline:12px;border-color:var(--line)}
+.site b{font-size:19px;line-height:1.3;white-space:normal;color:var(--ink)}.site span{font-size:15px}
+.site .pill.warn,.pill.warn{font-size:14px;font-weight:700;padding:2px 9px;background:#FCE8C3;color:#6B4100}
+.fold{border-top:1px solid var(--line)}.folds{border-bottom:1px solid var(--line)}
+.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:58px;font-size:18px;font-weight:700}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary small{font-size:14px;font-weight:400;color:var(--muted)}
+.fold>summary::after{content:"";margin:0 8px 0 auto;width:9px;height:9px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.fold[open]>summary::after{transform:rotate(-135deg)}
+.fold-in{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-bottom:16px}
+.fold-in>.card,.fold-in>.wide,.fold-in>p,.fold-in>.row{grid-column:1/-1}
+.fold-in>.card{border:0;padding:0;background:transparent}
+.fold-in>.btn{width:100%;font-size:16px;padding-inline:8px;text-align:center}
+.eyebrow,.hint,.stat span,.prog{font-size:14px}
+/* 編輯頁：用細線分段，不再一格一格的框 */
+.editor{gap:14px}
+.ed-head h2,#editor .ed-head h2{font-size:20px}
+.todo{font-size:15px}.todo:has(.ok){display:none}.todo button{font-size:15px;min-height:42px;padding:4px 14px}
+#editor section.card,#editor #sec5.card{border:0;border-bottom:1px solid var(--line);border-radius:0;padding:4px 0 20px}
+section.card h3{font-size:20px}
+.field label{font-size:15px}
+.field input,.field select,.field textarea,.fx-list .fx-v input,.fx-list .fx-v select,.rail input[type=url],.rail input[type=text],.rail input[type=password]{font-size:17px;min-height:52px;padding:9px 11px;border:1px solid #B4C0CA;border-radius:8px;background-color:var(--bg)}
+select{appearance:none;-webkit-appearance:none;font-size:16px;min-height:48px;border:1px solid #B4C0CA!important;border-radius:8px;background:var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%23778899' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 11px center!important;padding:8px 30px 8px 11px!important}
+.fx-g select{font-size:15px;min-height:40px}
+.gps-big{font-size:20px;min-height:60px}
+.links a,.msg,.dup,.more-loc>summary,.confirm{font-size:15px}.links{align-items:center}.links a{padding-block:8px}
+details>summary.hint{padding-block:8px}
+.mapctl .mrow,.mapctl .mrow label{font-size:15px}
+.mapctl .mrow .btn.small,#panBox .btn.small,#sec5 .zoombar .btn.small,#sec5 .adj .btn.small,#sec5 h3 .btn.small{min-height:44px;font-size:15px;padding:4px 11px}
+#sec5 .zoombar .seg button,.seg button{min-height:44px;font-size:15px;padding:4px 12px}
+.adj .pad{grid-template-columns:repeat(3,46px);grid-template-rows:repeat(3,44px)}
+.fx-list .fx-k,.fx-fix{font-size:16px}.fx-list .fx-k small{font-size:14px}
+/* 設備：底色區分、按鈕放大 */
+#secAdd .add,#secAdd .extras button,.dev-row,.extras button,.dragpal [data-add]{border-color:transparent;background:var(--chip);border-radius:10px}
+#secAdd .add b,#secAdd .extras button,.dev-row b{font-size:15px}
+#secAdd .add small,#secAdd .extras small,.dev-row small{font-size:13px}
+#secAdd .stepper{gap:8px}#secAdd .stepper button{width:40px;height:44px;border:0;background:var(--accent);color:var(--accent-ink);font-size:22px}#secAdd .stepper span{font-size:18px;min-width:20px}
+#secAdd .add-opts{border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 0 0;margin-top:14px}
+#secAdd .extras{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#secAdd .adds.adds .add.sm{grid-column:span 6}
+.dragpal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}.dragpal>:not([data-add]){grid-column:1/-1}.dragpal [data-add]{width:auto;min-height:44px;font-size:12px}.dragpal img{height:18px;max-width:100%}
+img.ico,.extras img,.dragpal img{background:var(--ico-bg);border-radius:3px}
+.msg.warn .btn{background:#fff;color:#7A4B00;border-color:#C9A24A}
+.dev-dlg h3{font-size:20px}
+@media (max-width:560px){
+  .brand{margin-right:auto}.brand h1{font-size:19px}
+  .sync:not(:has(.dot.err)){display:none}   /* 手機平常不顯示連線狀態，存檔失敗才出現 */
+  .sync{white-space:normal;font-size:13px}
+  #editor .ed-head h2{font-size:19px}
+  .field input,.field select,.field textarea{font-size:17px;min-height:52px}.btn{min-height:52px}.btn.small{min-height:46px}
+  .gps-big{width:100%}
+  .devs{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #sec5 h3{flex-wrap:wrap}
+}
+@media (max-width:899px){
+  .tabs button,.tabs:has(> :nth-child(5)) button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:14px;letter-spacing:0;padding:4px 0;min-height:58px;color:var(--muted)}
+  .tabs button.on{background:var(--chip);color:var(--accent);box-shadow:none}
+  .wrap.editing{padding-bottom:92px}
+  .toast{bottom:calc(92px + env(safe-area-inset-bottom,0px))}
+}
+@media (min-width:900px){
+  .rail{border-right:1px solid var(--line);padding-right:20px}
+  .tabs{background:transparent;border-radius:0;border-bottom:1px solid var(--line);padding:0}
+  .tabs button,.tabs:has(> :nth-child(5)) button{display:flex;align-items:center;justify-content:center;gap:6px;font-size:16px;letter-spacing:0;border-radius:0;min-height:52px}
+  .tabs button.on{background:transparent;box-shadow:inset 0 -3px var(--accent)}
+}
+@media (min-width:1200px){#editor [data-pane="map"]{top:80px}#editor #sec5.card{border-bottom:0}#editor .tabs button[data-tab="map"]{display:none}}
 </style>
 
 <header class="top">
@@ -334,34 +422,61 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
     <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="7" fill="var(--accent)"/><rect x="13" y="0" width="8" height="34" fill="var(--accent-ink)" opacity=".85"/><rect x="0" y="13" width="34" height="8" fill="var(--accent-ink)" opacity=".85"/><circle cx="26.5" cy="7.5" r="3.2" fill="var(--signal)"/></svg>
     <div><h1>路口繪圖程式</h1><small>現場標記 → 繪圖總表 Excel ＋ Visio 配置圖</small></div>
   </div>
-  <button class="btn" id="btnInstall" type="button" hidden style="margin-left:auto">💻 安裝成桌面 App</button>
+  <button class="btn" id="btnInstall" type="button" hidden style="margin-left:auto">安裝成桌面 App</button>
   <div class="sync" id="sync"><span class="dot" id="syncDot"></span><span id="syncText">連線中…</span></div>
+  <button type="button" class="gal-btn" id="galBtn" aria-label="已繪製圖面清單" title="已繪製圖面"><svg class="t-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg></button>
+  <div class="fab" id="fab" hidden>
+  <nav class="fab-menu" id="fabMenu" hidden aria-label="快速跳到">
+    <button type="button" data-jump="top">⬆ 回到頂端</button>
+    <button type="button" data-jump="tab:data">資料</button>
+    <button type="button" data-jump="tab:dev">設備</button>
+    <button type="button" data-jump="tab:map">圖面</button>
+    <button type="button" data-jump="tab:field">自動畫</button>
+    <button type="button" data-jump="list">← 路口清單</button>
+  </nav>
+  <button type="button" class="fab-btn" id="fabBtn" aria-label="快速跳到" aria-expanded="false"><svg class="t-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+</div>
 </header>
 
 <main class="wrap" id="wrap">
-  <aside class="rail">
-    <div class="actions">
-      <button class="btn primary span2" id="btnNew" type="button">＋ 新增路口</button>
-      <button class="btn" id="btnXlsx" type="button">匯出總表 Excel</button>
-      <button class="btn" id="btnVsdAll" type="button">全部配置圖</button>
-      <button class="btn span2" id="btnBatch" type="button">📦 選取路口匯出（PNG／Visio）</button>
-      <button class="btn span2" id="btnMap" type="button">🗺️ 全部路口地圖</button>
-      <button class="btn" id="btnUpload" type="button" title="只上傳上次上傳後有修改的路口">☁️ 一鍵上傳（有改的）</button>
-      <button class="btn" id="btnUploadAll" type="button" title="全部路口重新產生並上傳">☁️ 全部重傳</button>
-      <button class="btn span2" id="btnPreload" type="button" title="有網路時先把清單路口的路型、底圖、門牌抓好，到現場訊號差也很快">📶 出發前預載（路型／底圖／門牌）</button>
-    </div>
-    <p class="hint" id="upMsg" hidden style="margin:0;font-size:12px"></p>
+  <aside class="rail">   <!-- kani 2026-12-30「介面清楚一點、簡潔一點」（A＋B 版）：先看到路口清單，其他功能收在下面四個可展開項目 -->
+    <button class="btn primary" id="btnNew" type="button">＋ 新增路口</button>
+    <button class="msg err warn-btn" type="button" id="cloudWarn" hidden></button>
     <p class="hint" id="bkMsg" hidden style="margin:0;font-size:12px;color:var(--danger,#B42318)"></p>
     <div id="betaMsg" hidden class="msg" style="margin:0;display:grid;gap:6px;background:#FFF4D6;color:#1C1A12;border:1px solid #E8A317;border-radius:6px;padding:8px 10px;font-size:13px"></div>
-    <div class="actions three">
-      <button class="btn small ghost" id="btnBackup" type="button">匯出資料備份</button>
-      <label class="btn small ghost" for="f-import">匯入資料備份</label>
-      <input id="f-import" type="file" accept=".json,application/json,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
-      <button class="btn small ghost" id="btnTpl" type="button">匯入格式下載</button>
+    <div class="find"><input class="search" id="q" type="search" aria-label="搜尋路口、行政區、機箱編號" placeholder="搜尋路口"><button class="btn" type="button" id="btnFilt" aria-expanded="false">篩選</button></div>
+    <div class="filters" id="filters" hidden role="group" aria-label="篩選和排序"><select id="fStatus" aria-label="依狀態篩選"></select><select id="fDist" aria-label="依行政區篩選"></select><select id="fSort" class="wide" aria-label="排序"></select><button type="button" class="btn small ghost wide" id="fReset" hidden>清除篩選</button></div>
+    <ul class="sites" id="sites"></ul>
+    <div class="folds">
+    <details class="fold" id="foldOut"><summary>匯出<small>Excel、配置圖、地圖</small></summary><div class="fold-in">
+      <button class="btn" id="btnXlsx" type="button">匯出總表 Excel</button>
+      <button class="btn" id="btnVsdAll" type="button">全部配置圖</button>
+      <button class="btn wide" id="btnBatch" type="button">選取路口匯出（PNG／Visio）</button>
+      <button class="btn wide" id="btnMap" type="button">全部路口地圖</button>
+    </div></details>
+    <details class="fold" id="foldUp"><summary>上傳與總表<small>雲端、出發前預載</small></summary><div class="fold-in">
+      <button class="btn" id="btnUpload" type="button" title="只上傳上次上傳後有修改的路口">一鍵上傳（有改的）</button>
+      <button class="btn" id="btnUploadAll" type="button" title="全部路口重新產生並上傳">全部重傳</button>
+      <p class="hint" id="upMsg" hidden style="margin:0;font-size:12px"></p>
+      <button class="btn wide" id="btnPreload" type="button" title="有網路時先把清單路口的路型、底圖、門牌抓好，到現場訊號差也很快">出發前預載（路型／底圖／門牌）</button>
+      <a class="btn wide" id="cloudLink" href="#" hidden target="_blank" rel="noopener" style="width:100%;justify-content:center;text-decoration:none">開啟我的繪圖總表</a>
+      <p class="hint" id="cloudStatus" style="margin:6px 0 0" hidden></p>
+      <div class="row" id="cloudBtns" hidden></div>
+      <div class="card" id="xlsSet">
+      <label class="eyebrow" for="xlsMode">總表存放位置</label>
+      <select id="xlsMode" style="width:100%;margin-top:4px"><option value="google">Google 總表（自動寫入）</option><option value="excel">電腦的 Excel（不連網）</option><option value="both">電腦的 Excel＋Google 總表</option><option value="files">只傳圖檔和備份（手機建議）</option></select>
+      <p class="hint" id="xlsHint"></p>
+      <div id="xlsBox" hidden>
+        <p class="hint" id="xlsName" style="margin:0;word-break:break-all"></p>
+        <button class="btn primary" type="button" id="btnXlsGo" hidden>更新 Excel 總表</button>
+        <button class="btn" type="button" id="btnXlsSend" hidden>把 Excel 傳到 Google</button>
+        <div class="row"><button class="btn small" type="button" id="btnXlsPick">選擇 Excel 總表</button><button class="btn small ghost" type="button" id="btnXlsNew">建立新的 Excel 總表</button><button class="btn small ghost" type="button" id="btnXlsBak" hidden>備份與還原</button></div>
+      </div>
+      <p class="hint" id="xlsMsg" role="status" hidden style="word-break:break-word"></p>
     </div>
-    <div class="card">
-      <p class="eyebrow">統計</p>
-      <div class="stats" id="stats"></div>
+    </div></details>
+    <details class="fold" id="foldStat"><summary>統計<small>數量、完成進度</small></summary><div class="fold-in">
+      <div class="wide"><div class="stats" id="stats"></div>
       <div id="prog"></div>
       <div class="row" style="margin-top:10px;font-size:12px;color:var(--muted)">
         <span>總表每一列：</span>
@@ -369,23 +484,16 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
           <button type="button" id="modeCam" class="on">一支攝影機</button>
           <button type="button" id="modeSite">一個路口</button>
         </div>
-      </div>
-    </div>
-    <div class="card" id="xlsSet">
-      <label class="eyebrow" for="xlsMode">總表存放位置</label>
-      <select id="xlsMode" style="width:100%;margin-top:4px"><option value="google">Google 總表（自動寫入）</option><option value="excel">電腦的 Excel（不連網）</option><option value="both">電腦的 Excel＋Google 總表</option><option value="files">只傳圖檔和備份（手機建議）</option></select>
-      <p class="hint" id="xlsHint"></p>
-      <div id="xlsBox" hidden>
-        <p class="hint" id="xlsName" style="margin:0;word-break:break-all"></p>
-        <button class="btn primary" type="button" id="btnXlsGo" hidden>📗 更新 Excel 總表</button>
-        <button class="btn" type="button" id="btnXlsSend" hidden>☁️ 把 Excel 傳到 Google</button>
-        <div class="row"><button class="btn small" type="button" id="btnXlsPick">選擇 Excel 總表</button><button class="btn small ghost" type="button" id="btnXlsNew">建立新的 Excel 總表</button><button class="btn small ghost" type="button" id="btnXlsBak" hidden>備份與還原</button></div>
-      </div>
-      <p class="hint" id="xlsMsg" role="status" hidden style="word-break:break-word"></p>
-    </div>
-    <div class="card" id="cloudCard">
-      <a class="btn primary" id="cloudLink" href="#" hidden target="_blank" rel="noopener" style="width:100%;justify-content:center;text-decoration:none">📊 開啟我的繪圖總表</a>
-      <details id="locSet" hidden><summary class="hint" style="cursor:pointer;margin:0">📁 存放位置（我的總表／雲端資料夾）</summary>
+      </div></div>
+    </div></details>
+    <details class="fold" id="foldSet"><summary>備份與設定<small>備份、匯入、連線</small></summary><div class="fold-in">
+      <button class="btn" id="btnBackup" type="button">匯出資料備份</button>
+      <label class="btn" for="f-import">匯入資料備份</label>
+      <input id="f-import" type="file" accept=".json,application/json,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden>
+      <button class="btn" id="btnTpl" type="button">匯入格式下載</button>
+      <div class="card" id="cloudCard">
+      
+      <details id="locSet" hidden><summary class="hint" style="cursor:pointer;margin:0">存放位置（我的總表／雲端資料夾）</summary>
         <p class="hint" style="margin:6px 0">資料只會寫進你自己指定的試算表和資料夾（只有你看得到這個設定）。沒指定時只存在這裡，可用「匯出」下載檔案。</p>
         <label class="hint" for="f-sheeturl">試算表網址（空白試算表也可以，第一次會自動寫標題）</label>
         <input id="f-sheeturl" type="url" style="width:100%" placeholder="https://docs.google.com/spreadsheets/d/…/edit#gid=0" autocomplete="off">
@@ -395,14 +503,13 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
         <input id="f-folderurl" type="url" style="width:100%" placeholder="https://drive.google.com/drive/folders/…" autocomplete="off">
         <div class="row" style="margin-top:6px"><button class="btn small primary" type="button" id="btnLocSave">儲存存放位置</button><button class="btn small ghost" type="button" id="btnLocClear">清除</button></div>
       </details>
-      <p class="hint" id="cloudStatus" style="margin:6px 0 0" hidden></p>
-      <div class="row" id="cloudBtns" hidden></div>
-      <details id="cloudSet" hidden><summary class="hint" style="cursor:pointer;margin:0">⚙️ 設定／檢查雲端連線（總表＋一鍵上傳）</summary>
+      
+      <details id="cloudSet" hidden><summary class="hint" style="cursor:pointer;margin:0">設定／檢查雲端連線（總表＋一鍵上傳）</summary>
         <ol class="hint" style="padding-left:18px;line-height:1.6">
           <li>用電腦打開「繪圖總表」試算表 → <b>擴充功能 › Apps Script</b>。</li>
-          <li>把原本的內容<b>全部刪掉</b>，貼上程式碼（按下方「複製程式碼」），按 💾 儲存。</li>
+          <li>把原本的內容<b>全部刪掉</b>，貼上程式碼（按下方「複製程式碼」），按「儲存專案」。</li>
           <li>上方函式選單選 <b>testDrive</b> → 按 <b>▶ 執行</b>，依畫面授權（雲端硬碟權限，只要一次）。下方「執行紀錄」會出現一串<b>驗證碼</b>，先複製起來。</li>
-          <li><b>第一次</b>：部署 › 新增部署作業 → 網頁應用程式，執行身分「我」，誰可以存取「<b>所有人</b>」→ 部署。<br><b>已部署過</b>：部署 › <b>管理部署作業</b> › ✏️ 編輯 › 版本選「<b>新版本</b>」→ 部署（網址不變）。</li>
+          <li><b>第一次</b>：部署 › 新增部署作業 → 網頁應用程式，執行身分「我」，誰可以存取「<b>所有人</b>」→ 部署。<br><b>已部署過</b>：部署 › <b>管理部署作業</b> › 編輯（鉛筆圖示） › 版本選「<b>新版本</b>」→ 部署（網址不變）。</li>
           <li>網址（結尾是 <b>/exec</b>，不是 /dev）和<b>驗證碼</b>貼到下面，按「儲存並測試」。</li>
         </ol>
         <div class="row"><button class="btn small" type="button" id="btnCopyGas">複製程式碼</button></div>
@@ -413,15 +520,13 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
         <ul class="diag" id="gasDiag" hidden></ul>
       </details>
     </div>
-    <input class="search" id="q" type="search" placeholder="搜尋路口、行政區、機箱編號">
-    <div class="filters" role="group" aria-label="篩選和排序"><select id="fStatus" aria-label="依狀態篩選"></select><select id="fDist" aria-label="依行政區篩選"></select><select id="fSort" class="wide" aria-label="排序"></select><button type="button" class="btn small ghost wide" id="fReset" hidden>清除篩選</button></div>
-    <ul class="sites" id="sites"></ul>
+    </div></details>
+    </div>
   </aside>
 
   <div class="editor" id="editor"></div>
 </main>
 <div class="toast" id="toast" hidden></div>
-<button type="button" class="gal-btn" id="galBtn" aria-label="已繪製圖面清單" title="已繪製圖面">🗂️</button>
 <div class="gal" id="gal" hidden role="dialog" aria-label="已繪製圖面">
   <div class="gal-head"><b>已繪製圖面</b><span id="galCount"></span><button type="button" class="gal-x" data-gal="close" aria-label="關閉">✕</button></div>
   <div class="gal-grid" id="galGrid"></div>
@@ -433,18 +538,6 @@ section.card h3 .step{font-size:12px;padding:2px 7px;border-radius:6px}
     <span class="seg"><button type="button" data-vz="1" class="on">1×</button><button type="button" data-vz="2">2×</button><button type="button" data-vz="3">3×</button></span>
     <button type="button" data-gal="edit">編輯</button><button type="button" data-gal="next" aria-label="下一張">›</button></div>
 </div>
-<div class="fab" id="fab" hidden>
-  <nav class="fab-menu" id="fabMenu" hidden aria-label="快速跳到">
-    <button type="button" data-jump="top">⬆ 回到頂端</button>
-    <button type="button" data-jump="tab:data">📍 資料</button>
-    <button type="button" data-jump="tab:dev">🧰 設備</button>
-    <button type="button" data-jump="tab:map">🗺️ 圖面</button>
-    <button type="button" data-jump="tab:field">✏️ 自動畫</button>
-    <button type="button" data-jump="list">← 路口清單</button>
-  </nav>
-  <button type="button" class="fab-btn" id="fabBtn" aria-label="快速跳到" aria-expanded="false">☰</button>
-</div>
-
 <script type="text/plain" id="gasSrc">
 /**
  * 路口設備紀錄 → 繪圖總表 自動上傳（Google Apps Script 接收端）
@@ -1155,7 +1248,7 @@ function renderProgress(){
   const g={}; state.sites.forEach(s=>{ const b=branchOf(s), r=g[b]||(g[b]={n:0,ok:0,cam:0}); r.n++; if(!siteIssues(s).length) r.ok++; r.cam+=counts(s).cam||0; });
   const rows=Object.entries(g).sort((a,b)=>b[1].n-a[1].n||a[0].localeCompare(b[0],"zh-Hant")), tot=rows.reduce((a,[,r])=>({n:a.n+r.n,ok:a.ok+r.ok,cam:a.cam+r.cam}),{n:0,ok:0,cam:0});
   const tr=(k,r,b)=>`<tr${b?' style="font-weight:700"':""}><td>${esc(k)}</td><td>${r.n}</td><td>${r.ok}</td><td><span class="bar" style="width:${Math.round(40*r.ok/Math.max(1,r.n))}px"></span> ${Math.round(100*r.ok/Math.max(1,r.n))}%</td><td>${r.cam}</td></tr>`;
-  el.innerHTML=`<details ${state.progOpen?"open":""} id="progD"><summary class="hint" style="cursor:pointer;margin:8px 0 0">📈 各分局完成進度（完成 ${tot.ok}/${tot.n}）</summary>
+  el.innerHTML=`<details ${state.progOpen?"open":""} id="progD"><summary class="hint" style="cursor:pointer;margin:8px 0 0">各分局完成進度（完成 ${tot.ok}/${tot.n}）</summary>
     <table class="prog"><tr><th>分局</th><th>路口</th><th>完成</th><th>完成率</th><th>攝影機</th></tr>${rows.map(([k,r])=>tr(k,r)).join("")}${rows.length>1?tr("合計",tot,1):""}</table>
     <p class="hint" style="margin:4px 0 0;font-size:11px">完成＝路口沒有「還缺」的資料；點路口清單上方的篩選「待補資料」可找出未完成的。</p></details>`;
 }
@@ -1172,8 +1265,8 @@ function renderList(){
 }
 function siteRowHtml(s){
     const c=counts(s), n=state.sites.indexOf(s)+1;
-    const iss=siteIssues(s), pills=(iss.length?`<span class="pill warn" title="${esc(iss.join("、"))}">⚠ ${iss.length}</span>`:"")+TYPE_ORDER.filter(k=>c[k]&&k!=="range").map(k=>`<span class="pill">${TYPES[k].short} ${c[k]}</span>`).join("");
-    return `<li><button type="button" class="site ${s.id===state.sel?"on":""}" data-id="${esc(s.id)}"><span class="no">${String(n).padStart(2,"0")}</span><span style="min-width:0"><b>${esc(s.name||"未命名路口")}</b><span>${esc([s.district,s.village].filter(Boolean).join(" ")||"未填行政區")}${s.lat!==""&&s.lat!=null?" · 已定位":""}</span></span><span class="cnt">${pills||'<span class="pill">無設備</span>'}</span></button></li>`;
+    const il=siteIssues(s), iss=il.length, dv=[["攝影機",c.cam],["機箱",c.box],["介面箱",c.ifbox]].filter(x=>x[1]).map(x=>x.join(" ")).join("・")||"還沒有設備";   // kani 2026-12-30：一列只留路名、數量、缺幾項
+    return `<li><button type="button" class="site ${s.id===state.sel?"on":""}" data-id="${esc(s.id)}"><span style="min-width:0"><b>${n}. ${esc(s.name||"未命名路口")}</b><span>${s.district?esc(s.district)+"　":""}${dv}</span></span>${iss?`<span class="pill warn" title="${esc(il.join("、"))}">缺 ${iss} 項</span>`:""}</button></li>`;
 }
 /* kani 2026-12-19 復盤③：存檔只換掉這一列（路口多時打字、拖曳不卡），統計和整份清單 1 秒後空檔再更新 */
 let listSoonT=0;
@@ -1262,7 +1355,7 @@ document.addEventListener("click", e=>{
     if(Math.abs(dx)>60&&Math.abs(dx)>Math.abs(dy)*1.5){ gal.idx+=dx<0?1:-1; renderViewer(); } },{passive:true});
 })();
 document.addEventListener("keydown", e=>{ if($("#viewer").hidden) return; if(e.key==="ArrowRight"){ gal.idx++; renderViewer(); } if(e.key==="ArrowLeft"){ gal.idx--; renderViewer(); } if(e.key==="Escape") galShow("gal"); });
-function fabOpen(on){ const m=$("#fabMenu"), b=$("#fabBtn"); if(!m) return; m.hidden=!on; b.setAttribute("aria-expanded",on?"true":"false"); b.textContent=on?"✕":"☰"; }
+function fabOpen(on){ const m=$("#fabMenu"), b=$("#fabBtn"); if(!m) return; m.hidden=!on; b.setAttribute("aria-expanded",on?"true":"false"); b.innerHTML=on?svgI.x:svgI.menu; }
 document.addEventListener("click", async e=>{
   const t=e.target.closest&&e.target.closest("#fabBtn,[data-jump]");
   if(!t){ if(!e.target.closest||!e.target.closest("#fab")) fabOpen(false); return; }
@@ -1276,7 +1369,9 @@ document.addEventListener("click", async e=>{
 document.addEventListener("keydown", e=>{ if(e.key==="Escape") fabOpen(false); });
 document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target.id==="f-addr"){ e.preventDefault(); addrSearch(e.target.value); } });
 /* kani 2026-12-11: the editor is split into 3 tabs (資料／設備／圖面); on wide screens the drawing stays on the right */
-const TABS=[["data","📍 資料"],["dev","🧰 設備"],["map","🗺️ 圖面"],["field","✏️ 自動畫"],["sketch","📝 手寫匯入"]];   /* kani 2026-12-18：手寫草圖做成「手寫匯入」分頁，放在自動畫後面（測試版） */   /* kani 2026-12-18「自動化放最後面」→ 自動畫移回最後、開路口預設資料分頁 */   // kani 2026-12-17 v106：第四分頁；12/18「現場新增附掛位置變成第一項」→ 自動畫放第一個、開路口預設
+/* kani 2026-12-30：分頁、返回、復原改線條圖示 */
+const svgI=Object.fromEntries(Object.entries({data:'<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',dev:'<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3"/>',map:'<path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/>',field:'<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>',sketch:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 15c2-5 3-5 4-2s2 2 4-2"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',back:'<path d="M15 5l-7 7 7 7"/>',undo:'<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>',redo:'<path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/>'}).map(([k,p])=>[k,`<svg class="t-ic" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`]));
+const TABS=[["data","資料"],["dev","設備"],["map","圖面"],["field","自動畫"],["sketch","手寫匯入"]];   // 自動畫、手寫匯入放最後，開路口預設資料分頁（kani 12/18）
 const wideEd=()=>matchMedia("(min-width:1200px)").matches;
 const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
 function setTab(k,scroll){ state.tab=k;
@@ -1315,23 +1410,23 @@ function renderEditor(){
     const off=offsetM(d,dev);
     const gpsRow=devGpsRow(d,dev);
     const noteF=isGpsDev(dev)?gpsRow:"";
-    return `<button type="button" class="dev dev-row" data-devedit="${esc(dev.id)}">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><small>${[dev.type==="cam"?esc(dev.kind||"全景")+(dev.pole?"·桿"+esc(dev.pole):""):dev.type==="cop"?copGrp(dev)+"群":"",hasCoord(dev)?"★已定位":"",photoIds(dev).length?"📷"+photoIds(dev).length:""].filter(Boolean).join(" ")||"&nbsp;"}</small></button>`;   // kani 2026-12-11: tiles like 其他元件, 5 per row; tap → pop-up editor
+    return `<button type="button" class="dev dev-row" data-devedit="${esc(dev.id)}">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><small>${[dev.type==="cam"?esc(dev.kind||"全景")+(dev.pole?"·桿"+esc(dev.pole):""):dev.type==="cop"?copGrp(dev)+"群":"",hasCoord(dev)?"★已定位":"",photoIds(dev).length?"照片"+photoIds(dev).length:""].filter(Boolean).join(" ")||"&nbsp;"}</small></button>`;   // kani 2026-12-11: tiles like 其他元件, 5 per row; tap → pop-up editor
   }).join("") : `<p class="hint">還沒有設備。在下方「配置圖預覽」按 ＋機箱／＋攝影機／＋介面箱，設備會直接放到圖上，再用手指拖到正確位置。</p>`;
 
   ed.innerHTML=`
   <div class="ed-head">
-    <button class="btn small ghost" type="button" id="btnBack">← 路口清單</button>
+    <button class="btn small ghost ic-btn" type="button" id="btnBack" title="回路口清單" aria-label="回路口清單">${svgI.back}</button>
     <h2>${esc(d.name||"未命名路口")}</h2>
-    <div class="hist"><button class="btn small" type="button" id="btnUndo" title="復原（Ctrl+Z）" aria-label="復原" ${hist.undo.length?"":"disabled"}>↩️</button><button class="btn small" type="button" id="btnRedo" title="重做（Ctrl+Y）" aria-label="重做" ${hist.redo.length?"":"disabled"}>↪️</button></div>
+    <div class="hist"><button class="btn small ghost ic-btn" type="button" id="btnUndo" title="復原（Ctrl+Z）" aria-label="復原" ${hist.undo.length?"":"disabled"}>${svgI.undo}</button><button class="btn small ghost ic-btn" type="button" id="btnRedo" title="重做（Ctrl+Y）" aria-label="重做" ${hist.redo.length?"":"disabled"}>${svgI.redo}</button></div>
   </div>
   <div class="todo" id="todoBar">${todoHtml(d)}</div>
-  <nav class="tabs" role="tablist" aria-label="編輯分頁">${TABS.map(([k,t])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tabOf()===k}" class="${tabOf()===k?"on":""}">${t}</button>`).join("")}</nav>
+  <nav class="tabs" role="tablist" aria-label="編輯分頁">${TABS.map(([k,t])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tabOf()===k}" class="${tabOf()===k?"on":""}">${svgI[k]}<span>${t}</span></button>`).join("")}</nav>
 
-  <section class="card" id="sec1" data-pane="data"><h3><span class="step">1</span>住址或定位資料</h3>
-    ${IN_ARTIFACT?"":`<div class="row"><button class="btn primary gps-big" type="button" id="btnGps" ${gpsRun.has(d.id)?"disabled":""}>${gpsRun.has(d.id)?"📍 GPS 定位中…":"📍 GPS 定位"}</button>${hasLL?`<span class="mono" style="font-size:13px">${fmt6(d.lat)}, ${fmt6(d.lng)}</span>`:""}</div>`}
-    ${state.coordMsg?`<p class="msg ${state.coordMsg.kind}">${esc(state.coordMsg.text)}${state.coordMsg.retry&&!gpsRun.has(d.id)?` <button class="btn small" type="button" data-regps>🔄 再定位一次</button>`:""}</p>`:""}
+  <section class="card" id="sec1" data-pane="data"><h3>住址或定位資料</h3>
+    ${IN_ARTIFACT?"":`<div class="row"><button class="btn primary gps-big" type="button" id="btnGps" ${gpsRun.has(d.id)?"disabled":""}>${gpsRun.has(d.id)?"GPS 定位中…":"GPS 定位"}</button>${hasLL?`<span class="mono" style="font-size:13px">${fmt6(d.lat)}, ${fmt6(d.lng)}</span>`:""}</div>`}
+    ${state.coordMsg?`<p class="msg ${state.coordMsg.kind}">${esc(state.coordMsg.text)}${state.coordMsg.retry&&!gpsRun.has(d.id)?` <button class="btn small" type="button" data-regps>再定位一次</button>`:""}</p>`:""}
     ${dupHtml(d)}
-    ${state.boxHere&&state.boxHere.site===d.id&&!d.devices.some(x=>x.type==="box")?`<div class="row" style="margin-top:6px"><button class="btn" type="button" data-boxhere>📦 機箱就在這裡（放機箱1）</button><span class="hint" style="margin:0">用剛剛的定位點，不用再等一次 GPS</span></div>`:""}
+    ${state.boxHere&&state.boxHere.site===d.id&&!d.devices.some(x=>x.type==="box")?`<div class="row" style="margin-top:6px"><button class="btn" type="button" data-boxhere>機箱就在這裡（放機箱1）</button><span class="hint" style="margin:0">用剛剛的定位點，不用再等一次 GPS</span></div>`:""}
     ${state.geoMsg&&state.geoMsg.site===d.id?`<p class="hint" style="margin:6px 0 0">ⓘ ${esc(state.geoMsg.text)}</p>`:""}
     <details class="more-loc" id="moreLoc" ${IN_ARTIFACT||state.locMore||state.addrRes?"open":""}><summary>其他定位方式（貼上座標、住址搜尋、手動輸入經緯度）</summary>
     <div class="grid" style="margin-top:8px">
@@ -1341,7 +1436,7 @@ function renderEditor(){
         <div class="row paste-row"><input id="f-paste" style="flex:1;min-width:0" placeholder="例：25.04776, 121.51706" autocomplete="off"><button class="btn" type="button" id="btnParse">套用</button></div>
       </div>
       <div class="field wide"><label for="f-addr">住址搜尋</label>   <!-- kani 2026-12-07 -->
-        <div class="row paste-row"><input id="f-addr" style="flex:1;min-width:0" placeholder="例：臺北市中正區重慶南路一段122號" autocomplete="off" maxlength="120"><button class="btn" type="button" id="btnAddr">🔍 搜尋</button></div>
+        <div class="row paste-row"><input id="f-addr" style="flex:1;min-width:0" placeholder="例：臺北市中正區重慶南路一段122號" autocomplete="off" maxlength="120"><button class="btn" type="button" id="btnAddr">搜尋</button></div>
         <div id="addrRes">${addrResHtml()}</div>
       </div>
     </div></details>
@@ -1353,13 +1448,12 @@ function renderEditor(){
     </div>
   </section>
 
-  <section class="card" id="sec2" data-pane="data"><h3><span class="step">2</span>路型（依定位自動判斷）</h3>
-    <p class="hint" style="margin:0 0 8px">定位完成後會自動查詢周邊道路（OpenStreetMap 圖資），判斷路型、每條路的方向和路名，路口中心也會對齊實際交叉點。</p>
+  <section class="card" id="sec2" data-pane="data"><h3>路型（依定位自動判斷）</h3>
     <div class="row">
       <span>目前路型：<b class="roadType">${esc(roadTypeName(d))}</b>${d.roadAuto?' <span class="pill">自動判斷</span>':""}</span>
-      <button class="btn small" type="button" id="btnRoadAuto" ${!hasLL||roadRun.has(d.id)?"disabled":""}>${roadRun.has(d.id)?"查詢中…":"🔄 重新自動判斷"}</button>
+      <button class="btn small" type="button" id="btnRoadAuto" ${!hasLL||roadRun.has(d.id)?"disabled":""}>${roadRun.has(d.id)?"查詢中…":"重新自動判斷"}</button>
     </div>
-    ${state.roadMsg?`<p class="msg ${state.roadMsg.kind}">${esc(state.roadMsg.text)}</p>`:(!hasLL?`<p class="hint">先完成第 1 步定位，就會自動判斷。</p>`:"")}
+    ${state.roadMsg?`<p class="msg ${state.roadMsg.kind}">${esc(state.roadMsg.text)}</p>`:(!hasLL?`<p class="hint">先完成定位，就會自動判斷。</p>`:"")}
     <div class="links" style="margin:8px 0 0">${hasLL?`<a href="https://www.google.com/maps/@${(+d.lat).toFixed(6)},${(+d.lng).toFixed(6)},19z/data=!3m1!1e3" target="_blank" rel="noopener">對照 Google 衛星圖 ↗</a>`:""}</div>
     <details style="margin-top:10px" ${d.roadAuto||!hasLL?"":"open"}><summary class="hint" style="cursor:pointer;margin:0">判斷不對？手動調整路型</summary>
     <div style="margin-top:10px">
@@ -1370,39 +1464,38 @@ function renderEditor(){
     </div></details>
   </section>
 
-  <section class="card" id="sec3" data-pane="data"><h3><span class="step">3</span>圖面說明</h3>
+  <section class="card" id="sec3" data-pane="data"><h3>圖面說明</h3>
     <div class="grid site-grid">${siteFields}</div>
     <datalist id="statusList"><option>會勘中</option><option>會勘完成</option><option>施工中</option><option>完工</option></datalist>
   </section>
 
-  <section class="card" id="secAdd" data-pane="dev"><h3><span class="step">＋</span>新增設備</h3>
+  <section class="card" id="secAdd" data-pane="dev"><h3>新增設備</h3>
     <!-- kani 2026-12-02: add devices right here — they drop straight onto the drawing, no corner to pick -->
     <div class="adds">
       ${TYPE_ORDER.filter(k=>!EXTRA_TYPES.includes(k)&&!EXTRA_TYPES2.includes(k)&&k!=="label"&&k!=="range"&&(SHOW_TYPES.includes(k)||c[k])).map(k=>COUNT_TYPES.includes(k)?`<div class="add sm qty"><img class="ico" src="${icoU(TYPES[k].ico||TYPES[k].mid)}" alt=""><b>${TYPES[k].name}</b><div class="stepper" role="group" aria-label="${TYPES[k].name} 數量"><button type="button" data-qty="${k}" data-qstep="-1" aria-label="減少" ${c[k]?"":"disabled"}>−</button><span>${c[k]||0}</span><button type="button" data-qty="${k}" data-qstep="1" aria-label="增加">＋</button></div></div>`:`<button type="button" class="add${COUNT_TYPES.includes(k)?" sm":""}" data-add="${k}">${(ICON_MID[k]||TYPES[k].mid)?`<img class="ico" src="${icoU(ICON_MID[k]||TYPES[k].ico||TYPES[k].mid)}" alt="">`:`<i class="sw-${k}"></i>`}<span><b>＋ ${TYPES[k].name}</b><small>${k==="cam"?`全景 ${c.pano}／車牌 ${c.plate}／球型 ${c.ball}`:`目前 ${c[k]}`}</small></span></button>`).join("")}
     </div>
     ${kitHtml(d)}
-    ${IN_ARTIFACT?"":`<div class="row" style="margin-top:8px;gap:6px;align-items:center"><label class="btn">📷 拍設備照片（自動配對）<input type="file" accept="image/*" capture="environment" data-photoauto hidden></label><span class="hint" style="margin:0">站在桿下或機箱旁拍，照片會依 GPS 掛到最近的設備</span></div>`}
+    ${IN_ARTIFACT?"":`<div class="row" style="margin-top:8px;gap:6px;align-items:center"><label class="btn">拍設備照片（自動配對）<input type="file" accept="image/*" capture="environment" data-photoauto hidden></label></div>`}
     <!-- kani 2026-12-02: 拍攝方式 for new cameras + extra landmarks (中華桿、路燈桿、台電桿、民宅) -->
     <div class="add-opts">
       <div class="row"><span style="font-size:13px;font-weight:700">其他元件</span>
         <div class="extras">${EXTRA_TYPES.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(ICON_MID[k]||TYPES[k].ico||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}${RANGE_NAMES.map(n=>`<button type="button" data-add="range" data-rk="${n}"><img src="${icoU(RANGES[n].mid)}" alt="">＋${n}<small>目前 ${(d.devices||[]).filter(x=>x.type==="range"&&x.rk===n).length}</small></button>`).join("")}<button type="button" data-add="label"><span class="txt-ico">T</span>＋文字<small>目前 ${c.label||0}</small></button>${EXTRA_TYPES2.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(TYPES[k].ico||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}</div></div>
       ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增機箱、攝影機、介面箱時用 GPS 定位（站在設備旁按）；其他元件只是圖示，直接拖到位置</label>`}
     </div>
-    <p class="hint" style="margin:8px 0 0">新增的設備會直接放到配置圖上，到「🗺️ 圖面」拖到正確位置。</p>
   </section>
 
-  <section class="card" id="sec4" data-pane="dev"><h3><span class="step">4</span>已加設備</h3>
+  <section class="card" id="sec4" data-pane="dev"><h3>已加設備</h3>
     <div class="devs">${devHtml}</div>
-    ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">📦 下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
+    ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
   </section>
 
   ${fieldPaneHtml(d)}
 
-  <section class="card" id="secSketch" data-pane="sketch"><h3><span class="step">📝</span>手寫匯入</h3><p class="hint" style="margin:0 0 6px">① 拍手寫草圖或選相簿 → ② 按「📍 兩點對位」，先在手寫圖點 2 點、再到下方配置圖點對應的 2 點 → ③ 照著半透明草圖把元件拖到圖上（道路照原本方式產生，之後照常改圖）。照片只存這台裝置。</p><div id="skBar">${sketchBarHtml(d)}</div></section>
-  <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px"><span class="step">5</span>配置圖預覽<button class="btn small" type="button" data-svopen style="margin-left:auto;min-height:32px">📄 會勘記錄</button><button class="btn small ghost" type="button" id="btnHelp" style="min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
-    <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">📷 截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
+  <section class="card" id="secSketch" data-pane="sketch"><h3>手寫匯入</h3><p class="hint" style="margin:0 0 6px">① 拍手寫草圖或選相簿 → ② 按「兩點對位」，先在手寫圖點 2 點、再到下方配置圖點對應的 2 點 → ③ 照著半透明草圖把元件拖到圖上（道路照原本方式產生，之後照常改圖）。照片只存這台裝置。</p><div id="skBar">${sketchBarHtml(d)}</div></section>
+  <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px">配置圖預覽<button class="btn small" type="button" data-svopen style="margin-left:auto;min-height:32px">會勘記錄</button><button class="btn small ghost" type="button" id="btnHelp" style="min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
+    <div class="row zoombar" style="margin-bottom:6px;gap:6px;font-size:12px;color:var(--muted)"><span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><span>放大：</span><div class="seg" role="group" aria-label="預覽放大">${[1,2,3].map(z=>`<button type="button" data-zoom="${z}" class="${(state.zoom||1)===z?"on":""}">${z}×</button>`).join("")}</div></span>${IN_ARTIFACT?"":`<span style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:2px"><span>底圖：</span><div class="seg" role="group" aria-label="國土測繪底圖">${[["","關閉"],["EMAP","電子地圖"],["PHOTO2","正射影像"]].map(([v,t])=>`<button type="button" data-automap="${v}" class="${autoMapOf(d)===v?"on":""}">${t}</button>`).join("")}</div></span>`}<button class="btn small" type="button" id="btnMapShot" style="min-height:32px" title="把目前圖面上的底圖（路形圖／電子地圖／正射影像）存成圖片">截圖底圖</button>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<button class="btn small ghost" type="button" id="btnMapDel" style="min-height:32px">移除截圖</button>`:""}</div>
     <div id="roadWarn">${roadWarnHtml(d)}</div>
-    ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成第 1 步定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
+    ${IN_ARTIFACT?"":`<div>${(state.mapMem[d.id]||(d.map&&d.map.url))?`<p class="hint" style="margin:4px 0 0">目前用的是你放的截圖；移除截圖後就會改用國土測繪底圖。</p>`:!hasCoord(d)&&autoMapOf(d)?`<p class="hint" style="margin:4px 0 0">先完成定位，就會自動貼上。</p>`:state.nlscErr&&autoMapOf(d)?`<p class="msg err" style="margin:4px 0 0">${esc(state.nlscErr)}</p>`:""}</div>`}
     <div id="skMini">${skMiniHtml(d)}</div>
     ${dragPalHtml()}
     <div class="paper${state.panMap?" panning":""}${state.skAdj===d.id||(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)?" skadj":""}${state.skLn&&state.skLn.site===d.id?" skln":""}" id="paper" data-zoom="${state.zoom||1}">${paperHtml(d)}</div>
@@ -1410,18 +1503,18 @@ function renderEditor(){
     <div id="panBox">${panHtml(d)}</div>
     <div class="mapctl">   <!-- kani 2026-12-11: 拖底圖 above 比例尺, everything tighter so the 圖面 tab fits one screen -->
     <div class="mrow"><label for="f-scale">比例尺 <b id="scaleLab">${scaleOf(d)} 公尺</b></label>
-      <button class="btn small${state.scaleOn?" primary":""}" type="button" id="btnScaleLock" aria-pressed="${!!state.scaleOn}" title="比例尺＝圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大">${state.scaleOn?"🔓 調整中（按此鎖住）":"🔒 調整"}</button></div>
+      <button class="btn small${state.scaleOn?" primary":""}" type="button" id="btnScaleLock" aria-pressed="${!!state.scaleOn}" title="比例尺＝圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大">${state.scaleOn?"調整中（按此鎖住）":"調整"}</button></div>
       <input type="range" id="f-scale" style="width:100%;display:block" min="${SCALE_MIN}" max="${SCALE_MAX}" step="${SCALE_STEP}" value="${scaleOf(d)}" list="scaleTicks" aria-label="圖面比例尺" ${state.scaleOn?"":"disabled"}>
       <datalist id="scaleTicks">${[20,100,200,300,350].map(v=>`<option value="${v}" label="${v}"></option>`).join("")}</datalist>
       <div style="position:relative;height:12px;margin:0 17px 0 19px;font-size:10px;color:var(--muted)">${[20,100,200,300,350].map(v=>`<span style="position:absolute;left:${(v-SCALE_MIN)/(SCALE_MAX-SCALE_MIN)*100}%;transform:translateX(-50%);white-space:nowrap">${v}</span>`).join("")}</div></div>
     <div class="mrow"><label for="f-rot">方向 <b id="rotLab">${rotLabel(d)}</b></label>
-      <button class="btn small${state.rotOn?" primary":""}" type="button" id="btnRotLock" aria-pressed="${!!state.rotOn}" title="只轉底圖：道路、國土測繪圖和指北針；設備、文字位置不動">${state.rotOn?"🔓 調整中（按此鎖住）":"🔒 調整"}</button></div>
+      <button class="btn small${state.rotOn?" primary":""}" type="button" id="btnRotLock" aria-pressed="${!!state.rotOn}" title="只轉底圖：道路、國土測繪圖和指北針；設備、文字位置不動">${state.rotOn?"調整中（按此鎖住）":"調整"}</button></div>
       <div class="mrow" style="margin-top:2px"><input type="range" id="f-rot" style="flex:1;min-width:120px;width:auto" min="0" max="359" step="1" value="${rotOf(d)}" aria-label="圖面方向（順時針度數）" ${state.rotOn?"":"disabled"}><button class="btn small" type="button" data-maprot="-90" ${state.rotOn?"":"disabled"}>↺90°</button><button class="btn small" type="button" data-maprot="90" ${state.rotOn?"":"disabled"}>↻90°</button><button class="btn small ghost" type="button" data-maprot="reset" ${state.rotOn?"":"disabled"}>回正北</button></div>
     </div>
     <div id="adj">${adjHtml(d)}</div>
     <div class="row" style="margin-top:8px;gap:6px">
       <button class="btn small primary" type="button" id="btnVsd">下載 Visio 配置圖</button>
-      <button class="btn small" type="button" id="btnPng">🖼️ 另存成圖片</button>
+      <button class="btn small" type="button" id="btnPng">另存成圖片</button>
     </div>
   </section>
 
@@ -1435,7 +1528,7 @@ function renderEditor(){
 function addrResHtml(K){ K=K||"addrRes"; const r=state[K]; if(!r) return "";
   if(r.busy) return `<p class="hint" style="margin:4px 0">搜尋中…${r.step?esc(r.step):""}</p>`;
   if(r.err) return `<p class="msg err" style="margin:4px 0">${esc(r.err)}</p>`;
-  return `<p class="hint" style="margin:4px 0">${r.note?esc(r.note)+"；":""}點一下要用的結果：</p><div style="display:flex;flex-direction:column;gap:4px">${r.list.map((x,i)=>`<button type="button" class="btn small" style="text-align:left;justify-content:flex-start;white-space:normal" ${K==="addrRes"?"data-addrpick":"data-fxpick"}="${i}">📍 ${esc(x.label)}</button>`).join("")}</div>`; }
+  return `<p class="hint" style="margin:4px 0">${r.note?esc(r.note)+"；":""}點一下要用的結果：</p><div style="display:flex;flex-direction:column;gap:4px">${r.list.map((x,i)=>`<button type="button" class="btn small" style="text-align:left;justify-content:flex-start;white-space:normal" ${K==="addrRes"?"data-addrpick":"data-fxpick"}="${i}">${esc(x.label)}</button>`).join("")}</div>`; }
 const fullHalf=t=>String(t||"").replace(/[\uFF10-\uFF19]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s+/g," ").trim();
 /* kani 2026-12-09 (定位搜尋很慢): each request now gives up after 8 s, a new search cancels the old one,
    answers are remembered (same address again = instant), and 台→臺 is applied first so fewer retries are needed */
@@ -2534,7 +2627,7 @@ function openBatch(){
   const q=state.q.trim().toLowerCase(), shown=filterSites(state.sites.filter(s=>!q||[s.name,s.district,s.village,s.boxNo,s.address].join(" ").toLowerCase().includes(q)));
   let dlg=$("#bxDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
   dlg=document.createElement("dialog"); dlg.id="bxDlg"; dlg.className="dev-dlg";
-  dlg.innerHTML=`<h3 style="margin:0 0 4px">📦 選取路口匯出</h3><p class="hint" style="margin:0">預設勾選目前清單顯示的 ${shown.length} 個路口（跟著搜尋與篩選）。</p>
+  dlg.innerHTML=`<h3 style="margin:0 0 4px">選取路口匯出</h3><p class="hint" style="margin:0">預設勾選目前清單顯示的 ${shown.length} 個路口（跟著搜尋與篩選）。</p>
     <div class="row" style="gap:6px;margin-top:6px"><button class="btn small" type="button" data-bx="all">全選</button><button class="btn small" type="button" data-bx="none">全不選</button></div>
     <ul class="bx-list">${state.sites.map(s=>`<li><label><input type="checkbox" value="${esc(s.id)}" ${shown.includes(s)?"checked":""}> ${esc(s.name||"未命名路口")} <small class="hint" style="margin:0">${esc([s.boxNo,s.district,s.village].filter(Boolean).join(" "))}</small></label></li>`).join("")}</ul>
     <div class="seg" role="group" aria-label="格式"><button type="button" data-bxf="png" class="on">PNG 圖片</button><button type="button" data-bxf="vsd">Visio</button><button type="button" data-bxf="both">兩種都要</button></div>
@@ -2774,7 +2867,7 @@ async function preloadAll(btn){
   if(!todo.length) return toast("清單裡沒有已有座標的路口可以預載（Excel 匯入時填 Y北緯、x東經就能預載）");
   const label0=btn.textContent; btn.dataset.busy=1; btn.disabled=true;
   let ok=0, bad=0, k=0, filled=0;
-  for(const s of todo){ k++; btn.textContent=`📶 預載中 ${k}/${todo.length}：${s.name||"路口"}…`;
+  for(const s of todo){ k++; btn.textContent=`預載中 ${k}/${todo.length}：${s.name||"路口"}…`;
     let good=true; const b=geomBase(s);
     try{ await waysAround(b.lat,b.lng); }catch(e){ good=false; }
     try{ await roadGeomForExport(s); await loadRefs(s); }catch(e){}   // 桿子參考點也先存進手機
@@ -2791,7 +2884,7 @@ async function preloadAll(btn){
   if(filled&&!state.db) lsSave();
   if(filled) renderList();
   btn.textContent=label0; btn.disabled=false; delete btn.dataset.busy;
-  toast(`📶 預載完成：${ok} 個路口${bad?`，${bad} 個道路資料沒抓到（可再按一次）`:""}${filled?`；補上 ${filled} 個路口的區里／門牌`:""}`);
+  toast(`預載完成：${ok} 個路口${bad?`，${bad} 個道路資料沒抓到（可再按一次）`:""}${filled?`；補上 ${filled} 個路口的區里／門牌`:""}`);
 }
 { const pb=document.getElementById("btnPreload"); if(pb&&IN_ARTIFACT) pb.hidden=true; }
 /* keep the ways that come within r metres of the point (same rule as Overpass "around") */
@@ -2852,11 +2945,11 @@ async function fetchGeom(site){
 function roadWarnHtml(d){
   if(IN_ARTIFACT||!d||!hasCoord(d)||d.blankBase) return "";
   const g=geomMem[geomKey(d)], hasGeom=!!(g&&g.ways&&g.ways.length);
-  if(roadRun.has(d.id)) return `<p class="msg" style="margin:4px 0 0">🔎 正在依座標查詢實際道路與路型…</p>`;
+  if(roadRun.has(d.id)) return `<p class="msg" style="margin:4px 0 0">正在依座標查詢實際道路與路型…</p>`;
   if(d.roadAuto&&hasGeom) return "";
   const err=state.roadMsg&&state.roadMsg.kind==="err"?state.roadMsg.text:"";
   const what=!d.roadAuto&&!hasGeom?"還沒查到實際道路，圖上是<b>示意十字路口</b>":!d.roadAuto?"路型還沒判斷（圖上道路線是實際的）":g&&g.pending?"實際道路線讀取中…":"實際道路線沒讀到，圖上是示意路型";
-  return `<p class="msg warn" style="margin:4px 0 0">⚠️ ${what}。${err?esc(err)+" ":""}<button type="button" class="btn small" id="btnRoadAuto2" style="min-height:30px;margin-left:4px">🔄 重新查詢路型</button></p>`;
+  return `<p class="msg warn" style="margin:4px 0 0">⚠️ ${what}。${err?esc(err)+" ":""}<button type="button" class="btn small" id="btnRoadAuto2" style="min-height:30px;margin-left:4px">重新查詢路型</button></p>`;
 }
 /* ---------- kani 2026-12-17：附近桿子參考點（台電電桿＋路燈開放資料，另加 OpenStreetMap 號誌／路燈） ----------
    開放資料由 GitHub 每月切成 1 公里方格小檔（refpts/），只讀定位點附近的 1～4 格；只畫在預覽圖上（不進 Visio／PNG），點一下可帶入自動畫 */
@@ -2906,7 +2999,7 @@ function refBoxHtml(d){
   if(!r||state.refOff||d.refHide) return head;
   const [nm]=REF_KIND[r.k]||REF_KIND.t;
   return head+`<div class="msg" style="margin:4px 0 0;display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b>${esc(nm)}</b>${r.no?` 編號 <span class="mono">${esc(r.no)}</span>`:"（沒有編號）"}<small class="hint" style="margin:0">${esc(r.src)}，距路口 ${Math.round(Math.hypot(r.e,r.n))} m</small>
-    <button type="button" class="btn small primary" id="refUse">✏️ 帶入自動畫</button><button type="button" class="btn small ghost" id="refClose">關閉</button></div>`;
+    <button type="button" class="btn small primary" id="refUse">帶入自動畫</button><button type="button" class="btn small ghost" id="refClose">關閉</button></div>`;
 }
 /* returns the cached road lines now (or null) and fetches them in the background once */
 function roadGeomFor(site, onReady){
@@ -3059,7 +3152,7 @@ async function autoRoads(site, own){   // own＝呼叫的人自己會存檔
   roadRun.delete(id); site=liveSite(site); if(!site) return;
   if(err){
     const why={offline:"手機目前沒有網路",timeout:"地圖伺服器回應太慢（逾時）",busy:"地圖伺服器忙線中",network:"連不到地圖伺服器"}[err.kind]||"連不到地圖伺服器";
-    say({kind:"err",text:IN_ARTIFACT?"Claude 內的頁面連不到地圖資料，無法自動判斷路型。請用手機 GPS 版（會自動判斷），或在下方手動調整。":`自動判斷失敗：${why}。請按「🔄 重新自動判斷」再試一次；還是不行就在下方手動調整路型。`});
+    say({kind:"err",text:IN_ARTIFACT?"Claude 內的頁面連不到地圖資料，無法自動判斷路型。請用手機 GPS 版（會自動判斷），或在下方手動調整。":`自動判斷失敗：${why}。請按「重新自動判斷」再試一次；還是不行就在下方手動調整路型。`});
   }
   else if(!r) say({kind:"err",text:"定位點附近 90 公尺內找不到路口資料（可能 GPS 誤差太大，或地圖上沒有這條路）。請站到路口旁重新定位，或在下方手動調整路型。"});
   else{
@@ -3141,7 +3234,7 @@ function locateDevice(site, dev, quiet){
     const bx0=(s.devices||[]).find(x=>x.type==="box"); if(bx0&&bx0!==v&&bx0.llFrom==="drag") v.boxFix=1; else delete v.boxFix;   // kani 2026-12-04
     const c=cornerFromOffset(offsetM(s,v)); if(c) v.corner=c;
     saveLive(s); const here=state.draft===s; if(here) renderCalm();
-    toast(`${here?"":`「${s.name||"未命名路口"}」的 `}${devLabel(s,v)} 已定位（誤差約 ${fix.accuracy} 公尺${fix.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次「📍 定位此設備」，或直接拖到正確位置":""}）`);
+    toast(`${here?"":`「${s.name||"未命名路口"}」的 `}${devLabel(s,v)} 已定位（誤差約 ${fix.accuracy} 公尺${fix.accuracy>GPS_WARN_M?"，偏大，建議到空曠處再按一次「定位此設備」，或直接拖到正確位置":""}）`);
   }, msg=>{ const [s]=stop(); if(s&&state.draft===s) renderEditor(); if(!quiet||!IN_ARTIFACT) toast(msg); });
 }
 
@@ -3160,7 +3253,7 @@ async function compassHeading(ask, ms){
 }
 async function setCompass(ids){
   const d=state.draft; if(!d) return; const cams=d.devices.filter(x=>x.type==="cam"&&ids.includes(x.id)); if(!cams.length) return;
-  toast("🧭 手機上緣對準鏡頭要拍的方向，拿穩 1 秒…");
+  toast("手機上緣對準鏡頭要拍的方向，拿穩 1 秒…");
   try{ const h=await compassHeading(true,1200); if(state.draft!==d) return;
     cams.forEach(c=>{ c.hdg=h; delete c.rot; d.devices.forEach(r=>{ if(r.type==="range"&&r.auto&&r.cam===c.id) delete r.rot; }); });
     scheduleSave(); refreshEditorBits(); refreshDevDialog(); toast(`已設定鏡頭方向 ${h}°（${["北","東北","東","東南","南","西南","西","西北"][Math.round(h/45)%8]}）`); }
@@ -3190,7 +3283,7 @@ function carryPhotos(from,to){ if(!to||from===to) return; const add=photoIds(fro
   if(from.photoMeta) to.photoMeta=Object.assign({},to.photoMeta&&typeof to.photoMeta==="object"?to.photoMeta:{},from.photoMeta); }
 async function photoAuto(files){
   const d=state.draft; if(!d||!files||!files.length) return;
-  toast("📷 照片處理中，正在比對位置…");
+  toast("照片處理中，正在比對位置…");
   let fix=null, hdg=null; try{ fix=await fixNow(); }catch(e){}
   try{ hdg=await compassHeading(false,500); }catch(e){}
   let dev=null, m=null;
@@ -3200,7 +3293,7 @@ async function photoAuto(files){
   if(s.n){ if(state.draft===s.site) renderEditor(); toast(`已把 ${s.n} 張照片掛到「${devLabel(s.site,s.dev)}」（距離約 ${Math.round(m)} 公尺）`); }
 }
 document.addEventListener("change", e=>{ const t=e.target; if(t&&t.dataset&&t.dataset.photoauto!==undefined){ photoAuto([...(t.files||[])]); t.value=""; } });
-/* ---------- kani 2026-12-17 v106（測試版）：第四分頁「📷 現場」— 附掛位置一次填完（地點、種類、編號、設備、數量、定位、拍照定方向） ---------- */
+/* ---------- kani 2026-12-17 v106（測試版）：第四分頁「現場」— 附掛位置一次填完（地點、種類、編號、設備、數量、定位、拍照定方向） ---------- */
 const MOUNTS=["中華桿","路燈桿","台電桿","引電桿","號誌桿","其他桿","民宅","機關","建物外牆","其他"];
 const MOUNT_GLYPH={"引電桿":"引"};
 const MOUNT_MID={"中華桿":"37","路燈桿":"13","台電桿":"12","引電桿":"13","號誌桿":"68","民宅":"73","機關":"73","建物外牆":"73","其他":"73"};   // kani 2026-12-17：民宅、機關、外牆等先都用圖示庫「民宅」虛線方格   // 圖示庫裡現成的元件
@@ -3221,26 +3314,26 @@ function fieldPaneHtml(d){
   const qRow=([k,lab,type])=>{ const n=fxQ(fx,k), mid=type==="cam"?camMid(k==="plate"?"車牌":k==="ball"?"球型":"全景"):(ICON_MID[type]||(TYPES[type]||{}).mid);
     return `<div class="add sm qty">${mid?`<img class="ico" src="${icoU(mid)}" alt="">`:""}<b>${esc(lab)}</b><div class="stepper" role="group" aria-label="${esc(lab)} 數量"><button type="button" data-fxq="${k}" data-s="-1" aria-label="減少" ${n?"":"disabled"}>−</button><span>${n}</span><button type="button" data-fxq="${k}" data-s="1" aria-label="增加" ${n>=FX_MAXQ?"disabled":""}>＋</button></div></div>`; };
   const shotRow=([key,lab])=>{ const s=fx.shots[key]||{}, n=(s.urls||[]).length, cam=key!=="gen";
-    return `<div class="fx-shot"><div><b>${esc(lab)}</b>${cam?`<small>${s.hdg!=null?"🧭 方向 "+hdgTxt(s.hdg):"還沒定方向（會先朝向路口）"}</small>`:""}</div>
+    return `<div class="fx-shot"><div><b>${esc(lab)}</b>${cam?`<small>${s.hdg!=null?"方向 "+hdgTxt(s.hdg):"還沒定方向（會先朝向路口）"}</small>`:""}</div>
       <div class="photos">${(s.urls||[]).map(u=>`<span class="ph"><img src="${esc(u)}" alt=""></span>`).join("")}
-      ${gps?`<label class="btn small" data-fxshotbtn="${esc(key)}">📷 拍照${cam?"定方向":""}<input type="file" accept="image/*" capture="environment" data-fxshot="${esc(key)}" hidden></label>`:""}<label class="btn small ghost">🖼️ 相簿<input type="file" accept="image/*" multiple data-fxshot="${esc(key)}" data-nohdg hidden></label>${n?`<button type="button" class="btn small ghost" data-fxshotclr="${esc(key)}">清除</button>`:""}</div></div>`; };
+      ${gps?`<label class="btn small" data-fxshotbtn="${esc(key)}">拍照${cam?"定方向":""}<input type="file" accept="image/*" capture="environment" data-fxshot="${esc(key)}" hidden></label>`:""}<label class="btn small ghost">相簿<input type="file" accept="image/*" multiple data-fxshot="${esc(key)}" data-nohdg hidden></label>${n?`<button type="button" class="btn small ghost" data-fxshotclr="${esc(key)}">清除</button>`:""}</div></div>`; };
   const groups=fxGroups(d).map(([no,list])=>{
     const mt=(list.find(x=>x.mount)||{}).mount||"", place=(list.find(x=>x.place)||{}).place||"", loc=list.filter(isGpsDev), located=loc.length&&loc.every(hasCoord);
     const cnt={}; list.forEach(x=>{ const n=x.type==="cam"?(x.kind||"全景")+"攝影機":TYPES[x.type].name; cnt[n]=(cnt[n]||0)+qtyOf(x); });
     const photos=list.reduce((a,x)=>a+photoIds(x).length,0), cams=list.filter(x=>x.type==="cam");
     return `<div class="fx-g" data-fxgedit="${esc(no)}" title="點一下編輯"><div class="row" style="gap:6px;align-items:baseline;flex-wrap:wrap"><b>${esc(no)}</b><select data-fxgmount="${esc(no)}" aria-label="附掛種類">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${m===mt?"selected":""}>${m||"（未指定種類）"}</option>`).join("")}</select>${place?`<small>${esc(place)}</small>`:""}</div>
-      <small>${Object.entries(cnt).map(([k,v])=>esc(k)+"×"+v).join("、")}｜${loc.length?(located?"📍 已定位":"⚠ 還沒定位"):"（圖示元件，不需定位）"}｜📷 ${photos} 張</small>
-      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="btn small primary" data-fxgopen="${esc(no)}">✏️ 編輯</button>${gps&&loc.length?`<button type="button" class="btn small" data-fxggps="${esc(no)}">📍 ${located?"重新定位":"定位"}這個位置</button>`:""}
-      ${gps?cams.map(c=>`<label class="btn small ghost" data-fxcambtn="${esc(c.id)}">🧭📷 ${esc(devLabel(d,c))}${hasHdg(c)?" "+Math.round(+c.hdg)+"°":""}<input type="file" accept="image/*" capture="environment" data-fxcamshot="${esc(c.id)}" hidden></label>`).join(""):""}</div></div>`; }).join("");
+      <small>${Object.entries(cnt).map(([k,v])=>esc(k)+"×"+v).join("、")}｜${loc.length?(located?"已定位":"⚠ 還沒定位"):"（圖示元件，不需定位）"}｜照片 ${photos} 張</small>
+      <div class="row" style="gap:6px;margin-top:6px;flex-wrap:wrap"><button type="button" class="btn small primary" data-fxgopen="${esc(no)}">編輯</button>${gps&&loc.length?`<button type="button" class="btn small" data-fxggps="${esc(no)}">${located?"重新定位":"定位"}這個位置</button>`:""}
+      ${gps?cams.map(c=>`<label class="btn small ghost" data-fxcambtn="${esc(c.id)}">拍照定方向 ${esc(devLabel(d,c))}${hasHdg(c)?" "+Math.round(+c.hdg)+"°":""}<input type="file" accept="image/*" capture="environment" data-fxcamshot="${esc(c.id)}" hidden></label>`).join(""):""}</div></div>`; }).join("");
   const devRows=FX_DEVS.filter(([k])=>fxQ(fx,k)>0).map(([k,lab])=>`<li><span class="fx-k">${esc(lab)}</span><span class="fx-v"><span class="stepper" role="group" aria-label="${esc(lab)} 數量"><button type="button" data-fxq="${k}" data-s="-1" aria-label="減少">−</button><span>${fxQ(fx,k)}</span><button type="button" data-fxq="${k}" data-s="1" aria-label="增加" ${fxQ(fx,k)>=FX_MAXQ?"disabled":""}>＋</button></span><button type="button" class="btn small ghost" data-fxq="${k}" data-s="-99" aria-label="移除">✕</button></span></li>`).join("");
   const shotLi=([key,lab])=>{ const s=fx.shots[key]||{}, n=(s.urls||[]).length, cam=key!=="gen";
-    return `<li><span class="fx-k">${esc(lab)}${cam?`<small>${s.hdg!=null?"🧭 "+hdgTxt(s.hdg):"未定方向（先朝路口）"}</small>`:""}</span><span class="fx-v">${(s.urls||[]).map(u=>`<span class="ph"><img src="${esc(u)}" alt=""></span>`).join("")}${gps?`<label class="btn small" data-fxshotbtn="${esc(key)}">📷${cam?" 拍照定方向":" 拍照"}<input type="file" accept="image/*" capture="environment" data-fxshot="${esc(key)}" hidden></label>`:""}<label class="btn small ghost">🖼️<input type="file" accept="image/*" multiple data-fxshot="${esc(key)}" data-nohdg hidden></label>${n?`<button type="button" class="btn small ghost" data-fxshotclr="${esc(key)}" aria-label="清除照片">✕</button>`:""}</span></li>`; };
-  return `<section class="card" id="secField" data-pane="field"><h3><span class="step">＋</span>現場新增附掛位置</h3>
-    <div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button type="button" class="btn small ghost" data-fxtpl>📥 下載清單範本</button><label class="btn small">📤 匯入清單（Excel）<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-fximport hidden></label><span class="hint" style="margin:0">攝影機一支一列（其他設備數量填同一列），同編號合成一個位置</span></div>
+    return `<li><span class="fx-k">${esc(lab)}${cam?`<small>${s.hdg!=null?""+hdgTxt(s.hdg):"未定方向（先朝路口）"}</small>`:""}</span><span class="fx-v">${(s.urls||[]).map(u=>`<span class="ph"><img src="${esc(u)}" alt=""></span>`).join("")}${gps?`<label class="btn small" data-fxshotbtn="${esc(key)}">${cam?"拍照定方向":"拍照"}<input type="file" accept="image/*" capture="environment" data-fxshot="${esc(key)}" hidden></label>`:""}<label class="btn small ghost">相簿<input type="file" accept="image/*" multiple data-fxshot="${esc(key)}" data-nohdg hidden></label>${n?`<button type="button" class="btn small ghost" data-fxshotclr="${esc(key)}" aria-label="清除照片">✕</button>`:""}</span></li>`; };
+  return `<section class="card" id="secField" data-pane="field"><h3>現場新增附掛位置</h3>
+    <div class="row" style="gap:6px;flex-wrap:wrap;margin:-4px 0 8px"><button type="button" class="btn small ghost" data-fxtpl>下載清單範本</button><label class="btn small">匯入清單（Excel）<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-fximport hidden></label></div>
     <ol class="fx-list">
-      <li><span class="fx-k">① 定位</span><span class="fx-v"><span class="fx-fix">${esc(fixTxt)}</span>${gps?`<button type="button" class="btn small primary" data-fxgps ${fx.locating?"disabled":""}>📍 GPS</button>`:""}${fx.fix?`<button type="button" class="btn small ghost" data-fxfixclr aria-label="清除座標">✕</button>`:""}</span></li>
+      <li><span class="fx-k">① 定位</span><span class="fx-v"><span class="fx-fix">${esc(fixTxt)}</span>${gps?`<button type="button" class="btn small primary" data-fxgps ${fx.locating?"disabled":""}>GPS</button>`:""}${fx.fix?`<button type="button" class="btn small ghost" data-fxfixclr aria-label="清除座標">✕</button>`:""}</span></li>
       <li><label class="fx-k" for="fx-paste">　 貼座標</label><span class="fx-v"><input id="fx-paste" data-fx="paste" value="${esc(fx.paste)}" maxlength="300" placeholder="座標或 Google 地圖網址"><button type="button" class="btn small" data-fxpaste>套用</button></span></li>
-      <li><label class="fx-k" for="fx-addr">　 地址</label><span class="fx-v"><input id="fx-addr" data-fx="addr" value="${esc(fx.addr)}" maxlength="100" autocomplete="off" placeholder="GPS 後自動帶推估門牌"><button type="button" class="btn small" data-fxaddr title="用地址找座標">🔍</button></span></li>
+      <li><label class="fx-k" for="fx-addr">　 地址</label><span class="fx-v"><input id="fx-addr" data-fx="addr" value="${esc(fx.addr)}" maxlength="100" autocomplete="off" placeholder="GPS 後自動帶推估門牌"><button type="button" class="btn small" data-fxaddr title="用地址找座標">找座標</button></span></li>
       <li style="display:block;padding-top:0"><div id="fxAddrRes">${addrResHtml("fxAddrRes")}</div></li>
       <li><label class="fx-k" for="fx-place">　 相關敘述</label><span class="fx-v"><input id="fx-place" data-fx="place" value="${esc(fx.place)}" maxlength="100" autocomplete="off" placeholder="例：中正路100號旁路燈桿（空白自動產生）"></span></li>
       ${fx.fix?"":`<li><label class="fx-k" for="fx-corner">　 沒定位時放</label><span class="fx-v"><select id="fx-corner" data-fx="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${fx.corner===k?"selected":""}>${v}</option>`).join("")}</select></span></li>`}
@@ -3258,9 +3351,9 @@ function fieldPaneHtml(d){
     ${fx.msg?`<p class="msg ${fx.msg.kind}" style="margin:8px 0 0">${esc(fx.msg.text)}</p>`:""}
     <div class="row" style="margin-top:12px;gap:6px;justify-content:space-between"><button type="button" class="btn small ghost" data-fxreset>清空重填</button><button type="button" class="btn primary" data-fxadd ${fx.adding?"disabled":""}>${fx.adding?"加入中…":"✅ 加入清單"}</button></div>
   </section>
-  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">📏 比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：按生成圖面時依設備位置調整）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn" data-svopen style="margin-left:auto">📄 會勘記錄</button><button type="button" class="btn primary" data-fxgo>🗺️ 生成圖面</button></div></section>
-  <section class="card" id="secField2" data-pane="field"><h3><span class="step">📋</span>已建立的附掛位置</h3>
-    ${groups?`<p class="hint" style="margin:0 0 2px">點一下任一個位置（或「✏️ 編輯」）會跳出視窗，可以隨時改種類、編號、地址、敘述和設備。</p>`+groups:`<p class="hint" style="margin:0">還沒有。設備填了「桿號／編號」就會出現在這裡。</p>`}
+  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：按生成圖面時依設備位置調整）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn" data-svopen style="margin-left:auto">會勘記錄</button><button type="button" class="btn primary" data-fxgo>生成圖面</button></div></section>
+  <section class="card" id="secField2" data-pane="field"><h3>已建立的附掛位置</h3>
+    ${groups?`<p class="hint" style="margin:0 0 2px">點一下任一個位置（或「編輯」）會跳出視窗，可以隨時改種類、編號、地址、敘述和設備。</p>`+groups:`<p class="hint" style="margin:0">還沒有。設備填了「桿號／編號」就會出現在這裡。</p>`}
   </section>`;
 }
 /* 有座標、地址空白時，自動帶入推估門牌（同一個 Nominatim 查詢，失敗就讓使用者自己填） */
@@ -3299,7 +3392,7 @@ function fxAutoScale(d){
   const want=Math.min(SCALE_MAX,Math.max(FX_SCALE_MIN,Math.ceil(far*5*1.1/SCALE_STEP)*SCALE_STEP));
   if(want!==scaleOf(d)){ d.scaleM=want; return want; } return null;
 }
-/* kani 2026-12-17：全部填完按「🗺️ 生成圖面」一次做完：主機帶入區里門牌、查路型、比例尺自動，然後切到圖面 */
+/* kani 2026-12-17：全部填完按「生成圖面」一次做完：主機帶入區里門牌、查路型、比例尺自動，然後切到圖面 */
 /* kani 2026-12-17「路型有問題」：路口座標是自動畫帶入的（不是在資料分頁自己定位的）→ 用所有已定位設備的中心點查路型，
    不再只用第一個設備（第一個設備若在路段中間或離路口遠，會查到別的路口或判斷成直路） */
 function fxSiteFromDevs(d){
@@ -3314,7 +3407,7 @@ function fxSiteFromDevs(d){
   d.lat=lat; d.lng=lng; d.fxLL=[lat,lng]; delete d.center; delete d.arms; delete d.roadAuto; return true;
 }
 /* kani 2026-12-17「生成圖面要快一點」：一拿到座標就在背景先抓周邊道路（Overpass，跟定位／門牌查詢不同伺服器，等定位完成後才開始，不拖慢定位），
-   按「🗺️ 生成圖面」時路型與道路線幾乎是現成的 */
+   按「生成圖面」時路型與道路線幾乎是現成的 */
 function fxPrefetch(fix){ if(IN_ARTIFACT||!fix||!hasCoord(fix)||navigator.onLine===false) return; setTimeout(()=>{ try{ waysAround(+fix.lat,+fix.lng).catch(()=>{}); }catch(e){} },300); }
 /* kani 2026-12-18：元件自動吸附參考桿 — 桿號跟台電桿號一樣就直接用那支桿的座標；
    不然找同類、GPS 誤差範圍內（8～15 m）最近的一支。已手動拖過、用參考點帶入、或按過「取消吸附」的不動 */
@@ -3348,7 +3441,7 @@ document.addEventListener("click", e=>{
 async function fxGenerate(d){
   if(!d) return;
   fxSiteFromDevs(d);
-  if(hasCoord(d)){ const ns=await fxSnapRefs(d); if(state.draft!==d) return; if(ns){ fxSiteFromDevs(d); setTimeout(()=>toast(`📌 ${ns} 個附掛位置已吸附到附近的參考桿（附掛位置點一下可以取消）`),2600); } }
+  if(hasCoord(d)){ const ns=await fxSnapRefs(d); if(state.draft!==d) return; if(ns){ fxSiteFromDevs(d); setTimeout(()=>toast(`${ns} 個附掛位置已吸附到附近的參考桿（附掛位置點一下可以取消）`),2600); } }
   if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在④座標按 GPS 或貼座標"); setTab("map"); return; }
   const bx=(d.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx); else geoFill(d,d);
   d.refHide=1; state.refSel=null;   // kani 2026-12-18：出圖後沒點選帶入的參考點一律拿掉（勾「顯示附近桿子參考點」可再叫出來）   // kani 2026-12-18：出圖後把沒點到的電桿／路燈參考點拿掉（用過參考點才收；勾「顯示附近桿子參考點」可再叫出來）
@@ -3360,7 +3453,7 @@ async function fxImportFile(file){
   const d=state.draft; if(!d||!file) return;
   if(file.size>5*1024*1024) return toast("檔案太大（上限 5 MB）");
   try{ await needXlsx(); const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
-    const ws=fxFindSheet(wb); if(!ws) return toast("找不到自動畫清單（標題列要有「附掛位置種類」），請用「📥 下載清單範本」的格式");
+    const ws=fxFindSheet(wb); if(!ws) return toast("找不到自動畫清單（標題列要有「附掛位置種類」），請用「下載清單範本」的格式");
     const mg=fxMergeRows(sheetObjs(ws,IMP_FX_ALL).filter(o=>!String(o.site||"").startsWith(EXAMPLE_MARK)&&(o.mount||o.no)).slice(0,500)), rows=mg.rows.slice(0,200);
     if(state.draft!==d) return; let n=0, nd=0; const bad=mg.bad.slice();
     // kani 2026-12-17「我都要」：清單有好幾個路口名稱 → 跟目前路口同名（或空白）的加到這裡，其他名稱各自建立／加到同名路口，並在背景自動生成圖面
@@ -3378,7 +3471,7 @@ async function fxImportFile(file){
     scheduleSave(); fxRender();
     if(made.length) setTimeout(()=>toast(`另外建立／更新 ${made.length} 個路口（${made.map(x=>x.name).slice(0,3).join("、")}${made.length>3?"…":""}），背景自動生成圖面中`),1500);
     if(n&&hasCoord(d)&&mine.length){ fxGenerate(d); if(bad.length) setTimeout(()=>toast(`已匯入 ${n} 個附掛位置；略過 ${bad.length} 列（${bad.slice(0,2).join("、")}）`),2500); return; }   // kani 2026-12-17：匯入清單後直接自動生成圖面
-    toast(n?`已匯入 ${n} 個附掛位置、${nd} 個元件${bad.length?`；略過 ${bad.length} 列（${bad.slice(0,2).join("、")}）`:""}。清單沒有座標，定位後按「🗺️ 生成圖面」`:`沒有可匯入的列${bad.length?"："+bad.slice(0,3).join("、"):"（範例列會略過）"}`);
+    toast(n?`已匯入 ${n} 個附掛位置、${nd} 個元件${bad.length?`；略過 ${bad.length} 列（${bad.slice(0,2).join("、")}）`:""}。清單沒有座標，定位後按「生成圖面」`:`沒有可匯入的列${bad.length?"："+bad.slice(0,3).join("、"):"（範例列會略過）"}`);
   }catch(e){ toast("清單讀取失敗："+(e.message||e)); }
 }
 function fxRender(){ const y=window.scrollY, ae=document.activeElement, fid=ae&&ae.id&&ae.closest&&ae.closest("#secField")?ae.id:"", sel=fid&&ae.selectionStart!=null?[ae.selectionStart,ae.selectionEnd]:null;
@@ -3424,7 +3517,7 @@ async function fxAdd(){
   const firstLoc=devs.find(hasCoord); const cor=firstLoc?cornerFromOffset(offsetM(d,firstLoc)):null;
   devs.forEach(dv=>{ if(cor) dv.corner=cor; if(dv.type==="cam") syncCamRange(d,dv); });
   (d.devices||[]).forEach(r=>{ if(r.type==="range"&&r.auto&&devs.some(c=>c.id===r.cam)) r.corner=(devs.find(c=>c.id===r.cam)||{}).corner||r.corner; });
-  if(siteNew) state.coordMsg={kind:"ok",text:"已用第一個附掛位置的定位當作路口定位；按「🗺️ 生成圖面」時查路型"};
+  if(siteNew) state.coordMsg={kind:"ok",text:"已用第一個附掛位置的定位當作路口定位；按「生成圖面」時查路型"};
   const sc=null;   // kani 2026-12-17：填完再按「生成圖面」才查路型、調比例尺（不再每加一筆就跑）
   scheduleSave(); state.fx=fxNew(d.id,fx); state.fxAddrRes=null; fxRender();
   const nShots=Object.values(shots).reduce((a,x)=>a+((x&&x.files)||[]).length,0);
@@ -3441,7 +3534,7 @@ async function fxAdd(){
 }
 function fxLocateGroup(no){
   const d=state.draft; if(!d) return; const list=(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&isGpsDev(x)); if(!list.length) return;
-  toast("📍 定位中…");
+  toast("定位中…");
   gpsFix(f=>{ const s=liveSite(d); if(!s) return; const l=list.map(x=>liveDev(s,x)).filter(Boolean); if(!l.length) return;
     l.forEach(x=>{ x.lat=f.lat; x.lng=f.lng; x.acc=f.accuracy; delete x.pos; delete x.llFrom; delete x.gps0; delete x.llOrig; delete x.snapInfo; delete x.noSnap; });
     if(!hasCoord(s)){ s.lat=f.lat; s.lng=f.lng; s.fxLL=[+s.lat,+s.lng]; s.gpsAcc=f.accuracy; delete s.center; } fxPrefetch(f);
@@ -3529,7 +3622,7 @@ function openSurveyDlg(){
   let dlg=$("#svDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
   dlg=document.createElement("dialog"); dlg.id="svDlg"; dlg.className="dev-dlg";
   const nph=rows.reduce((a,r)=>a+r.photos.length,0);
-  dlg.innerHTML=`<h3 style="margin:0 0 8px">📄 ${SV_TITLE}</h3>
+  dlg.innerHTML=`<h3 style="margin:0 0 8px">${SV_TITLE}</h3>
     <div class="field"><label for="sv-name">路口名稱</label><input id="sv-name" maxlength="60" value="${esc(d.name||"")}"></div>
     <div class="field"><label for="sv-date">會勘日期</label><input id="sv-date" type="date" value="${esc(String(d.surveyDate||today()).slice(0,10))}"></div>
     <div class="field"><label for="sv-dept">所屬單位</label><input id="sv-dept" maxlength="60" value="${esc(d.dept||"")}"></div>
@@ -3666,13 +3759,13 @@ async function svPdf(info,rows,draw,pics){
 
 /* kani 2026-12-17：已加入的附掛位置／設備隨時可以編輯 — 點一下跳出浮動視窗 */
 const fxGrpDevs=(d,no)=>(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&x.type!=="range");
-function fxTile(d,dev){ return `<button type="button" class="dev dev-row" data-fxgdev="${esc(dev.id)}">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><small>${[dev.type==="cam"?esc(dev.kind||"全景"):"",hasCoord(dev)?"★":"",photoIds(dev).length?"📷"+photoIds(dev).length:""].filter(Boolean).join(" ")||"&nbsp;"}</small></button>`; }
+function fxTile(d,dev){ return `<button type="button" class="dev dev-row" data-fxgdev="${esc(dev.id)}">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`}<b>${esc(devLabel(d,dev))}</b><small>${[dev.type==="cam"?esc(dev.kind||"全景"):"",hasCoord(dev)?"★":"",photoIds(dev).length?"照片"+photoIds(dev).length:""].filter(Boolean).join(" ")||"&nbsp;"}</small></button>`; }
 function openFxGroupDialog(no,msg){
   const d=state.draft; if(!d) return; const list=fxGrpDevs(d,no); let dlg=$("#fxgDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); } if(!list.length) return;
   const g=k=>String((list.find(x=>x[k])||{})[k]||""), mt=g("mount"), loc=list.filter(isGpsDev), ll=loc.find(hasCoord), gps=!IN_ARTIFACT;
   dlg=document.createElement("dialog"); dlg.id="fxgDlg"; dlg.className="dev-dlg"; dlg.dataset.no=no;
   dlg.innerHTML=`<form method="dialog" data-nosubmit>
-    <h3 style="margin:0 0 4px">✏️ 附掛位置：${esc(no)}</h3>
+    <h3 style="margin:0 0 4px">附掛位置：${esc(no)}</h3>
     <p class="hint" style="margin:0 0 10px">改完按「完成」就會存檔，圖面跟著更新。點下面的設備可以再改單一設備（方向、照片、刪除）。</p>
     ${msg?`<p class="hint" style="margin:0 0 8px;color:var(--danger,#b3261e)">${esc(msg)}</p>`:""}
     <div class="grid">
@@ -3680,11 +3773,11 @@ function openFxGroupDialog(no,msg){
       <div class="field"><label for="fxg-no">編號（桿號／門牌／名稱）</label><input id="fxg-no" value="${esc(no)}" maxlength="30" autocomplete="off"></div>
       <div class="field"><label for="fxg-addr">地址</label><input id="fxg-addr" value="${esc(g("addr"))}" maxlength="100" autocomplete="off"></div>
       <div class="field"><label for="fxg-place">相關敘述</label><input id="fxg-place" value="${esc(g("place"))}" maxlength="100" autocomplete="off" placeholder="例：中正路100號旁路燈桿"></div>
-      <div class="field"><label>座標</label><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">${!loc.length?"圖示元件，不需定位":ll?`★ ${fmt6(ll.lat)}, ${fmt6(ll.lng)}`:"⚠ 還沒定位"}</span>${ll&&ll.snapInfo?`<span class="hint" style="margin:0;color:var(--ok,#2b7a4b)">📌 已吸附到 ${esc(ll.snapInfo)}</span><button type="button" class="btn small ghost" data-fxunsnap="${esc(no)}">取消吸附</button>`:""}${gps&&loc.length?`<button type="button" class="btn small" data-fxgloc>📍 ${ll?"重新定位":"定位"}</button>`:""}</div></div>
+      <div class="field"><label>座標</label><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">${!loc.length?"圖示元件，不需定位":ll?`★ ${fmt6(ll.lat)}, ${fmt6(ll.lng)}`:"⚠ 還沒定位"}</span>${ll&&ll.snapInfo?`<span class="hint" style="margin:0;color:var(--ok,#2b7a4b)">已吸附到 ${esc(ll.snapInfo)}</span><button type="button" class="btn small ghost" data-fxunsnap="${esc(no)}">取消吸附</button>`:""}${gps&&loc.length?`<button type="button" class="btn small" data-fxgloc>${ll?"重新定位":"定位"}</button>`:""}</div></div>
     </div>
     <div class="field" style="margin-top:10px"><label>安裝設備（點一下編輯）</label><div class="devs">${list.map(x=>fxTile(d,x)).join("")}</div></div>
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><select id="fxg-addsel" aria-label="要加入的設備">${FX_DEVS.map(([k,lab])=>`<option value="${k}">${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small" data-fxgadd>＋ 加入這個位置</button></div>
-    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" data-fxgdel>🗑️ 刪除這個附掛位置</button><button class="btn primary" type="button" data-fxgdone>完成</button></div>
+    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" data-fxgdel>刪除這個附掛位置</button><button class="btn primary" type="button" data-fxgdone>完成</button></div>
   </form>`;
   document.body.appendChild(dlg);
   dlg.addEventListener("cancel", e=>{ e.preventDefault(); fxgSave(dlg,true); });
@@ -3866,13 +3959,13 @@ function applyKit(s,kit){
 function kitHtml(d){
   const p=prevKitSite(d), kits=lsJ(KIT_KEY,[]).filter(k=>Array.isArray(k)&&k.length).slice(0,3), cur=kitOf(d);
   if(!p&&!kits.length&&!cur.length) return "";
-  return `<div class="kits">${p?`<button type="button" class="btn small" data-kitprev="${esc(p.id)}">📋 複製上一個路口的配件（${esc(kitName(kitOf(p)))}）</button>`:""}${kits.map((k,i)=>`<button type="button" class="btn small" data-kit="${i}">⭐ ${esc(kitName(k))}</button>`).join("")}${cur.length?`<button type="button" class="btn small ghost" data-kitsave>💾 存成常用組合</button>`:""}${kits.length?`<button type="button" class="btn small ghost" data-kitclear>清除常用組合</button>`:""}</div>`;
+  return `<div class="kits">${p?`<button type="button" class="btn small" data-kitprev="${esc(p.id)}">複製上一個路口的配件（${esc(kitName(kitOf(p)))}）</button>`:""}${kits.map((k,i)=>`<button type="button" class="btn small" data-kit="${i}">⭐ ${esc(kitName(k))}</button>`).join("")}${cur.length?`<button type="button" class="btn small ghost" data-kitsave>存成常用組合</button>`:""}${kits.length?`<button type="button" class="btn small ghost" data-kitclear>清除常用組合</button>`:""}</div>`;
 }
 document.addEventListener("click", e=>{
   const t=e.target.closest&&e.target.closest("[data-kitprev],[data-kit],[data-kitsave],[data-kitclear],[data-boxhere],[data-jumpf],#dlgMore"); if(!t||!state.draft) return;
   const s=state.draft;
-  if(t.dataset.kitprev){ const p=state.sites.find(x=>x.id===t.dataset.kitprev); if(!p) return; const k=kitOf(p); applyKit(s,k); scheduleSave(); renderEditor(); return toast("已帶入："+kitName(k)+"（不對可以按 ↩️ 復原）"); }
-  if(t.dataset.kit!==undefined){ const k=lsJ(KIT_KEY,[])[+t.dataset.kit]; if(!Array.isArray(k)) return; applyKit(s,k); scheduleSave(); renderEditor(); return toast("已帶入："+kitName(k)+"（不對可以按 ↩️ 復原）"); }
+  if(t.dataset.kitprev){ const p=state.sites.find(x=>x.id===t.dataset.kitprev); if(!p) return; const k=kitOf(p); applyKit(s,k); scheduleSave(); renderEditor(); return toast("已帶入："+kitName(k)+"（不對可以按復原）"); }
+  if(t.dataset.kit!==undefined){ const k=lsJ(KIT_KEY,[])[+t.dataset.kit]; if(!Array.isArray(k)) return; applyKit(s,k); scheduleSave(); renderEditor(); return toast("已帶入："+kitName(k)+"（不對可以按復原）"); }
   if(t.dataset.kitsave!==undefined){ const cur=kitOf(s), name=kitName(cur); const kits=[cur].concat(lsJ(KIT_KEY,[]).filter(k=>Array.isArray(k)&&kitName(k)!==name)).slice(0,3); lsPut(KIT_KEY,kits); renderEditor(); return toast("已存成常用組合："+name); }
   if(t.dataset.kitclear!==undefined){ lsPut(KIT_KEY,[]); renderEditor(); return toast("已清除常用組合"); }
   if(t.dataset.boxhere!==undefined){ const bh=state.boxHere; state.boxHere=null; if(!bh||bh.site!==s.id||s.devices.some(x=>x.type==="box")) return renderEditor();
@@ -3963,27 +4056,27 @@ function sketchSvg(d,L){
 function sketchBarHtml(d){
   const sk=skGet(d.id), al=state.skAlign&&state.skAlign.site===d.id?state.skAlign:null, adj=state.skAdj===d.id;
   const pick=lab=>`<label class="btn small" style="cursor:pointer">${lab}<input type="file" id="skFile" accept="image/*" hidden></label>`;
-  if(!sk) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">${pick("📝 手寫草圖")}<span class="hint" style="margin:0">拍手寫圖或選相簿，半透明疊在配置圖上，照著拖元件（只存這台裝置）</span></div>`;
-  if(skMiss[sk.id]) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px"><span class="hint" style="margin:0">📝 手寫草圖不在這台裝置</span>${pick("重新選圖")}<button class="btn small ghost" type="button" data-sk="del">移除</button></div>`;
+  if(!sk) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">${pick("手寫草圖")}<span class="hint" style="margin:0">拍手寫圖或選相簿，半透明疊在配置圖上，照著拖元件（只存這台裝置）</span></div>`;
+  if(skMiss[sk.id]) return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px"><span class="hint" style="margin:0">手寫草圖不在這台裝置</span>${pick("重新選圖")}<button class="btn small ghost" type="button" data-sk="del">移除</button></div>`;
   const op=Math.round((+sk.op||SK_OP0)*100), show=sk.show!==false;
-  const tip=al?`<p class="msg" style="margin:4px 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">📍 在<b>配置圖</b>上點手寫圖第 <b>${al.p.length+1}</b> 點對應的位置 <button class="btn small ghost" type="button" data-sk="cancel">取消</button></p>`
-    :adj?`<p class="hint" style="margin:4px 0">✋ 調整中：單指拖曳＝移動草圖、雙指＝縮放＋旋轉（電腦：滾輪縮放、Shift＋滾輪旋轉）。這時元件不會被拖到，好了再按一次「✋ 調整草圖」。</p>`:"";
+  const tip=al?`<p class="msg" style="margin:4px 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">在<b>配置圖</b>上點手寫圖第 <b>${al.p.length+1}</b> 點對應的位置 <button class="btn small ghost" type="button" data-sk="cancel">取消</button></p>`
+    :adj?`<p class="hint" style="margin:4px 0">調整中：單指拖曳＝移動草圖、雙指＝縮放＋旋轉（電腦：滾輪縮放、Shift＋滾輪旋轉）。這時元件不會被拖到，好了再按一次「調整草圖」。</p>`:"";
   return `<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap;margin:2px 0 4px">
-    <button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 草圖：${show?"顯示":"隱藏"}</button>
-    <button class="btn small" type="button" data-sk="frame"${show?"":" disabled"}>🔲 對齊外框</button>
-    <button class="btn small${al?" primary":""}" type="button" data-sk="align"${show?"":" disabled"}>📍 兩點對位</button>
-    <button class="btn small${adj?" primary":""}" type="button" data-sk="adj" aria-pressed="${adj}"${show?"":" disabled"}>✋ 調整草圖${adj?"：開":""}</button>
+    <button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">草圖：${show?"顯示":"隱藏"}</button>
+    <button class="btn small" type="button" data-sk="frame"${show?"":" disabled"}>對齊外框</button>
+    <button class="btn small${al?" primary":""}" type="button" data-sk="align"${show?"":" disabled"}>兩點對位</button>
+    <button class="btn small${adj?" primary":""}" type="button" data-sk="adj" aria-pressed="${adj}"${show?"":" disabled"}>調整草圖${adj?"：開":""}</button>
     <label class="hint" style="margin:0;display:inline-flex;align-items:center;gap:4px">透明度<input type="range" id="skOp" min="10" max="90" step="5" value="${op}" style="width:90px"><span id="skOpV">${op}%</span></label>
     ${pick("換圖")}
-    <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"🗑️ 移除"}</button></div>${tip}
-    ${IN_ARTIFACT?"":`<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"⏳ AI 辨識中…":"🤖 AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完放上元件和文字（道路線不用 AI，用「🛣️ 自動描線」）</span></div>`}${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
+    <button class="btn small ghost" type="button" data-sk="del">${state.skDel===d.id?"再按一次移除":"移除"}</button></div>${tip}
+    ${IN_ARTIFACT?"":`<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><button class="btn${state.skAi?"":" primary"}" type="button" data-sk="ai"${state.skAi||!show?" disabled":""}>${state.skAi?"AI 辨識中…":"AI 自動辨識"}</button><span class="hint" style="margin:0">只送繪圖區和表頭「路口名稱」那一格（不含單位、人員姓名印章），辨識完放上元件和文字（道路線不用 AI，用「自動描線」）</span></div>`}${state.skNote&&state.skNote.site===d.id?`<p class="msg" style="margin:6px 0 0;background:#FFF4D6;border:1px solid #E8A317;border-radius:6px;padding:4px 8px">${esc(state.skNote.text)}</p>`:""}
     ${skLnBarHtml(d)}
     <label class="hint" style="margin:6px 0 0;display:flex;align-items:center;gap:6px"><input type="checkbox" id="skBlank"${d.blankBase?" checked":""}> 底圖空白（不畫道路、不貼地圖，只照手寫圖擺元件）</label>
     <div class="row" style="margin:6px 0 0"><button class="btn primary" type="button" data-sk="done" style="width:100%">✅ 畫好了，到配置圖預覽修改</button></div>`;
 }
-function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return skLnBarHtml(d); const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">📝 手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>${skLnBarHtml(d)}`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
+function skMiniHtml(d){ const sk=skGet(d.id); if(!sk||skMiss[sk.id]) return skLnBarHtml(d); const show=sk.show!==false; return `<div class="row" style="gap:6px;align-items:center;margin:2px 0 4px"><button class="btn small${show?" primary":""}" type="button" data-sk="show" aria-pressed="${show}">手寫草圖：${show?"顯示":"隱藏"}</button><span class="hint" style="margin:0">草圖只是對照用，不會匯出</span></div>${skLnBarHtml(d)}`; }   // kani 12/18「畫的圖沒有顯示出來」：圖面分頁也顯示草圖，可切換
 function skRefresh(){ const d=state.draft; if(!d) return; const b=$("#skBar"); if(b) b.innerHTML=sketchBarHtml(d); const mi=$("#skMini"); if(mi) mi.innerHTML=skMiniHtml(d); const p=$("#paper"); if(p){ p.classList.toggle("skadj",state.skAdj===d.id||!!(state.skAlign&&state.skAlign.site===d.id&&state.skAlign.p)); p.classList.toggle("skln",!!(state.skLn&&state.skLn.site===d.id)); } }
-/* ---------- kani 2026-12-18「只要依照紅框做自動辨識」（測試版）：草圖繪圖區（FR＝表頭以下）裁切 → 測試用 Apps Script → Claude 辨識 → 直接放上元件（上方 ↩️ 復原可整批取消） ---------- */
+/* ---------- kani 2026-12-18「只要依照紅框做自動辨識」（測試版）：草圖繪圖區（FR＝表頭以下）裁切 → 測試用 Apps Script → Claude 辨識 → 直接放上元件（上方 復原可整批取消） ---------- */
 const AI_T={cht:["cht"],lamp:["lamp"],tpc:["tpc"],sig:["sig"],box:["box"],ifbox:["ifbox"],cam_pano:["cam","全景"],cam_plate:["cam","車牌"],house:["house"],net:["net"],label:["label"]};
 function aiFit(w,h){   // Claude 4.7 以後：長邊 ≤ 2576、視覺 token ≤ 4784 → 送出前自己縮好，回傳座標就是這張圖的像素
   const fits=(a,b)=>Math.ceil(a/28)*28<=2576&&Math.ceil(b/28)*28<=2576&&Math.ceil(a/28)*Math.ceil(b/28)<=4784;
@@ -3993,7 +4086,7 @@ function aiFit(w,h){   // Claude 4.7 以後：長邊 ≤ 2576、視覺 token ≤
 }
 async function sketchAi(){
   const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!d||!L||!sk) return;
-  if(state.skAi) return; const cfg=gasCfg(); if(!cfg.url) return toast("先到「⚙️ 設定／檢查雲端連線」接上你的 Apps Script");
+  if(state.skAi) return; const cfg=gasCfg(); if(!cfg.url) return toast("先到「設定／檢查雲端連線」接上你的 Apps Script");
   const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url) return toast("手寫草圖不在這台裝置");
   const m=skMatrix(sk,L); if(!m) return; const [a,b,c,dd,e,f]=m, det=a*dd-b*c; if(!det) return;
   const toImg=(x,y)=>{ const X=x*100-e, Y=(L.H-y)*100-f; return [(dd*X-c*Y)/det, (-b*X+a*Y)/det]; };   // 頁面(吋) → 草圖像素
@@ -4002,8 +4095,8 @@ async function sketchAi(){
   const cs=[[FR.x0,FR.y0],[FR.x1,FR.y0],[FR.x1,TOP],[FR.x0,TOP]].map(([x,y])=>toImg(x,y));
   const bx0=Math.max(0,Math.floor(Math.min(...cs.map(q=>q[0])))), by0=Math.max(0,Math.floor(Math.min(...cs.map(q=>q[1]))));
   const bx1=Math.min(sk.iw,Math.ceil(Math.max(...cs.map(q=>q[0])))), by1=Math.min(sk.ih,Math.ceil(Math.max(...cs.map(q=>q[1]))));
-  if(bx1-bx0<50||by1-by0<50) return toast("草圖沒有蓋到圖框繪圖區，先按「✋ 調整草圖」對好再辨識");
-  state.skAi=1; skRefresh(); toast("🤖 AI 辨識中…約 20–60 秒");
+  if(bx1-bx0<50||by1-by0<50) return toast("草圖沒有蓋到圖框繪圖區，先按「調整草圖」對好再辨識");
+  state.skAi=1; skRefresh(); toast("AI 辨識中…約 20–60 秒");
   try{
     const im=await skLoadImg(url);
     const [cw,ch]=aiFit(bx1-bx0,by1-by0), cv=document.createElement("canvas"); cv.width=cw; cv.height=ch;
@@ -4062,7 +4155,7 @@ async function skApply(d,plan){
     }
     scheduleSave(); if(pre!=null&&hist.cur!==pre){ hist.undo=und0.concat([pre]); if(hist.undo.length>60) hist.undo.shift(); hist.redo=[]; hist.cur=draftJson(); hist.t=Date.now(); histBtns(); }   // 整批一步復原（含道路線、元件）
     renderEditor();   // 方向、拖底圖的數字也要更新
-    toast((n?`🤖 放了 ${n} 個元件${skip?`（略過 ${skip} 個）`:""}`:"沒有辨識到元件，可改用手動拖曳")+(msg.length?"；"+msg.join("；"):"")+(n||skLnList(d).length?"。不對可按上方 ↩️ 復原整批取消":""),8000);
+    toast((n?`放了 ${n} 個元件${skip?`（略過 ${skip} 個）`:""}`:"沒有辨識到元件，可改用手動拖曳")+(msg.length?"；"+msg.join("；"):"")+(n||skLnList(d).length?"。不對可按上方的復原整批取消":""),8000);
   }finally{ state.skAi=0; skRefresh(); }
 }
 function skPlace(dev,p){   // 用現有「拖曳新增」的放法：先畫出來，再把元件中心移到頁面座標 p
@@ -4187,7 +4280,7 @@ function skTraceImg(im,sk,m){
       const t=gap/dirc; const X=[p[0]+dx*t,p[1]+dy*t], l=lines[e.i]; if(e.k) l[l.length-1]=X; else l[0]=X; break; } });
   return lines.map(p=>p.slice(0,40).map(([u,v])=>[+(FR.x0+u/S).toFixed(3),+(FR.y1-v/S).toFixed(3)]));
 }
-async function sketchTrace(quiet){   // 「🛣️ 自動描線」：只換掉自動描的線，自己畫的留著；整批一步復原
+async function sketchTrace(quiet){   // 「自動描線」：只換掉自動描的線，自己畫的留著；整批一步復原
   const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!d||!L||!sk) return 0;
   const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url){ if(!quiet) toast("手寫草圖不在這台裝置"); return 0; }
   const m=skMatrix(sk,L); if(!m) return 0;
@@ -4195,7 +4288,7 @@ async function sketchTrace(quiet){   // 「🛣️ 自動描線」：只換掉�
   histTrack(); const hand=skLnList(d).filter((_,i)=>skLnHand(d,i)), n0=skLnList(d).length-hand.length;
   skLnSet(d,hand.concat(got),hand.map(()=>1).concat(got.map(()=>0))); if(state.skLn) state.skLn.sel=-1;
   scheduleSave(); refreshEditorBits(); skRefresh();
-  if(!quiet||got.length) toast(got.length?`🛣️ 照手繪圖描了 ${got.length} 條道路線${hand.length?`（你自己畫的 ${hand.length} 條留著）`:""}。多的點一下刪除、少的用「✏️ 編修道路線」自己補畫`:(n0?"這次沒描到道路線，已清掉原本自動描的線":"沒描到道路線，可用「✏️ 編修道路線」自己用手指畫"),8000);
+  if(!quiet||got.length) toast(got.length?`照手繪圖描了 ${got.length} 條道路線${hand.length?`（你自己畫的 ${hand.length} 條留著）`:""}。多的點一下刪除、少的用「編修道路線」自己補畫`:(n0?"這次沒描到道路線，已清掉原本自動描的線":"沒描到道路線，可用「編修道路線」自己用手指畫"),8000);
   return got.length;
 }
 const skLnList=d=>Array.isArray(d.skLines)?d.skLines:[];
@@ -4205,12 +4298,12 @@ function skLnBarHtml(d){   // 道路線那一列（手寫匯入、配置圖預�
   const sk=skGet(d.id), n=skLnList(d).length, ln=state.skLn&&state.skLn.site===d.id?state.skLn:null, h=skLnList(d).filter((_,i)=>skLnHand(d,i)).length;
   if(!n&&!ln&&!(sk&&!skMiss[sk.id])) return "";
   const sel=ln&&ln.sel>=0&&ln.sel<n?ln.sel:-1;
-  return `<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">🛣️ 道路線 ${n} 條${h?`（自己畫 ${h}）`:""}</span>
-    ${sk&&!skMiss[sk.id]?`<button class="btn small" type="button" data-sk="trace">🛣️ ${n-h>0?"重新自動描線":"自動描線"}</button>`:""}
-    <button class="btn small${ln?" primary":""}" type="button" data-sk="lnedit" aria-pressed="${!!ln}">✏️ 編修道路線${ln?"：開":""}</button>
+  return `<div class="row" style="margin:6px 0 0;gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">道路線 ${n} 條${h?`（自己畫 ${h}）`:""}</span>
+    ${sk&&!skMiss[sk.id]?`<button class="btn small" type="button" data-sk="trace">${n-h>0?"重新自動描線":"自動描線"}</button>`:""}
+    <button class="btn small${ln?" primary":""}" type="button" data-sk="lnedit" aria-pressed="${!!ln}">編修道路線${ln?"：開":""}</button>
     ${n?`<button class="btn small ghost" type="button" data-sk="lineclr">${state.skLnClr===d.id?"再按一次全部清除":"清除全部"}</button>`:""}</div>
-    ${ln?`<p class="hint" style="margin:4px 0">✏️ 編修中：在圖上<b>用手指拖曳＝補畫一條線</b>（放開自動拉直）；<b>點一下線＝選取</b>，再拖圓點改形狀、拖線整條移動。元件這時拖不動，好了再按一次「✏️ 編修道路線」。</p>
-      <div class="row" style="gap:6px;margin:2px 0 4px;align-items:center"><span class="hint" style="margin:0">${sel>=0?`已選第 ${sel+1} 條${skLnHand(d,sel)?"（自己畫的）":"（自動描的）"}`:"還沒選線"}</span><button class="btn small danger" type="button" data-sk="lndel"${sel>=0?"":" disabled"}>🗑️ 刪除這條</button><button class="btn small ghost" type="button" data-sk="lnunsel"${sel>=0?"":" disabled"}>取消選取</button></div>`:""}`;   // 這列一直留著，選線時圖面不會跳
+    ${ln?`<p class="hint" style="margin:4px 0">編修中：在圖上<b>用手指拖曳＝補畫一條線</b>（放開自動拉直）；<b>點一下線＝選取</b>，再拖圓點改形狀、拖線整條移動。元件這時拖不動，好了再按一次「編修道路線」。</p>
+      <div class="row" style="gap:6px;margin:2px 0 4px;align-items:center"><span class="hint" style="margin:0">${sel>=0?`已選第 ${sel+1} 條${skLnHand(d,sel)?"（自己畫的）":"（自動描的）"}`:"還沒選線"}</span><button class="btn small danger" type="button" data-sk="lndel"${sel>=0?"":" disabled"}>刪除這條</button><button class="btn small ghost" type="button" data-sk="lnunsel"${sel>=0?"":" disabled"}>取消選取</button></div>`:""}`;   // 這列一直留著，選線時圖面不會跳
 }
 function skLnOverlay(d,L){   // 編修中：選到的線變藍、頂點圓點
   const ln=state.skLn; if(!ln||ln.site!==d.id||!["sketch","map"].includes(tabOf())) return "";
@@ -4260,11 +4353,11 @@ function skFrameFind(im){
 function skFrameSk(base,f){ const ym=(f.y0+f.y1)/2, py=(OUT.y0+OUT.y1)/2; return {...base,fix:1,frame:1,a:[[+f.x0.toFixed(1),+ym.toFixed(1)],[+f.x1.toFixed(1),+ym.toFixed(1)]],p:[[OUT.x0,py],[OUT.x1,py]]}; }
 function skPageSk(base){ const iw=base.iw, ih=base.ih, s2=Math.min(PAGE.W/iw,PAGE.H/ih), w2=iw*s2; const o={...base}; delete o.frame; return {...o,fix:1,a:[[0,ih/2],[iw,ih/2]],p:[[PAGE.W/2-w2/2,PAGE.H/2],[PAGE.W/2+w2/2,PAGE.H/2]]}; }
 const skLoadImg=url=>new Promise((ok,no)=>{ const i=new Image(); i.onload=()=>ok(i); i.onerror=()=>no(new Error("草圖讀不到")); i.src=url; });
-async function sketchFrame(quiet){   // 「🔲 對齊外框」：重新找外框疊到圖面外框
+async function sketchFrame(quiet){   // 「對齊外框」：重新找外框疊到圖面外框
   const d=state.draft, sk=d&&skGet(d.id); if(!sk) return; const url=photoURL[sk.id]||await photoUrlOf(sk.id).catch(()=>null); if(!url) return toast("手寫草圖不在這台裝置");
   let f=null; try{ f=skFrameFind(await skLoadImg(url)); }catch(e){}
   const n=f?skFrameSk(sk,f):skPageSk(sk); delete n.g; skSet(d.id,n); state.skAdj=null; state.skAlign=null; refreshEditorBits();
-  if(!quiet) toast(f?"🔲 已把手寫圖外框疊到圖面外框":"找不到手寫圖的外框（可能是白紙或照片太斜），已整張對齊整頁；可用「✋ 調整草圖」微調或「📍 兩點對位」");
+  if(!quiet) toast(f?"已把手寫圖外框疊到圖面外框":"找不到手寫圖的外框（可能是白紙或照片太斜），已整張對齊整頁；可用「調整草圖」微調或「兩點對位」");
   return !!f;
 }
 function skImgSize(blob){ return new Promise((ok,no)=>{ const u=URL.createObjectURL(blob), i=new Image(); i.onload=()=>{ ok([i.naturalWidth,i.naturalHeight]); URL.revokeObjectURL(u); }; i.onerror=()=>{ URL.revokeObjectURL(u); no(new Error("這個檔案不是圖片")); }; i.src=u; }); }
@@ -4281,7 +4374,7 @@ async function sketchPick(file){
     const base={id,iw,ih,op:old&&old.op||SK_OP0,show:true}, sk=f?skFrameSk(base,f):skPageSk(base);
     if(!skSet(d.id,sk)) return; delete skMiss[id]; state.skDel=null;
     if(!old){ d.blankBase=1; scheduleSave(); }   // kani 12/18：手寫匯入的圖面預設空白（不畫示意十字路口、不貼地圖）
-    render(); toast(f?"草圖已疊上：手寫圖外框已對齊圖面外框":"找不到手寫圖外框，已整張對齊整頁；要對準請按「✋ 調整草圖」或「📍 兩點對位」，再按「🛣️ 自動描線」");
+    render(); toast(f?"草圖已疊上：手寫圖外框已對齊圖面外框":"找不到手寫圖外框，已整張對齊整頁；要對準請按「調整草圖」或「兩點對位」，再按「自動描線」");
     if(f) setTimeout(()=>sketchTrace(true),50);   // kani 12/22：對好外框就直接描道路線（不用 AI）
   }catch(e){ toast("手寫草圖讀取失敗："+(e&&e.message||e)); }
 }
@@ -4290,7 +4383,7 @@ function sketchAlignDlg(){
   let dlg=$("#skDlg"); if(dlg){ try{dlg.close();}catch(e){} dlg.remove(); }
   const al={site:d.id,a:[],p:null}; let z=1;
   dlg=document.createElement("dialog"); dlg.id="skDlg"; dlg.className="dev-dlg"; dlg.style.cssText="width:min(96vw,900px);max-width:96vw";
-  dlg.innerHTML=`<h3 style="margin:0 0 4px">📍 兩點對位：先在手寫圖上點 2 點</h3><p class="hint" style="margin:0 0 6px" id="skDlgTip">點第 <b>1</b> 點（例如主要路口中心）。選兩個離比較遠、在配置圖上也找得到的位置。</p>
+  dlg.innerHTML=`<h3 style="margin:0 0 4px">兩點對位：先在手寫圖上點 2 點</h3><p class="hint" style="margin:0 0 6px" id="skDlgTip">點第 <b>1</b> 點（例如主要路口中心）。選兩個離比較遠、在配置圖上也找得到的位置。</p>
     <div class="seg" role="group" aria-label="放大" style="margin-bottom:6px">${[1,2,3].map(v=>`<button type="button" data-skz="${v}" class="${v===1?"on":""}">${v}×</button>`).join("")}</div>
     <div id="skDlgBox" style="position:relative;overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:6px;touch-action:pan-x pan-y"><div id="skDlgIn" style="position:relative;width:100%"><img src="${esc(url)}" alt="手寫草圖" style="width:100%;display:block;user-select:none;-webkit-user-drag:none" draggable="false"></div></div>
     <div class="row" style="justify-content:flex-end;gap:6px;margin-top:8px"><button type="button" class="btn ghost" data-skx>取消</button></div>`;
@@ -4318,7 +4411,7 @@ function skAlignTap(p){   // p = 頁面座標（吋）
   const n={...sk,a:al.a,g:al.p.map(q=>skGeo(L,q)),show:true}; delete n.fix; delete n.p; delete n.frame;   // 兩點對位（白紙手繪）→ 跟著地理位置走
   const ka=Math.hypot(al.a[1][0]-al.a[0][0],al.a[1][1]-al.a[0][1]), kp=Math.hypot(al.p[1].x-al.p[0].x,al.p[1].y-al.p[0].y)*100, k=kp/ka;
   if(!(k>0.005&&k<50)){ toast("對位結果比例怪怪的，可能點錯順序，已保留原位置"); skRefresh(); return; }
-  skSet(d.id,n); refreshEditorBits(); toast("對好了！可以按「✋ 調整草圖」再微調");
+  skSet(d.id,n); refreshEditorBits(); toast("對好了！可以按「調整草圖」再微調");
 }
 function skXform(fn){   // 以頁面座標轉換草圖兩個錨點（拖曳／縮放／旋轉）
   const d=state.draft, L=state.lastL, sk=d&&skGet(d.id); if(!sk||!L) return null;
@@ -4355,11 +4448,11 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
     if(a==="cancel"){ state.skAlign=null; skRefresh(); return; }
     if(a==="frame") return sketchFrame();
     if(a==="ai"){ state.skAdj=null; state.skAlign=null; return sketchAi(); }
-    if(a==="lineclr"){ if(state.skLnClr!==d.id){ state.skLnClr=d.id; skRefresh(); return; } state.skLnClr=null; if(Array.isArray(d.skLines)){ histTrack(); skLnSet(d,[]); if(state.skLn) state.skLn.sel=-1; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已清除全部道路線（可按 ↩️ 復原）"); } return; }
-    if(a==="trace"){ b.disabled=true; b.textContent="⏳ 描線中…"; setTimeout(()=>sketchTrace(),30); return; }
+    if(a==="lineclr"){ if(state.skLnClr!==d.id){ state.skLnClr=d.id; skRefresh(); return; } state.skLnClr=null; if(Array.isArray(d.skLines)){ histTrack(); skLnSet(d,[]); if(state.skLn) state.skLn.sel=-1; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已清除全部道路線（可按復原）"); } return; }
+    if(a==="trace"){ b.disabled=true; b.textContent="描線中…"; setTimeout(()=>sketchTrace(),30); return; }
     if(a==="lnedit"){ state.skAdj=null; state.skAlign=null; state.adjSel=null; state.panMap=false; state.skLn=state.skLn&&state.skLn.site===d.id?null:{site:d.id,sel:-1}; refreshEditorBits(); skRefresh(); return; }
     if(a==="lnunsel"){ if(state.skLn) state.skLn.sel=-1; refreshEditorBits(); skRefresh(); return; }
-    if(a==="lndel"){ const ln=state.skLn, ls=skLnList(d); if(ln&&ln.sel>=0&&ls[ln.sel]){ histTrack(); const hs=ls.map((_,i)=>skLnHand(d,i)?1:0); ls.splice(ln.sel,1); hs.splice(ln.sel,1); skLnSet(d,ls.slice(),hs); ln.sel=-1; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已刪除這條線（可按 ↩️ 復原）"); } return; }
+    if(a==="lndel"){ const ln=state.skLn, ls=skLnList(d); if(ln&&ln.sel>=0&&ls[ln.sel]){ histTrack(); const hs=ls.map((_,i)=>skLnHand(d,i)?1:0); ls.splice(ln.sel,1); hs.splice(ln.sel,1); skLnSet(d,ls.slice(),hs); ln.sel=-1; scheduleSave(); refreshEditorBits(); skRefresh(); toast("已刪除這條線（可按復原）"); } return; }
     if(a==="done"){ state.skAdj=null; state.skAlign=null; flushSave(); setTab("map"); refreshEditorBits(); const s5=$("#sec5"); if(s5) s5.scrollIntoView({behavior:"smooth",block:"start"}); return; }   // kani 12/18「畫好就直接進配置圖預覽修改」
     if(a==="adj"){ state.skAlign=null; state.skAdj=state.skAdj===d.id?null:d.id; if(state.skAdj){ state.panMap=false; } refreshEditorBits(); return; }
     if(a==="del"){ if(state.skDel!==d.id){ state.skDel=d.id; skRefresh(); return; } state.skDel=null; state.skAdj=null; state.skAlign=null;
@@ -4370,7 +4463,7 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
     if(e.target.id==="skBlank"){ if(e.target.checked) d.blankBase=1; else delete d.blankBase; scheduleSave(); render(); return; }
     if(e.target.id==="skFile"){ const f=e.target.files&&e.target.files[0]; e.target.value=""; if(f) sketchPick(f); } });
 })();
-(function(){   // ✏️ 編修道路線：拖曳＝補畫、點一下＝選取、拖圓點＝改形狀、拖選到的線＝整條移動
+(function(){   // 編修道路線：拖曳＝補畫、點一下＝選取、拖圓點＝改形狀、拖選到的線＝整條移動
   let op=null;
   const on=()=>{ const d=state.draft, ln=state.skLn; return d&&ln&&ln.site===d.id&&["sketch","map"].includes(tabOf())?ln:null; };
   const pagePt=e=>{ const sv=document.querySelector("#paper svg"), L=state.lastL; if(!sv||!L) return null; const m=sv.getScreenCTM(); if(!m) return null; const q=sv.createSVGPoint(); q.x=e.clientX; q.y=e.clientY; const r=q.matrixTransform(m.inverse()); return {x:r.x/100,y:L.H-r.y/100}; };
@@ -4436,13 +4529,13 @@ function adjDevs(d){ const L=state.lastL, b=L&&L.blocks&&L.blocks[state.adjSel];
 function panHtml(d){
   const o=d.mapOff||{}, on=!!state.panMap, st=state.panStep||1, moved=!!(+o.e||+o.n);
   return `<div class="field" style="margin:6px 0 2px"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap">
-    <button class="btn small${on?" primary":""}" type="button" id="btnPan" aria-pressed="${on}">🗺️ 拖底圖${on?"：開":""}</button>
+    <button class="btn small${on?" primary":""}" type="button" id="btnPan" aria-pressed="${on}">拖底圖${on?"：開":""}</button>
     ${moved?`<span class="hint" style="margin:0">已移 ${Math.abs(Math.round(+o.e||0))} 公尺 ${(+o.e||0)>=0?"東":"西"}、${Math.abs(Math.round(+o.n||0))} 公尺 ${(+o.n||0)>=0?"北":"南"}</span><button class="btn small ghost" type="button" id="panReset">底圖回原位</button>`:""}</div>
-    ${on?`<p class="hint" style="margin:6px 0">打開時，用手指在圖上拖曳就會移動<b>底圖和道路</b>（設備不動）；每個方向最多可移 ${Math.round(mapOffLim(scaleOf(d)/5))} 公尺（比例尺小於 100 公尺時，最多移到比例尺的距離，免得底圖跑出圖面）。也可以用下方按鈕微調，好了再按一次「🗺️ 拖底圖」關掉。</p>
+    ${on?`<p class="hint" style="margin:6px 0">打開時，用手指在圖上拖曳就會移動<b>底圖和道路</b>（設備不動）；每個方向最多可移 ${Math.round(mapOffLim(scaleOf(d)/5))} 公尺（比例尺小於 100 公尺時，最多移到比例尺的距離，免得底圖跑出圖面）。也可以用下方按鈕微調，好了再按一次「拖底圖」關掉。</p>
     <div class="adj" style="margin-top:0"><div class="pad" aria-label="微調底圖"><span></span><button class="btn" type="button" data-pan="0,1" aria-label="底圖往上">↑</button><span></span>
       <button class="btn" type="button" data-pan="-1,0" aria-label="底圖往左">←</button><span style="display:grid;place-items:center;font-size:11px;color:var(--muted)">${lenTxt(st)}</span><button class="btn" type="button" data-pan="1,0" aria-label="底圖往右">→</button>
       <span></span><button class="btn" type="button" data-pan="0,-1" aria-label="底圖往下">↓</button><span></span></div>
-      <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5,10].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${lenTxt(v)}</button>`).join("")}</div><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>`:""}</div>`;
+      <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5,10].map(v=>`<button type="button" data-panstep="${v}" class="${st===v?"on":""}">${lenTxt(v)}</button>`).join("")}</div><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">精細拖曳${state.fine?"：開（1/4）":""}</button></div>`:""}</div>`;
 }
 function setMapOff(e,n){
   const d=state.draft; if(!d) return; const lim=mapOffLim(scaleOf(d)/5), c=v=>Math.round(Math.max(-lim,Math.min(lim,v))*10)/10;
@@ -4462,10 +4555,10 @@ function adjHtml(d){
       <div class="seg" role="group" aria-label="每次移動">${[0.1,0.5,1,5].map(v=>`<button type="button" data-step="${v}" class="${step===v?"on":""}">${lenTxt(v)}</button>`).join("")}</div>
       <div class="row" style="gap:4px"><button class="btn small" type="button" data-rot="-15">⟲15°</button><button class="btn small" type="button" data-rot="-5">⟲5°</button><b id="adjDeg" style="min-width:44px;text-align:center">${rot}°</b><button class="btn small" type="button" data-rot="5">⟳5°</button><button class="btn small" type="button" data-rot="15">⟳15°</button></div>
       <input type="range" min="-180" max="180" step="1" value="${rot}" id="adjRot" aria-label="轉動角度">
-      ${!IN_ARTIFACT&&devs.some(x=>x.type==="cam")?`<div class="row" style="gap:4px;align-items:center"><button class="btn small" type="button" data-compass="${esc(devs.filter(x=>x.type==="cam").map(x=>x.id).join(","))}">🧭 手機對準鏡頭方向</button>${devs.some(x=>hasHdg(x))?`<span class="hint" style="margin:0">已用手機方向 ${Math.round(devs.find(x=>hasHdg(x)).hdg)}°</span>`:""}</div>`:""}
+      ${!IN_ARTIFACT&&devs.some(x=>x.type==="cam")?`<div class="row" style="gap:4px;align-items:center"><button class="btn small" type="button" data-compass="${esc(devs.filter(x=>x.type==="cam").map(x=>x.id).join(","))}">手機對準鏡頭方向</button>${devs.some(x=>hasHdg(x))?`<span class="hint" style="margin:0">已用手機方向 ${Math.round(devs.find(x=>hasHdg(x)).hdg)}°</span>`:""}</div>`:""}
       <div class="row" style="gap:4px;align-items:center"><span style="font-size:13px">大小</span><button class="btn small" type="button" data-size="-0.1" aria-label="縮小">－</button><b id="adjSize" style="min-width:48px;text-align:center">${Math.round(sizeK(devs[0])*100)}%</b><button class="btn small" type="button" data-size="0.1" aria-label="放大">＋</button>${sizeK(devs[0])!==1?`<button class="btn small ghost" type="button" data-size="reset">原尺寸</button>`:""}</div>
       <input type="range" min="${SIZE_MIN*100}" max="${SIZE_MAX*100}" step="5" value="${Math.round(sizeK(devs[0])*100)}" id="adjSizeR" aria-label="圖示大小（%）">
-      <div class="row" style="gap:4px"><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">🎯 精細拖曳${state.fine?"：開（1/4）":""}</button></div>
+      <div class="row" style="gap:4px"><button class="btn small${state.fine?" primary":""}" type="button" data-fine="1" aria-pressed="${!!state.fine}">精細拖曳${state.fine?"：開（1/4）":""}</button></div>
       ${txtPanel(devs[0])}
       <div class="row" style="gap:4px">${moved?`<button class="btn small ghost" type="button" id="adjReset">恢復自動位置</button>`:""}<button class="btn small ghost" type="button" id="adjDone">完成</button></div>
     </div></div>`;
@@ -4574,7 +4667,7 @@ function adjRotate(val, abs){
       const k=state.fine?0.25:1; setMapOff(panDrag.e0+(p.x-panDrag.x)*k/100*L.mPerIn, panDrag.n0-(p.y-panDrag.y)*k/100*L.mPerIn); e.preventDefault(); return; }
     if(!drag||e.pointerId!==drag.id) return;
     const p=svgPt(drag.svg,e); if(!p) return;
-    const k=state.fine?0.25:1;                                   // kani 2026-12-04: 🎯 精細拖曳 moves 1/4 of the finger
+    const k=state.fine?0.25:1;                                   // kani 2026-12-04: 精細拖曳 moves 1/4 of the finger
     if(Math.hypot(p.x-drag.x,p.y-drag.y)>6) drag.moved=true;
     drag.dx=(p.x-drag.x)*k; drag.dy=(p.y-drag.y)*k;
     if(drag.moved) drag.svg.querySelectorAll(`[data-blk="${CSS.escape(drag.key)}"]`).forEach(g=>g.setAttribute("transform",`translate(${drag.dx} ${drag.dy})`));
@@ -4630,10 +4723,10 @@ document.addEventListener("input", e=>{ if(e.target.id==="adjRot"){ const v=+e.t
 /* ---------- pop-up form right after a device is added ---------- */
 function devGpsRow(d,dev){
   const off=offsetM(d,dev);
-  return `<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} 公尺）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} 公尺`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"📍 定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
+  return `<div class="field wide" style="grid-column:1/-1"><label>設備定位點</label><div class="row">${hasCoord(dev)?`<span class="mono" style="font-size:13px">${fmt6(dev.lat)}, ${fmt6(dev.lng)}${dev.acc?`（±${dev.acc} 公尺）`:""}${dev.llFrom==="drag"?"（現場指定）":""}${off?`　距路口中心 ${Math.round(Math.hypot(off.e,off.n))} 公尺`:""}</span>`:`<span class="hint" style="margin:0">尚未定位，圖面上依「位置」角落示意擺放</span>`}<button type="button" class="btn small" data-devgps="${esc(dev.id)}" ${dev._locating?"disabled":""}>${dev._locating?"定位中…":"定位此設備"}</button>${hasCoord(dev)?`<button type="button" class="btn small ghost" data-devgpsclear="${esc(dev.id)}">清除</button>`:""}</div></div>`;
 }
 /* kani 2026-12-11: the parts of the pop-up editor that change while it is open (定位點, 照片) */
-function dlgExtra(d,dev){ return (isGpsDev(dev)&&!IN_ARTIFACT?devGpsRow(d,dev):"")+(dev.type==="cam"&&!IN_ARTIFACT?`<div class="field wide" style="grid-column:1/-1"><label>鏡頭方向</label><div class="row" style="gap:6px;align-items:center"><button class="btn small" type="button" data-compass="${esc(dev.id)}">🧭 手機對準鏡頭方向</button><span class="hint" style="margin:0">${hasHdg(dev)?`已設定 ${Math.round(dev.hdg)}°（北＝0°，順時針）`:hasRot(dev)?"手動轉過角度":dev.aim?"自動朝向路口中心":"未設定"}</span></div></div>`:"")+photoRow(dev); }
+function dlgExtra(d,dev){ return (isGpsDev(dev)&&!IN_ARTIFACT?devGpsRow(d,dev):"")+(dev.type==="cam"&&!IN_ARTIFACT?`<div class="field wide" style="grid-column:1/-1"><label>鏡頭方向</label><div class="row" style="gap:6px;align-items:center"><button class="btn small" type="button" data-compass="${esc(dev.id)}">手機對準鏡頭方向</button><span class="hint" style="margin:0">${hasHdg(dev)?`已設定 ${Math.round(dev.hdg)}°（北＝0°，順時針）`:hasRot(dev)?"手動轉過角度":dev.aim?"自動朝向路口中心":"未設定"}</span></div></div>`:"")+photoRow(dev); }
 function refreshDevDialog(){
   const dlg=$("#devDlg"); if(!dlg||!dlg.dataset.edit) return;
   const dev=state.draft&&state.draft.devices.find(x=>x.id===dlg.dataset.id);
@@ -4645,18 +4738,18 @@ function refreshDevDialog(){
 const HELP_ITEMS=[
   "放了機箱後，圖面一開始會以「機箱1」為中心；之後拖動機箱只會移動機箱本身（還沒放過位置的元件會排在機箱旁邊），道路和底圖不會跑掉。",
   "用手指按住圖上的設備就能拖曳；點一下選取後，可用下方按鈕微調位置（最小 10 公分）和轉動方向。",
-  "打開「🎯 精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。",
-  "點一下圖上的設備就會跳出編輯視窗（關掉後仍是選取狀態，可以用下方按鈕微調）；「✏️ 自動畫」的已建立附掛位置也可以點一下編輯。",
+  "打開「精細拖曳」後，拖曳只移動手指距離的 1/4。手機上建議先放大 2× 或 3×。",
+  "點一下圖上的設備就會跳出編輯視窗（關掉後仍是選取狀態，可以用下方按鈕微調）；「自動畫」的已建立附掛位置也可以點一下編輯。",
   "新增的攝影機會自動朝向路口，並帶出拍攝範圍（全景→全景範圍1、車牌→車牌範圍）；用「微調」轉過方向後就照你轉的，按「恢復自動位置」又會自動朝向。",
-  "攝影機方向也可以用手機定：點一下圖上的攝影機打開→「🧭 手機對準鏡頭方向」，站在桿下把手機上緣對準鏡頭要拍的方向拿穩 1 秒。iPhone 第一次會問「動作與方向」權限。",
-  "在「設備」分頁按「📷 拍設備照片（自動配對）」，照片會依現在的 GPS 掛到 30 公尺內最近的已定位設備。",
+  "攝影機方向也可以用手機定：點一下圖上的攝影機打開→「手機對準鏡頭方向」，站在桿下把手機上緣對準鏡頭要拍的方向拿穩 1 秒。iPhone 第一次會問「動作與方向」權限。",
+  "在「設備」分頁按「拍設備照片（自動配對）」，照片會依現在的 GPS 掛到 30 公尺內最近的已定位設備。",
   "新增路口定位後，如果 100 公尺內已經有建檔的路口會提醒，可以直接開啟舊的，避免重複建檔。",
-  "沒有網路時按「一鍵上傳」會先排隊，恢復連線後自動上傳。清單的「📦 選取路口匯出」可以一次匯出多個路口的 PNG 或 Visio。",
+  "沒有網路時按「一鍵上傳」會先排隊，恢復連線後自動上傳。清單的「選取路口匯出」可以一次匯出多個路口的 PNG 或 Visio。",
   "攝影機依「架設桿號」分組編號（同一支桿 A1、A2…，下一支桿 B1…）。",
-  "「📷 截圖底圖」會把目前選的底圖（路形圖／電子地圖／正射影像）存成圖片。",
+  "「截圖底圖」會把目前選的底圖（路形圖／電子地圖／正射影像）存成圖片。",
   "比例尺＝圖面 12.7 公分代表的距離；數字越大，圖上看到的範圍越大。",
   "圖面方向只轉底圖（道路、國土測繪圖和指北針），設備、文字位置不動。",
-  "比例尺和方向預設鎖住，避免滑頁面時誤觸；要調整時先按「🔒 調整」打開。",
+  "比例尺和方向預設鎖住，避免滑頁面時誤觸；要調整時先按「調整」打開。",
   "匯出後在 Visio 裡也能再拖曳、改字。"];
 function openHelpDialog(){
   let dlg=$("#helpDlg"); if(dlg) dlg.remove();
@@ -4683,8 +4776,8 @@ function openDevDialog(dev,opt){
     <h3 style="margin:0 0 4px">${icoImg(devIcoMid(dev),"ico")||`<i class="sw-${dev.type}"></i>`} ${edit?"編輯":"新增"}${esc(TYPES[dev.type].name)}：<span id="dlgTitleLab">${esc(devLabel(d,dev))}</span></h3>
     ${edit?`<p class="hint" style="margin:0 0 10px">改完會直接反映在圖上。要移動、轉向或調大小，按「微調位置／大小」。</p>${pick}`:`<p class="hint" style="margin:0 0 10px">位置：${CORNERS[dev.corner]||""}。填完按「完成」，之後也可以在設備清單裡修改。</p>`}
     <div class="grid">${fields||`<p class="hint">這個設備沒有要填的欄位。</p>`}</div>
-    ${edit?`<div class="grid" id="dlgExtra" style="margin-top:10px">${dlgExtra(d,dev)}</div>`:IN_ARTIFACT||!isGpsDev(dev)?"":`<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-devgps="${esc(dev.id)}">📍 用 GPS 定位這個設備</button></div>`}
-    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" id="dlgDel">${edit?"🗑️ 刪除這個元件":"取消新增"}</button>${edit?`<button class="btn small" type="button" id="dlgAdj">🎛️ 微調位置／大小</button>`:""}${dev.type==="cam"?`<button class="btn small" type="button" id="dlgMore">＋ 同一支桿再加一支</button>`:""}<button class="btn primary" type="button" id="dlgDone">完成</button></div>
+    ${edit?`<div class="grid" id="dlgExtra" style="margin-top:10px">${dlgExtra(d,dev)}</div>`:IN_ARTIFACT||!isGpsDev(dev)?"":`<div class="row" style="margin-top:10px"><button class="btn small" type="button" data-devgps="${esc(dev.id)}">用 GPS 定位這個設備</button></div>`}
+    <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small danger" type="button" id="dlgDel">${edit?"刪除這個元件":"取消新增"}</button>${edit?`<button class="btn small" type="button" id="dlgAdj">微調位置／大小</button>`:""}${dev.type==="cam"?`<button class="btn small" type="button" id="dlgMore">＋ 同一支桿再加一支</button>`:""}<button class="btn primary" type="button" id="dlgDone">完成</button></div>
   </form>`;
   document.body.appendChild(dlg);
   dlg.addEventListener("cancel", e=>{ e.preventDefault(); $("#dlgDone").click(); });
@@ -4958,12 +5051,12 @@ async function betaCheck(){
   const el=$("#betaMsg"); if(!el||IN_ARTIFACT||state.db) return; el.hidden=true;
   if(location.hash==="#beta"){ const m=lsJ(BETA_KEY,{}); delete m.hide; lsPut(BETA_KEY,m); try{ history.replaceState(null,"",location.pathname+location.search); }catch(e){} toast("測試版已經停用，功能都在這個正式版",5000); }
   if(lsJ(BETA_KEY,{}).hide) return; const left=await betaLeft(); if(!left.length) return;
-  el.innerHTML=`<span>📦 測試版已停用。這台裝置的測試版還留有 <b>${left.length}</b> 個路口，要帶進正式版嗎？</span><span class="row" style="gap:6px"><button class="btn small primary" type="button" data-beta="open">選擇要帶入的路口</button><button class="btn small ghost" type="button" data-beta="hide">不用，別再提醒</button></span>`; el.hidden=false;
+  el.innerHTML=`<span>測試版已停用。這台裝置的測試版還留有 <b>${left.length}</b> 個路口，要帶進正式版嗎？</span><span class="row" style="gap:6px"><button class="btn small primary" type="button" data-beta="open">選擇要帶入的路口</button><button class="btn small ghost" type="button" data-beta="hide">不用，別再提醒</button></span>`; el.hidden=false;
 }
 async function betaDlg(){
   const left=await betaLeft(); if(!left.length) return betaCheck(); const old=$("#betaDlg"); if(old) old.remove();
   const dlg=document.createElement("dialog"); dlg.className="dev-dlg"; dlg.id="betaDlg";
-  dlg.innerHTML=`<h3 style="margin:0 0 4px">📦 帶入測試版的路口</h3><p class="hint" style="margin:0">勾選的路口會複製到正式版（含照片、手寫草圖），之後跟其他路口一樣會寫進你的雲端總表；測試用的請取消勾選。測試版原本的資料不會刪除。</p>
+  dlg.innerHTML=`<h3 style="margin:0 0 4px">帶入測試版的路口</h3><p class="hint" style="margin:0">勾選的路口會複製到正式版（含照片、手寫草圖），之後跟其他路口一樣會寫進你的雲端總表；測試用的請取消勾選。測試版原本的資料不會刪除。</p>
     <ul class="bx-list">${left.map((s,i)=>`<li><label><input type="checkbox" value="${i}" checked> ${esc(s.name||"未命名路口")} <small class="hint" style="margin:0">${esc([s.boxNo,s.district,`設備 ${s.devices.length}`].filter(Boolean).join("・"))}${state.sites.some(x=>x.id===s.id)?"・正式版也有，會另存一份":""}</small></label></li>`).join("")}</ul>
     <div class="row" style="justify-content:space-between;margin-top:10px"><button class="btn ghost" type="button" data-beta="close">取消</button><button class="btn primary" type="button" data-beta="go">帶入勾選的路口</button></div>`;
   dlg.addEventListener("close",()=>dlg.remove(),{once:true});
@@ -5032,7 +5125,7 @@ async function gasPost(url, payload, token){
   if(/\/dev\/?$/.test(url)) throw new Error("網址結尾是 /dev（測試網址），要用「部署」產生的 /exec 網址");
   if(navigator.onLine===false) throw new Error("目前沒有網路");
   try{ r=await fetch(url,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(payload),redirect:"follow"}); }
-  catch(e){ throw new Error("Google 沒有回應（多半是「誰可以存取」不是「所有人」、還沒授權，或網址不對）。請按「⚙️ 設定／檢查雲端連線」→「儲存並測試」看是哪一步"); }
+  catch(e){ throw new Error("Google 沒有回應（多半是「誰可以存取」不是「所有人」、還沒授權，或網址不對）。請按「設定／檢查雲端連線」→「儲存並測試」看是哪一步"); }
   let j=null; try{ j=await r.json(); }catch(e){}
   if(!j) throw new Error(r.ok?"Apps Script 回應看不懂（請確認「誰可以存取」選「所有人」，並在編輯器執行一次 testDrive 授權）":"Google 回應錯誤 HTTP "+r.status);
   if(!j.ok){ const e=new Error(j.error||"試算表拒絕寫入"); e.noRetry=!!j.badToken||/驗證碼/.test(j.error||""); throw e; }
@@ -5054,7 +5147,7 @@ async function gasDiagnose(url, token){
   if(+j.version>=5) add(true,"驗證碼","正確 ✓");
   out.ping=j;
   const v=+j.version||0;
-  add(v>=GAS_VERSION,"程式碼版本", v>=GAS_VERSION?"最新版 ✓":"舊版程式碼（沒有驗證碼保護，別人拿到網址就能寫入）。請重新貼上程式碼 → 部署 › 管理部署作業 › ✏️ › 版本「新版本」→ 部署");
+  add(v>=GAS_VERSION,"程式碼版本", v>=GAS_VERSION?"最新版 ✓":"舊版程式碼（沒有驗證碼保護，別人拿到網址就能寫入）。請重新貼上程式碼 → 部署 › 管理部署作業 › 編輯（鉛筆圖示） › 版本「新版本」→ 部署");
   add(!!j.sheet,"你的總表", j.sheet?`「${j.sheet}」可寫入 ✓`:"找不到工作表");
   if(v>=GAS_VERSION) add(!!j.drive,"你的雲端資料夾（一鍵上傳）", j.drive?`「${j.drive}」可寫入 ✓`:"還沒授權雲端硬碟："+String(j.driveErr||"").slice(0,90)+"。請在 Apps Script 編輯器選 testDrive 按 ▶ 執行，授權後再部署「新版本」");
   return out;
@@ -5070,7 +5163,7 @@ const GAS_MAXSITES=200;
 function rowsBad(id, rows){ if(!IMP_ID.test(String(id))) return "識別碼格式不對"; if(rows.length>200) return "攝影機超過 200 支"; const j=rows.reduce((a,r)=>a>=0?a:r.findIndex(v=>String(v==null?"":v).length>2000),-1); return j>=0?`「${CLOUD_HEADERS[j]||"某一欄"}」超過 2000 字`:""; }
 /* the cloud (Claude) version writes straight into 繪圖總表 through the viewer's Google Sheets connector */
 /* kani 2026-12-02: other people must not write into kani's 繪圖總表 / folder — each viewer picks their own (kept privately per person) */
-// 資安復盤⑮（kani 2026-12-23）：程式是公開的，不再寫入任何試算表／資料夾 ID；每個人（包含擁有者）都用自己在「📁 存放位置」存的
+// 資安復盤⑮（kani 2026-12-23）：程式是公開的，不再寫入任何試算表／資料夾 ID；每個人（包含擁有者）都用自己在「存放位置」存的
 let LOC={sheetId:"", gid:0, tab:"工作表1", folderId:""}, locDoc=null, locReady=!IN_ARTIFACT;
 const sheetUrlOf=()=>IN_ARTIFACT?(LOC.sheetId?`https://docs.google.com/spreadsheets/d/${LOC.sheetId}/edit#gid=${LOC.gid}`:""):(gasCfg().sheetUrl||"");
 const folderUrlOf=()=>IN_ARTIFACT?(LOC.folderId?`https://drive.google.com/drive/folders/${LOC.folderId}`:""):(gasCfg().folderUrl||"");
@@ -5084,7 +5177,7 @@ function gsErr(e){
   const c=e&&e.code;
   if(c==="server_not_connected") return "還沒有連接 Google Sheets。請到 claude.ai 的「設定 › 連接器」加入 Google Sheets。";
   if(c==="needs_reauth") return "Google Sheets 的登入過期了，請到 claude.ai「設定 › 連接器」重新連線。";
-  if(c==="not_in_manifest"||c==="approval_required"||c==="consent_required") return "需要允許這個頁面使用 Google 試算表，請按「☁️ 立即上傳」並在跳出的視窗按允許。";
+  if(c==="not_in_manifest"||c==="approval_required"||c==="consent_required") return "需要允許這個頁面使用 Google 試算表，請按「立即上傳」並在跳出的視窗按允許。";
   if(c==="selection_required") return "你有不只一個 Google Sheets 連接器，請在跳出的視窗選一個。";
   if(c==="blocked_by_policy") return "組織政策不允許這個頁面寫入 Google 試算表。";
   if(c==="tool_error") return "試算表拒絕寫入："+(e.message||"").slice(0,120);
@@ -5156,18 +5249,19 @@ async function pushCloud(){
     c2.skip=c2.skip||{}; ids.forEach(id=>{ if(skip[id]) c2.skip[id]=skip[id]; else delete c2.skip[id]; }); gasPut(c2); gasFail=0;
     ok=true; if(!state.dirty) setSync(Object.keys(skip).length?"err":"ok",Object.keys(skip).length?"已存在手機；有路口沒寫進總表":"已存檔並上傳雲端總表");
   }catch(e){
-    if(IN_ARTIFACT){ state.cloudErr="上傳失敗："+gsErr(e)+(e&&e.retryable?"":"（修正後按「☁️ 立即上傳」）"); if(e&&e.retryable) gasTimer=setTimeout(pushCloud, Math.max(5000,e.retryAfterMs||0)+Math.random()*3000); }
+    if(IN_ARTIFACT){ state.cloudErr="上傳失敗："+gsErr(e)+(e&&e.retryable?"":"（修正後按「立即上傳」）"); if(e&&e.retryable) gasTimer=setTimeout(pushCloud, Math.max(5000,e.retryAfterMs||0)+Math.random()*3000); }
     else { const again=!(e&&e.noRetry), min=again?Math.min(30,Math.pow(2,gasFail++)):0;   // 1→2→4…最多 30 分鐘；驗證碼不對時重試也沒用，等改好設定
-      state.cloudErr="上傳失敗："+(e.message||e)+(again?`。${min} 分鐘後自動重試。`:"。改好後按「☁️ 立即上傳」。"); if(!state.dirty) setSync("err",again?"已存在手機，雲端總表稍後補傳":"已存在手機；驗證碼不對，總表沒有更新"); if(again) gasTimer=setTimeout(pushCloud, min*60000); }
+      state.cloudErr="上傳失敗："+(e.message||e)+(again?`。${min} 分鐘後自動重試。`:"。改好後按「立即上傳」。"); if(!state.dirty) setSync("err",again?"已存在手機，雲端總表稍後補傳":"已存在手機；驗證碼不對，總表沒有更新"); if(again) gasTimer=setTimeout(pushCloud, min*60000); }
   }
   gasBusy=false; renderCloud();
   if(ok){ if(Object.keys(gasCfg().pending).length){ clearTimeout(gasTimer); gasTimer=setTimeout(pushCloud, 1500); } }   // kani 2026-12-25：超過 200 個路口時接著傳下一批（以前第二批要等下次修改）
 }
 function renderCloud(){
   const st=$("#cloudStatus"), btns=$("#cloudBtns"), set=$("#cloudSet"); if(!st) return;
+  { const w=$("#cloudWarn"), bad=autoSheet()&&(!!state.cloudErr||Object.keys((gasCfg()||{}).skip||{}).some(id=>state.sites.some(x=>x.id===id))); if(w){ w.hidden=!bad; w.textContent="有路口沒寫進總表，點這裡看原因"; } }
   const c=gasCfg(), n=Object.keys(c.pending).length;
   const lk=$("#cloudLink"), su=sheetUrlOf(); if(lk){ lk.hidden=!su; if(su) lk.href=su; }
-  const ls=$("#locSet"); if(ls){ ls.hidden=!IN_ARTIFACT||!locReady; if(IN_ARTIFACT&&!LOC.sheetId&&locReady&&!ls.dataset.auto){ ls.dataset.auto=1; ls.open=true; }
+  const ls=$("#locSet"); if(ls){ ls.hidden=!IN_ARTIFACT||!locReady; if(IN_ARTIFACT&&!LOC.sheetId&&locReady&&!ls.dataset.auto){ ls.dataset.auto=1; ls.open=true; openFold(ls); }
     const f1=$("#f-sheeturl"), f2=$("#f-sheettab"), f3=$("#f-folderurl"), act=document.activeElement;
     if(f1&&act!==f1&&!f1.value&&LOC.sheetId) f1.value=sheetUrlOf(); if(f2&&act!==f2&&!f2.value) f2.value=LOC.tab||""; if(f3&&act!==f3&&!f3.value&&LOC.folderId) f3.value=folderUrlOf(); }
   if(!IN_ARTIFACT){ set.hidden=false; const code0=$("#gasCode"); if(code0 && !code0.value) code0.value=($("#gasSrc")||{}).textContent.trim(); }
@@ -5175,7 +5269,7 @@ function renderCloud(){
     set.hidden=true;
     if(!mcpApi){ st.hidden=false; st.textContent="這個畫面連不到 Google 試算表（請在 claude.ai 開啟這個工具）。"; btns.innerHTML=""; return; }
     if(!locReady){ st.hidden=true; btns.innerHTML=""; return; }
-    if(!LOC.sheetId){ st.hidden=false; st.innerHTML="還沒指定<b>你的</b>總表：目前只存在這裡，可用「匯出」下載。要自動寫入總表，請在上方「📁 存放位置」貼上你的試算表網址。"; btns.innerHTML=""; return; }
+    if(!LOC.sheetId){ st.hidden=false; st.innerHTML="還沒指定<b>你的</b>總表：目前只存在這裡，可用「匯出」下載。要自動寫入總表，請在「備份與設定」的「存放位置」貼上你的試算表網址。"; btns.innerHTML=""; return; }
   } else if(!c.url){ st.innerHTML="尚未設定。設定一次後，每次存檔都會<b>自動寫入繪圖總表</b>（一支攝影機一列）。"; btns.innerHTML=""; return; }
   const code=$("#gasCode"); if(code && !code.value) code.value=($("#gasSrc")||{}).textContent.trim();
   const inp=$("#f-gasurl"); if(inp && document.activeElement!==inp && !inp.value) inp.value=c.url||"";
@@ -5185,13 +5279,13 @@ function renderCloud(){
   // kani 2026-12-01: the card is just the link; status text appears only when an upload fails
   const sk=Object.entries(c.skip||{}).map(([id,why])=>{ const s=state.sites.find(x=>x.id===id); return s?`${s.name||"未命名路口"}（${why}）`:""; }).filter(Boolean);
   st.hidden=!state.cloudErr&&!sk.length;
-  st.innerHTML = gasBusy ? "☁️ 上傳中…"
+  st.innerHTML = gasBusy ? "上傳中…"
     : !state.cloudErr&&sk.length ? `<span style="color:var(--danger,#B42318)">這些路口沒有寫入總表，請修改後會自動再傳：${esc(sk.join("、"))}</span>`
     : state.cloudErr ? `<span style="color:var(--danger,#B42318)">${esc(state.cloudErr)}</span>${n?`（${n} 個路口等待上傳）`:""}`
     : n ? `${n} 個路口等待上傳…`
     : c.lastOk ? `✓ 已自動寫入「繪圖總表」${t?`（${t}）`:""}`
     : `存檔後會自動寫入「繪圖總表」（一支攝影機一列）。`;
-  btns.innerHTML=`<button class="btn small" type="button" id="btnGasNow" ${gasBusy?"disabled":""}>☁️ 立即上傳</button><button class="btn small ghost" type="button" id="btnGasAll" ${gasBusy?"disabled":""}>全部重新上傳</button>${sheetUrlOf()?`<a class="btn small ghost" href="${esc(sheetUrlOf())}" target="_blank" rel="noopener">開啟總表 ↗</a>`:""}`;
+  btns.innerHTML=`<button class="btn small" type="button" id="btnGasNow" ${gasBusy?"disabled":""}>立即上傳</button><button class="btn small ghost" type="button" id="btnGasAll" ${gasBusy?"disabled":""}>全部重新上傳</button>${sheetUrlOf()?`<a class="btn small ghost" href="${esc(sheetUrlOf())}" target="_blank" rel="noopener">開啟總表 ↗</a>`:""}`;
 }
 document.addEventListener("click", async e=>{
   const t=e.target.closest("button"); if(!t) return;
@@ -5274,7 +5368,7 @@ function driveErr(e){
 let uploading=false;
 /* kani 2026-12-14：沒網路時先排隊，恢復連線自動上傳（手機版） */
 const UPQ_KEY="intersection-upq-v1";
-function upQueue(){ lsPut(UPQ_KEY,{t:Date.now()}); state.upMsg={ok:false,text:"📶 目前沒有網路：已排入待上傳，恢復連線後會自動上傳（不用一直開著這頁，下次打開有網路時也會補傳）"}; renderUpMsg(); toast("沒有網路，已排入待上傳"); }
+function upQueue(){ lsPut(UPQ_KEY,{t:Date.now()}); state.upMsg={ok:false,text:"目前沒有網路：已排入待上傳，恢復連線後會自動上傳（不用一直開著這頁，下次打開有網路時也會補傳）"}; renderUpMsg(); toast("沒有網路，已排入待上傳"); }
 function upRetry(){ if(IN_ARTIFACT||uploading||navigator.onLine===false||!lsJ(UPQ_KEY,null)||!gasCfg().url) return; oneClickUpload(null,true); }
 window.addEventListener("online",()=>setTimeout(upRetry,2000));
 window.addEventListener("load",()=>setTimeout(upRetry,4000));
@@ -5284,22 +5378,22 @@ async function oneClickUpload(btn, auto, all){
   if(!state.sites.length) return toast("還沒有路口可以上傳");
   if(!IN_ARTIFACT && navigator.onLine===false && gasCfg().url) return upQueue();
   const list=all?state.sites.slice():upChanged();
-  if(!list.length){ try{ localStorage.removeItem(UPQ_KEY); }catch(e){} if(!auto) toast("上次上傳後沒有修改過的路口。要全部重新上傳請按「☁️ 全部重傳」"); return; }
+  if(!list.length){ try{ localStorage.removeItem(UPQ_KEY); }catch(e){} if(!auto) toast("上次上傳後沒有修改過的路口。要全部重新上傳請按「全部重傳」"); return; }
   if(!auto && !await preflight(list,"上傳")) return;
   if(!IN_ARTIFACT && !gasCfg().url){
-    const set=$("#cloudSet"); if(set){ set.hidden=false; set.open=true; set.scrollIntoView({behavior:"smooth",block:"center"}); }
+    const set=$("#cloudSet"); if(set){ set.hidden=false; set.open=true; openFold(set); set.scrollIntoView({behavior:"smooth",block:"center"}); }
     return toast("手機版要先設定一次 Apps Script（下方「設定雲端總表」），之後一鍵上傳就會存進雲端資料夾");
   }
   const label0=btn?btn.textContent:"";
-  uploading=true; if(btn){ btn.disabled=true; btn.textContent="☁️ 上傳中…"; }
+  uploading=true; if(btn){ btn.disabled=true; btn.textContent="上傳中…"; }
   const sig=upSig(list,all); let done=0, files=[], bad=[];
   try{
-    if(btn) btn.textContent=`☁️ 準備 ${list.length} 個路口…`;
+    if(btn) btn.textContent=`準備 ${list.length} 個路口…`;
     if(!IN_ARTIFACT&&upHold&&upHold.sig===sig){ files=upHold.files; done=upHold.done; bad=upHold.bad; }
     else { upHold=null; files=await uploadPack(list, all, bad); if(!IN_ARTIFACT) upHold={sig,files,done:0,bad}; }
     if(IN_ARTIFACT){
       if(!mcpApi) throw new Error("這個畫面連不到 Google Drive（請在 claude.ai 開啟這個工具）");
-      if(!LOC.folderId) throw new Error("還沒指定你的雲端資料夾：請在「📁 存放位置」貼上資料夾網址");
+      if(!LOC.folderId) throw new Error("還沒指定你的雲端資料夾：請在「存放位置」貼上資料夾網址");
       for(const f of files){
         await mcpApi.callTool("Google Drive","create_file",{title:f.name,parentId:LOC.folderId,base64Content:f.b64,contentMimeType:f.mime,disableConversionToGoogleType:true},{cache:false});
         done++;
@@ -5310,9 +5404,9 @@ async function oneClickUpload(btn, auto, all){
       for(const f of files.slice(done)){ const n=f.b64.length; if(cur.length&&(cur.length>=20||sz+n>8e6)){ packs.push(cur); cur=[]; sz=0; } cur.push(f); sz+=n; }
       if(cur.length) packs.push(cur);
       for(const pk of packs){
-        if(btn) btn.textContent=packs.length>1?`☁️ 上傳中 ${done+1}～${done+pk.length}/${files.length}…`:`☁️ 上傳中（${files.length} 個檔案）…`;
+        if(btn) btn.textContent=packs.length>1?`上傳中 ${done+1}～${done+pk.length}/${files.length}…`:`上傳中（${files.length} 個檔案）…`;
         const j=await gasPost(gasCfg().url,{upload:{files:pk.map(f=>({name:f.name,mime:f.mime,b64:f.b64}))}});
-        if(!Array.isArray(j.files)||j.files.length!==pk.length) throw new Error("Apps Script 還是舊版程式碼，檔案沒有存進資料夾。請照「⚙️ 設定／檢查雲端連線」重新貼程式碼並部署「新版本」");
+        if(!Array.isArray(j.files)||j.files.length!==pk.length) throw new Error("Apps Script 還是舊版程式碼，檔案沒有存進資料夾。請照「設定／檢查雲端連線」重新貼程式碼並部署「新版本」");
         done+=pk.length; pk.forEach(f=>{ f.b64=""; }); if(upHold) upHold.done=done;   // 傳完的內容先放掉，省記憶體
       }
     }
@@ -5370,7 +5464,7 @@ function fxMergeRows(rows){   // 同路口＋同編號的列合成一個附掛�
   out.forEach(g=>{ CAMK.forEach(k=>{ if(g._c[k].length) g[k]=g._c[k].length; }); g.hdgArr=[...g._c.pano,...g._c.plate,...g._c.ball]; delete g._c; });
   return {rows:out,bad};
 }
-/* 「附掛位置」一列 → 設備（規則同 ✏️ 自動畫：附掛種類、編號、數量、座標、地址、敘述、門牌民宅方格、鏡頭方向） */
+/* 「附掛位置」一列 → 設備（規則同 自動畫：附掛種類、編號、數量、座標、地址、敘述、門牌民宅方格、鏡頭方向） */
 function fxBuildDevs(site,o){
   const mount=cleanMount(o.mount), addr=cleanTxt(o.addr,100); let no=cleanTxt(o.no,30);
   if(o.poleAuto&&no){ const pre=no.replace(/\d+$/,""); let k=parseInt((no.match(/\d+$/)||["1"])[0],10); while((site.devices||[]).some(x=>String(x.pole||"").trim()===pre+k)) k++; no=pre+k; }   // 自動編號別跟路口裡已有的撞號
@@ -5411,11 +5505,11 @@ async function buildImportTemplate(){
    ["6. 存檔後在工具按「匯入資料備份」選這個 Excel。路口名稱已存在的會更新資料；該路口在「設備」分頁有列的話，設備會換成這份檔案裡的。"],
    ["7. 「附掛種類」填 "+MOUNTS.join("／")+"（可空白），圖面上桿號旁會換成對應圖示。"],
    [""],
-   ["8.【自動畫用】「附掛位置」分頁：一列＝一個附掛位置（一支桿、一面外牆…），跟「✏️ 自動畫」分頁要填的一樣。"],
+   ["8.【自動畫用】「附掛位置」分頁：一列＝一個附掛位置（一支桿、一面外牆…），跟「自動畫」分頁要填的一樣。"],
    ["   必填：路口名稱、附掛位置種類、編號（桿號或門牌）；設備欄填數量（0 或空白＝沒有）。"],
    ["   座標填 WGS84 小數；地址、相關敘述可空白。相關敘述寫門牌＋前／旁／對面（例：65號前中華桿），圖上會多一個寫「65號」的民宅方格。"],
    ["   鏡頭方向（度）：北＝0、東＝90，依全景→車牌→球型的順序用逗號分開（例：45,200,300），空白＝先朝路口。"],
-   ["   匯入後打開路口，到「✏️ 自動畫」按「🗺️ 生成圖面」，會查路型、調比例尺。這個分頁的設備會加在原有設備後面（不會覆蓋）。"]]
+   ["   匯入後打開路口，到「自動畫」按「生成圖面」，會查路型、調比例尺。這個分頁的設備會加在原有設備後面（不會覆蓋）。"]]
    .forEach(r=>help.addRow(r)); help.getRow(1).font={bold:true,size:14}; help.getColumn(1).width=110;
   const ws=wb.addWorksheet("路口"); head(ws,IMP_SITE);
   ws.addRow([EXAMPLE_MARK+"中正路／民生路","○○分局 ○○派出所","王小明",today(),"中正路 100 號前 人行道","民生路側 電信箱旁","○○區","○○里","○○分局","○○派出所","","","","",""]);
@@ -5433,7 +5527,7 @@ async function buildImportTemplate(){
   return wb.xlsx.writeBuffer();
 }
 /* kani 2026-12-17：自動畫匯入清單＝一張工作表、多欄位（說明放在標題列的註解，範例列匯入時略過） */
-const FX_NOTE={site:"必填。同一個路口每列都填一樣的名稱；在「✏️ 自動畫」分頁匯入時會加到目前開著的路口。",dept:"可空白，只要填第一列。路口原本沒填才會帶入。",surveyor:"可空白，只要填第一列。",surveyDate:"可空白。民國 115/12/02 或西元 2026-12-02 都可以。",
+const FX_NOTE={site:"必填。同一個路口每列都填一樣的名稱；在「自動畫」分頁匯入時會加到目前開著的路口。",dept:"可空白，只要填第一列。路口原本沒填才會帶入。",surveyor:"可空白，只要填第一列。",surveyDate:"可空白。民國 115/12/02 或西元 2026-12-02 都可以。",
   mount:"必填，下拉選：" ,no:"可空白。有桿號或門牌就填（例：P-1、78號）；空白時座標相同的列算同一個位置，程式自動編號、不印在圖上。",pano:"數量，0 或空白＝沒有（上限 "+FX_MAXQ+"）。",cam:"下拉選 全景／車牌／球型。一列一支攝影機；同一個路口＋同一個編號的列會合成一個附掛位置。這個位置沒有攝影機就空白。",devq:"數量（0 或空白＝沒有）。跟這支攝影機同一列填就好；同編號各列的數量會加總。",lat:"WGS84 小數，例：25.041500。可空白。",lng:"WGS84 小數，例：121.543600。可空白。",addr:"可空白。同編號只要填一列（座標也是）。",
   place:"可空白。寫門牌＋前／旁／對面（例：65號前中華桿），圖上會多一個寫「65號」的民宅方格。同編號只要填一列。",hdg:"這一列攝影機的方向：北＝0、東＝90、南＝180、西＝270。空白＝自動朝向道路。"};
 function fxSheet(wb,name){   // kani 2026-12-18：攝影機一支一列，其他設備數量填在同一列；同編號＝同一個附掛位置
@@ -5557,7 +5651,7 @@ async function shrinkPhoto(file){
 const photoIds=dev=>Array.isArray(dev&&dev.photos)?dev.photos:[];
 function photoRow(dev){
   const ids=photoIds(dev);
-  return `<div class="field wide" style="grid-column:1/-1"><label>現場照片${ids.length?`（${ids.length}）`:""}</label><div class="photos">${ids.map((id,i)=>`<button type="button" class="ph" data-photoview="${esc(dev.id)}" data-i="${i}" aria-label="看照片 ${i+1}"><img data-pid="${esc(id)}" alt=""></button>`).join("")}<label class="btn small ph-add">📷 加照片<input type="file" accept="image/*" multiple hidden data-photoadd="${esc(dev.id)}"></label></div></div>`;
+  return `<div class="field wide" style="grid-column:1/-1"><label>現場照片${ids.length?`（${ids.length}）`:""}</label><div class="photos">${ids.map((id,i)=>`<button type="button" class="ph" data-photoview="${esc(dev.id)}" data-i="${i}" aria-label="看照片 ${i+1}"><img data-pid="${esc(id)}" alt=""></button>`).join("")}<label class="btn small ph-add">加照片<input type="file" accept="image/*" multiple hidden data-photoadd="${esc(dev.id)}"></label></div></div>`;
 }
 /* fill the <img data-pid> thumbnails after the editor is drawn */
 function fillPhotos(root){
@@ -5596,7 +5690,7 @@ document.addEventListener("click", e=>{
   if(a==="close"){ v.hidden=true; document.body.style.overflow=""; return renderEditor(); }
   if(a==="prev"||a==="next"){ phv.i+=a==="next"?1:-1; return photoShow(); }
   if(a==="del"){ const dev=state.draft&&state.draft.devices.find(x=>x.id===phv.dev); if(!dev) return;
-    dev.photos=photoIds(dev).filter((_,i)=>i!==phv.i); if(!dev.photos.length) delete dev.photos; scheduleSave(); toast("已刪除照片（可以按 ↩️ 復原）"); photoShow(); }
+    dev.photos=photoIds(dev).filter((_,i)=>i!==phv.i); if(!dev.photos.length) delete dev.photos; scheduleSave(); toast("已刪除照片（可以按復原）"); photoShow(); }
 });
 document.addEventListener("keydown", e=>{ const v=$("#phView"); if(!v||v.hidden) return; if(e.key==="Escape"){ v.hidden=true; document.body.style.overflow=""; renderEditor(); } if(e.key==="ArrowRight"){ phv.i++; photoShow(); } if(e.key==="ArrowLeft"){ phv.i--; photoShow(); } });
 document.addEventListener("change", e=>{ const id=e.target.dataset&&e.target.dataset.photoadd; if(id){ addPhotos(id,[...(e.target.files||[])]); e.target.value=""; } });
@@ -5639,7 +5733,7 @@ function bkRemind(){
   if(!n||state.db){ el.hidden=true; return; }
   if(!b.t&&!b.first){ b.first=Date.now(); lsPut(BK_KEY,b); }
   const days=Math.floor((Date.now()-(b.t||b.first))/864e5); el.hidden=days<14;
-  el.textContent=`📷 有 ${n} 張照片只存在這台裝置，已經 ${days} 天沒有完整備份。請按「匯出資料備份」存一份。`;
+  el.textContent=`有 ${n} 張照片只存在這台裝置，已經 ${days} 天沒有完整備份。請按「匯出資料備份」存一份。`;
 }
 function keepStorage(){ if(IN_ARTIFACT||state.db||!state.sites.length) return; try{ if(navigator.storage&&navigator.storage.persist) navigator.storage.persisted().then(y=>y||navigator.storage.persist()).catch(()=>{}); }catch(e){} }
 
@@ -5745,6 +5839,12 @@ function filterSites(list){
     updated:(a,b)=>(b.updatedAt||0)-(a.updatedAt||0), todo:(a,b)=>siteIssues(b).length-siteIssues(a).length}[f.sort];
   return by?out.slice().sort(by):out;
 }
+/* kani 2026-12-30：收合項目記住上次開或關；程式要帶使用者去看設定時先把外層打開 */
+const FOLD_KEY="intersection-folds";
+function openFold(el){ const f=el&&el.closest&&el.closest(".fold"); if(f) f.open=true; }
+{ const o=lsJ(FOLD_KEY,[]); document.querySelectorAll(".fold").forEach(f=>{ if(Array.isArray(o)&&o.includes(f.id)) f.open=true; f.addEventListener("toggle",()=>{ try{ localStorage.setItem(FOLD_KEY,JSON.stringify([...document.querySelectorAll(".fold[open]")].map(x=>x.id))); }catch(e){} }); });
+  $("#btnFilt").addEventListener("click",()=>{ const b=$("#filters"); b.hidden=!b.hidden; $("#btnFilt").setAttribute("aria-expanded",String(!b.hidden)); });
+  $("#cloudWarn").addEventListener("click",()=>{ const c=$("#cloudStatus"); openFold(c); c.scrollIntoView({behavior:"smooth",block:"center"}); }); }
 function renderFilters(){
   const f=state.filt, opt=(v,t,cur)=>`<option value="${esc(v)}" ${cur===v?"selected":""}>${esc(t)}</option>`;
   const sts=[...new Set(state.sites.map(s=>s.status).filter(Boolean).concat(["會勘中","會勘完成","施工中","完工"]))];
@@ -5754,7 +5854,7 @@ function renderFilters(){
   a.innerHTML=opt("","全部狀態",f.status)+sts.map(s=>opt(s,s,f.status)).join("")+opt("__none","（未填狀態）",f.status)+opt("__todo","⚠ 有待補資料",f.status);
   b.innerHTML=opt("","全部行政區",f.dist)+ds.map(s=>opt(s,s,f.dist)).join("")+opt("__none","（未填行政區）",f.dist);
   c.innerHTML=SORTS.map(([v,t])=>opt(v,"排序："+t,f.sort)).join("");
-  const on=!!(f.status||f.dist); const r=$("#fReset"); if(r) r.hidden=!on;
+  const on=!!(f.status||f.dist); const r=$("#fReset"); if(r) r.hidden=!on; const fb=$("#btnFilt"); if(fb){ fb.textContent=on?"篩選中":"篩選"; fb.classList.toggle("primary",on); }
 }
 document.addEventListener("change", e=>{ const m={fStatus:"status",fDist:"dist",fSort:"sort"}[e.target.id]; if(!m) return;
   state.filt[m]=e.target.value; try{ localStorage.setItem(FILT_KEY,JSON.stringify(state.filt)); }catch(_){} renderList(); });
@@ -5961,7 +6061,7 @@ function xlPlanHtml(P, x, note){
   const cols=new Map(); P.keep.forEach(o=>{ if(!cols.has(o.c)) cols.set(o.c,[]); cols.get(o.c).push(o); });
   const place=new Set(P.adds.map(o=>o.sid)).size;
   return `<h3 style="margin:0 0 4px">更新 Excel 總表</h3><p class="hint" style="margin:0 0 8px">${note?`<b style="color:var(--danger,#B42318)">${esc(note)}</b><br>`:""}請先關閉 Excel 裡的這份檔案。寫入前會自動留一份備份。</p>
-    <ul class="diag"><li><span>➕</span><b>新增 ${P.adds.length} 列${place?`（${place} 個路口，接在最下面）`:""}</b></li><li><span>✏️</span><b>更新 ${P.sets.length} 格</b></li><li><span>🔒</span><b>保留 ${P.keep.length} 格（Excel 跟程式不同，以 Excel 為主）</b></li><li><span>🗑️</span><b>標示「${XL_DEL}」${P.del.length} 列（不會刪列）</b></li></ul>
+    <ul class="diag"><li><span>➕</span><b>新增 ${P.adds.length} 列${place?`（${place} 個路口，接在最下面）`:""}</b></li><li><span>✓</span><b>更新 ${P.sets.length} 格</b></li><li><span>－</span><b>保留 ${P.keep.length} 格（Excel 跟程式不同，以 Excel 為主）</b></li><li><span>✕</span><b>標示「${XL_DEL}」${P.del.length} 列（不會刪列）</b></li></ul>
     ${P.ask.length?`<div style="margin-top:10px"><b>請指定這幾列是哪一支攝影機</b><p class="hint" style="margin:2px 0 6px">沒有指定的路口，這次先不更新。</p><ul class="pf-list">${P.ask.map(o=>`<li><span>第 ${o.r} 列：${xlWho(o)}</span> <select data-xlrow="${esc(o.sid+"|"+o.r)}" aria-label="第 ${o.r} 列是哪一支攝影機"><option value="">請選擇</option>${o.opts.map(([v,t])=>`<option value="${esc(v)}">${esc(t)}</option>`).join("")}<option value="x">都不是（標示已刪除）</option></select></li>`).join("")}</ul></div>`:""}
     ${P.skip.length?`<div style="margin-top:10px;color:var(--danger,#B42318)"><b>這些路口這次不更新</b><ul class="pf-list">${li(P.skip,o=>`<li>${esc(o.name)}<small>${esc(o.why)}</small></li>`)}</ul></div>`:""}
     ${cols.size?`<div style="margin-top:10px"><b>保留的格子</b><p class="hint" style="margin:2px 0 6px">要改用程式的內容才勾選。</p>${[...cols].map(([c,a])=>`<details style="margin-top:4px"><summary><label><input type="checkbox" data-xlcol="${c}"> ${esc(x.lay.hd[c]||colName(c-1))}（${a.length} 格）</label></summary><ul class="pf-list">${li(a,o=>`<li><label><input type="checkbox" data-xlcell="${esc(o.sid+"|"+o.eid+"|"+c)}" data-c="${c}"> ${xlWho(o)}</label><small>Excel：${xlShow(o.v)}　程式：${xlShow(o.p)}</small></li>`)}</ul></details>`).join("")}</div>`:""}
@@ -6004,7 +6104,7 @@ function xlCloud(x, sent, off){
 }
 async function xlSend(){
   const g=gasCfg(), rec=await xlRec(); rec.sent=rec.sent||{}; rec.off=rec.off||[]; if(!rec.h) throw new Error("請先選擇 Excel 總表");
-  if(!g.url){ const s=$("#cloudSet"); if(s){ s.hidden=false; s.open=true; } throw new Error("請先在「設定／檢查雲端連線」設定 Google 總表"); }
+  if(!g.url){ const s=$("#cloudSet"); if(s){ s.hidden=false; s.open=true; openFold(s); } throw new Error("請先在「設定／檢查雲端連線」設定 Google 總表"); }
   if(navigator.onLine===false) throw new Error("目前沒有網路。Excel 已經是正本，等有網路再送就好");
   await xlAllow(rec.h); const ping=await gasPost(g.url,{ping:true}); if(!(+ping.version>=9)) throw new Error("Google 總表的 Apps Script 是舊版（要 9 以上），請先更新程式碼並部署新版本");
   const x=await xlOpen((await xlRead(rec.h)).bytes); let off=rec.off.slice(), C=xlCloud(x,rec.sentTo===g.url?rec.sent:{},off);
@@ -6012,7 +6112,7 @@ async function xlSend(){
   if(!C.sites.length&&!C.remove.length&&!C.skip.length&&!first){ const a=await xlDlg(`<h3 style="margin:0 0 6px">Google 總表已經是最新的</h3><p class="hint">上次送出後，Excel 沒有改變。如果有人直接改了 Google 總表，可以全部重送。</p><div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small" type="button" data-xl="">關閉</button><button class="btn" type="button" data-xl="all">全部重送</button></div>`); if(a.act!=="all") return; rec.sent={}; C=xlCloud(x,{},off); }
   const base=rec.sentTo===g.url?rec.sent:{};
   const a=await xlDlg(`<h3 style="margin:0 0 4px">把 Excel 送到 Google 總表</h3><p class="hint" style="margin:0 0 8px">Google 總表會改成跟 Excel 一樣；Excel 是空白的格子，Google 也會清空。${first?"<br><b style=\"color:var(--danger,#B42318)\">第一次送出前，請先在 Google 總表按「檔案 › 建立副本」留一份備份。</b>":""}</p>
-    <ul class="diag"><li><span>☁️</span><b>更新 ${C.sites.length} 個路口（${C.sites.reduce((n,s)=>n+s.rows.length,0)} 列）</b></li>${C.remove.length?`<li><span>🗑️</span><b>從 Google 總表刪除 ${C.remove.length} 個已刪除的路口</b></li>`:""}${C.nf||C.ne?`<li><span>⏭️</span><b>不送 ${C.nf} 個有公式的欄位、${C.ne} 個整欄空白的欄位</b></li>`:""}${C.skip.length?`<li class="bad"><span>⚠</span><b>略過：${esc(C.skip.slice(0,10).map(s=>s.id+"（"+s.why+"）").join("、"))}</b></li>`:""}</ul>
+    <ul class="diag"><li><span>✓</span><b>更新 ${C.sites.length} 個路口（${C.sites.reduce((n,s)=>n+s.rows.length,0)} 列）</b></li>${C.remove.length?`<li><span>✕</span><b>從 Google 總表刪除 ${C.remove.length} 個已刪除的路口</b></li>`:""}${C.nf||C.ne?`<li><span>⏭️</span><b>不送 ${C.nf} 個有公式的欄位、${C.ne} 個整欄空白的欄位</b></li>`:""}${C.skip.length?`<li class="bad"><span>⚠</span><b>略過：${esc(C.skip.slice(0,10).map(s=>s.id+"（"+s.why+"）").join("、"))}</b></li>`:""}</ul>
     <details style="margin-top:10px"><summary>選擇要送出的手填欄位（${C.cols.filter(o=>o.hand).length} 欄）</summary><p class="hint" style="margin:4px 0">IP、電號這類敏感欄位，不想放到 Google 就取消勾選；Google 上原有的內容不會動。</p>${C.cols.filter(o=>o.hand).map(o=>`<label style="display:block"><input type="checkbox" data-xloff="${esc(o.h)}" ${o.on?"checked":""}> ${esc(o.h)}</label>`).join("")||"<p class=\"hint\">沒有填寫過的手填欄位</p>"}</details>
     <div class="row" style="margin-top:14px;justify-content:space-between"><button class="btn small" type="button" data-xl="">取消</button><button class="btn primary" type="button" data-xl="go">送到 Google</button></div>`,e=>{ const h=e.target.dataset.xloff; if(h) off=e.target.checked?off.filter(q=>q!==h):off.concat(h); });
   if(a.act!=="go"){ state.xlMsg={ok:true,text:"已取消，Google 總表沒有變動"}; return; }
@@ -6059,7 +6159,7 @@ document.addEventListener("click",e=>{ const t=e.target.closest("button"); if(!t
   if(t.id==="btnXlsGo") xlRun(t,"比對中…",()=>xlUpdate()); if(t.id==="btnXlsSend") xlRun(t,"讀取中…",xlSend); if(t.id==="btnXlsBak") xlRun(t,"讀取中…",xlRestore); });
 renderXls();
 
-const APP_VER="147", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="148", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;
@@ -6137,7 +6237,7 @@ setSync("busy","連線中…");
   const offer=st=>{ if(!btn) return;
     if(st==="opened"||st==="cancelled") return;
     const canOpen=st==="installed" && desktopNS && desktopNS.install.open;
-    if(canOpen||st==="available"){ btn.textContent=canOpen?"💻 開啟桌面 App":"💻 安裝成桌面 App"; btn.hidden=false; }
+    if(canOpen||st==="available"){ btn.textContent=canOpen?"開啟桌面 App":"安裝成桌面 App"; btn.hidden=false; }
     else btn.hidden=true;
   };
   let desktopNS=null;

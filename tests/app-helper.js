@@ -33,7 +33,7 @@ async function open(list, opt = {}) {
     await p.goto(base); return p;
   };
   const p = await page();
-  await p.evaluate(async ([l, gas, url, token]) => { state.sites = l.map(normalize); lsSave(); await new Promise(r => setTimeout(r, 300)); if (gas) gasPut({ url, token, pending: {} }); }, [list, !!opt.gas, GAS, TOKEN]);
+  await p.evaluate(async ([l, gas, url, token, folds]) => { state.sites = l.map(normalize); lsSave(); await new Promise(r => setTimeout(r, 300)); if (gas) gasPut({ url, token, pending: {} }); if (folds) localStorage.setItem(FOLD_KEY, JSON.stringify(['foldOut', 'foldUp', 'foldStat', 'foldSet'])); }, [list, !!opt.gas, GAS, TOKEN, opt.folds !== false]);
   await p.reload(); await p.waitForFunction(n => state.sites.length === n, list.length);
   return { ctx, p, page, log, close: () => ctx.close() };
 }

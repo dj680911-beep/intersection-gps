@@ -90,6 +90,13 @@ test('在地圖上拖動元件：按住才會動、同一點一起移、可放�
   await p.evaluate(() => fwDevSheet(state.draft.devices[0].id)); await p.click('[data-fw=mvgo]'); await drag(p); await p.click('[data-fw=mvok]'); q = await pos(); A.notDeepEqual(q[0], P0[0]); A.equal(await p.evaluate(() => state.draft.devices[0].llFrom), 'aim'); A.equal(await p.evaluate(() => fwMvStart('old')), false); await p.evaluate(() => fwClose()); await p.reload(); await p.waitForFunction(() => state.sites.length === 1); A.equal(await p.evaluate(() => state.sites[0].devices[0].lat), q[0][1]); A.deepEqual(s.log.err, []); await s.close();
 });
 
+test('底圖：預設電子地圖（之前存過航照預設值的也一樣），一鍵換航照並記住', async () => {
+  const s = await open([]), p = s.p; await start(p); const src = () => p.evaluate(() => [...fw.want][0].split('/')[0]);
+  await p.evaluate(() => { localStorage.setItem(FW_KEY, JSON.stringify({ layer: 'PHOTO2', tilt: 20 })); fwOpen(); gps(25.04, 121.5, 5); }); await p.waitForFunction(() => fw.want && fw.want.size); A.equal(await src(), 'EMAP');
+  await p.click('#fwSide [data-fw=layer]'); await p.waitForFunction(() => [...fw.want][0].startsWith('PHOTO2')); A.match(await p.textContent('#fwSide [data-fw=layer]'), /電子/); await p.evaluate(() => { fwClose(); fwOpen(); gps(25.04, 121.5, 5); }); await p.waitForFunction(() => [...fw.want][0].startsWith('PHOTO2'));
+  await p.click('[data-fw=view]'); await p.click('#fwSheet [data-fw=layer][data-k=EMAP]'); A.equal(await p.getAttribute('#fwSheet [data-k=EMAP]', 'aria-pressed'), 'true'); await p.waitForFunction(() => [...fw.want][0].startsWith('EMAP')); A.deepEqual(s.log.err, []); await s.close();
+});
+
 test('附近有建檔路口：先問接續；取消加設備不留空白路口', async () => {
   const s = await open(sites(1)), p = s.p; await start(p);
   await p.evaluate(() => { fwOpen(); gps(25.0002, 121.5, 5); }); A.match(await p.textContent('#fwBar'), /接續「示範路0號口」/); await p.click('[data-fw=contno]'); await p.click('[data-fw=add]'); await drag(p); await p.click('#fwAimOk'); await p.click('[data-fw=addno]');

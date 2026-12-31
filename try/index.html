@@ -433,7 +433,10 @@ img.ico,.extras img,.dragpal img{background:var(--ico-bg);border-radius:3px}
 .fw-pin.ex{background:#6B7278}.fw-pin.ex.on{background:#6B7278;border-color:#FFC93C;box-shadow:0 0 0 2px #FFC93C}
 .fw-pin.ref{min-width:14px;width:14px;height:14px;padding:0;border-width:2px;border-radius:50%}
 .fw-me{position:absolute;left:0;top:0;width:44px;height:44px;margin:-22px 0 0 -22px}
-.fw-cross{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px 0 0 -32px;pointer-events:none;filter:drop-shadow(0 0 2px #000)}
+/* kani 2026-12-31「加設備的時候出現準星確認位置」「明顯一點」：原本用 <svg hidden>，取消 hidden 對 svg 沒有作用，準星一直沒出現；改用 div 並放大 */
+.fw-cross{position:absolute;left:50%;top:50%;width:140px;height:140px;margin:-70px 0 0 -70px;pointer-events:none;z-index:4;animation:fwCross .5s ease-out}.fw-cross svg{display:block;width:100%;height:100%}
+.fw-cross b{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);background:#FFD400;color:#000;border:2px solid #000;border-radius:8px;padding:3px 10px;font-size:17px;white-space:nowrap}
+@keyframes fwCross{from{transform:scale(1.8);opacity:0}}@media (prefers-reduced-motion:reduce){.fw-cross{animation:none}}
 .fw-pill{position:absolute;left:8px;top:8px;background:rgba(16,22,28,.82);border-radius:8px;padding:5px 10px;font-size:14px;line-height:1.4;max-width:calc(100% - 84px);pointer-events:none}.fw-pill.bad{background:#8A3A00}
 .fw-side{position:absolute;right:8px;top:8px;display:flex;flex-direction:column;gap:8px}
 .fw .fb{min-width:48px;min-height:48px;padding:4px 10px;border-radius:10px;border:1px solid #B4C0CA;background:var(--panel);color:var(--ink);font-weight:700;font-size:15px;line-height:1.2;cursor:pointer}
@@ -1184,7 +1187,7 @@ const fmt6 = v => (v===""||v==null||isNaN(v)) ? "" : Number(v).toFixed(6);
 /* ---------- state & storage ---------- */
 const gpsRun=new Map(), roadRun=new Map(), geoRun=new Map();   // 路口id → 這一次的編號（每個路口各自記，互不影響；同一路口以最後一次為準）
 const state = { autoGps:!IN_ARTIFACT, mapMem:{}, sites:[], sel:null, draft:null, dirty:false, q:"", mode:"cam", corner:"NE", db:null, store:"local", confirmDel:false, coordMsg:null };
-const TRY_BUILD=4;   // 試用版編號：tools/make-try.mjs 產生 try/ 時改成數字；正式版固定 0
+const TRY_BUILD=5;   // 試用版編號：tools/make-try.mjs 產生 try/ 時改成數字；正式版固定 0
 const LS_KEY="ixtry-sites-v1";
 /* kani 2026-12-19 復盤①：手機 localStorage 只有約 5MB，路口多了會存不進去（以前失敗也顯示「已存」）。
    現在每次存檔同時寫一份到 IndexedDB（容量大很多）；開啟時兩邊取較新的那份。兩邊都失敗才跳紅字警告。 */
@@ -6383,7 +6386,7 @@ function fwBuild(){
   el.innerHTML=`<div class="fw-top"><button type="button" class="fb" data-fw="close" aria-label="離開">✕</button><b id="fwName"></b><button type="button" class="fb" data-fw="view">畫面</button></div>
     <div class="fw-sv" id="fwSv"><div class="fw-svbar" id="fwSvBar"></div></div>
     <div class="fw-map" id="fwMap"><div class="fw-world" id="fwWorld"></div><div class="fw-pins" id="fwPins"></div><svg class="fw-me" id="fwMe" viewBox="-22 -22 44 44" aria-hidden="true"><path id="fwCone" d="M0 0L-11 -21A24 24 0 0 1 11 -21Z" fill="#7DB2FF" opacity=".75"/><circle r="9" fill="#0B5FCC" stroke="#fff" stroke-width="3"/></svg>
-      <svg class="fw-cross" id="fwCross" viewBox="-32 -32 64 64" aria-hidden="true" hidden><g stroke="#FFD400" stroke-width="3" fill="none"><circle r="14"/><path d="M-30 0H-8M8 0H30M0 -30V-8M0 8V30"/></g><circle r="2" fill="#F00"/></svg>
+      <div class="fw-cross" id="fwCross" style="display:none" aria-hidden="true"><b id="fwCrossT">對準這裡</b><svg viewBox="-70 -70 140 140"><g fill="none" stroke-linecap="round"><path d="M-66 0H-12M12 0H66M0 -66V-12M0 12V66" stroke="#000" stroke-width="9"/><circle r="30" stroke="#000" stroke-width="9"/><path d="M-66 0H-12M12 0H66M0 -66V-12M0 12V66" stroke="#FFD400" stroke-width="5"/><circle r="30" stroke="#FFD400" stroke-width="5"/></g><circle r="5" fill="#F00" stroke="#fff" stroke-width="2"/></svg></div>
       <div class="fw-pill" id="fwPill" role="status"></div><div class="fw-side" id="fwSide"></div><div class="fw-attr">底圖：內政部國土測繪中心</div></div>
     <div id="fwBar"></div><div class="fw-sheet" id="fwSheet" hidden></div>`;
   document.body.appendChild(el); fwGest($("#fwMap")); el.addEventListener("click",fwClick);
@@ -6480,7 +6483,7 @@ function fwPill(){ const el=$("#fwPill"); if(!el) return; const m=fw.me, stale=m
   if(fw.raw==null) t+="・沒有指南針，北方朝上"; else if(Date.now()-fw.compassAt>4000) t+="・指南針中斷"; else if(fw.cAcc!=null&&(fw.cAcc<0||fw.cAcc>25)) t+="・指南針不準，手機畫 8 字校正"; el.textContent=t; el.classList.toggle("bad",!!fw.gpsErr||!!stale||!!(m&&m.acc>GPS_WARN_M)); }
 function fwSide(){ const up=fwUp(), c=fwCfg(); $("#fwSide").innerHTML=(fw.aim?"":`<button type="button" class="fb" data-fw="up">${up?"前方<br>朝上":"北方<br>朝上"}</button>`)+`<button type="button" class="fb" data-fw="zin" aria-label="放大">＋</button><button type="button" class="fb" data-fw="zout" aria-label="縮小">−</button>${fw.aim?"":`<button type="button" class="fb ${fw.corr?"on":""}" data-fw="calib">校正<br>位置</button>`}${fw.follow&&!fw.aim?"":`<button type="button" class="fb pri" data-fw="me">我的<br>位置</button>`}`; }
 function fwBar(){
-  if(!fw.open) return; const d=fwSite(), n=((d&&d.devices)||[]).filter(x=>x.type!=="range").length, b=$("#fwBar"); $("#fwName").textContent=(TRY_BUILD?"試用版・":"")+(d?d.name||"未命名路口":"跟著我走"); $("#fwCross").hidden=false; $("#fwCross").style.display=fw.aim?"":"none";
+  if(!fw.open) return; const d=fwSite(), n=((d&&d.devices)||[]).filter(x=>x.type!=="range").length, b=$("#fwBar"); $("#fwName").textContent=(TRY_BUILD?"試用版・":"")+(d?d.name||"未命名路口":"跟著我走"); $("#fwCross").style.display=fw.aim?"":"none"; if(fw.aim) $("#fwCrossT").textContent=fw.aim.mode==="me"?"對準你站的地方":fw.aim.mode==="add"?"設備放在這裡":"對準這裡";
   if(fw.aim){ b.innerHTML=`<div class="fw-ask"><div id="fwAimTxt"></div><div class="row" style="display:flex;gap:8px"><button type="button" class="fb" data-fw="aimno" style="flex:1">取消</button><button type="button" class="fb pri" id="fwAimOk" data-fw="aimok" style="flex:2">就是這裡</button></div></div>`; return fwAimTxt(); }
   if(fw.ask){ b.innerHTML=`<div class="fw-ask">附近已經有建檔的路口，要接續嗎？<div class="row" style="display:flex;flex-wrap:wrap;gap:8px">${fw.ask.map(x=>`<button type="button" class="fb pri" data-fw="cont" data-id="${esc(x.s.id)}">接續「${esc(x.s.name||"未命名路口")}」（${x.m} 公尺）</button>`).join("")}<button type="button" class="fb" data-fw="contno">新建路口</button></div></div>`; return; }
   const E=exNear(); b.innerHTML=`<div class="fw-bar"><button type="button" class="fb" data-fw="near">周邊設備<br>${ex.db?E.list.length+" 個":"未載入"}</button><button type="button" class="fb pri" data-fw="add">＋ 加設備<br>桿子、民宅</button><button type="button" class="fb" data-fw="list" ${n?"":"disabled"}>確認元件<br>${n} 個</button></div>`;
@@ -6714,7 +6717,7 @@ if(TRY_BUILD){ const b=document.createElement("div"); b.className="try-bar"; b.i
 if(!IN_ARTIFACT) $("#btnFw").hidden=false;
 document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-fwopen]"); if(t) fwOpen(t.dataset.fwopen==="site"&&!!state.draft); });
 
-const APP_VER="4", SW_CACHE="ixtry-v1", UPD_KEY="ixtry-autoupd";
+const APP_VER="5", SW_CACHE="ixtry-v1", UPD_KEY="ixtry-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

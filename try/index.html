@@ -6311,9 +6311,9 @@ renderXls();
    準星對準航照加設備 → 用自動畫的 fxAdd 存進路口；既有設備（試算表下載／Excel 匯入）存在手機，位置固定、預設灰色「既設」
    ==================================================================================== */
 const FW_KEY="ixtry-fw-v1", FW_W=256*Math.pow(2,19), FW_P=900, FW_NEW_M=60, FW_POLE={"中華桿":"cht","路燈桿":"lamp","台電桿":"tpc","引電桿":"lead","路牌桿":"rsign","號誌桿":"sig"};
-const FW_LAYERS={PHOTO2:"航照",EMAP:"電子地圖"};
+const FW_LAYERS={EMAP:"電子地圖",PHOTO2:"航照"};   // kani 2026-12-31「預設顯示電子地圖」；設定改存 lay（舊的 layer 是以前的預設值，不沿用）
 const fw={open:false,el:null,wid:null,raf:0,me:null,buf:[],jump:0,gpsErr:"",c:null,follow:true,raw:null,h:0,z:19.3,aim:null,sheet:null,tiles:new Map(),refs:[],refAt:null,ask:null,trim:0,iosOff:null,compassAt:0,cAcc:null,sv:null,svStill:0,road:null};
-const fwCfg=()=>Object.assign({layer:"PHOTO2",up:"head",tilt:35,r:100,svOn:1,svFix:0,key:""},lsJ(FW_KEY,{}));
+const fwCfg=()=>Object.assign({lay:"EMAP",up:"head",tilt:35,r:100,svOn:1,svFix:0,key:""},lsJ(FW_KEY,{}));
 const fwSet=o=>lsPut(FW_KEY,Object.assign(fwCfg(),o));
 const fwPx=(la,lo)=>{ const s=Math.sin(la*Math.PI/180); return [(lo+180)/360*FW_W,(0.5-Math.log((1+s)/(1-s))/(4*Math.PI))*FW_W]; };
 const fwLL=(x,y)=>({lat:+(Math.atan(Math.sinh(Math.PI*(1-2*y/FW_W)))*180/Math.PI).toFixed(7),lng:+(x/FW_W*360-180).toFixed(7)});
@@ -6425,7 +6425,7 @@ function fwDraw(){
   if(!fw.o||Math.abs(fw.o[0]-cx)>20000||Math.abs(fw.o[1]-cy)>20000){ fw.o=[Math.floor(cx/8192)*8192,Math.floor(cy/8192)*8192]; fw.tiles.forEach(i=>i.remove()); fw.tiles.clear(); }
   W.style.left=V.ax+"px"; W.style.top=V.ay+"px"; W.style.transform=`perspective(${FW_P}px) rotateX(${V.t}rad) rotateZ(${-fw.h}deg) scale(${V.k}) translate(${fw.o[0]-cx}px,${fw.o[1]-cy}px)`;
   // 圖磚：依畫面四角算出要的範圍；舊的一層先墊著，新的到齊才拿掉
-  const lay=fwCfg().layer, z=Math.max(14,Math.min(19,Math.ceil(fw.z-0.3))), T=256*Math.pow(2,19-z), pts=[[0,0],[V.w,0],[0,V.H],[V.w,V.H]].map(p=>fwUnproj(V,p[0],Math.max(p[1],V.ay-V.H*1.1))), R=Math.max(...pts.map(p=>Math.hypot(...p)));
+  const lay=fwCfg().lay, z=Math.max(14,Math.min(19,Math.ceil(fw.z-0.3))), T=256*Math.pow(2,19-z), pts=[[0,0],[V.w,0],[0,V.H],[V.w,V.H]].map(p=>fwUnproj(V,p[0],Math.max(p[1],V.ay-V.H*1.1))), R=Math.max(...pts.map(p=>Math.hypot(...p)));
   let x0=Math.floor((cx+Math.min(...pts.map(p=>p[0])))/T), x1=Math.floor((cx+Math.max(...pts.map(p=>p[0])))/T), y0=Math.floor((cy+Math.min(...pts.map(p=>p[1])))/T), y1=Math.floor((cy+Math.max(...pts.map(p=>p[1])))/T);
   const need=[]; for(let x=x0;x<=x1;x++) for(let y=y0;y<=y1;y++) need.push([x,y,Math.hypot((x+.5)*T-cx,(y+.5)*T-cy)]); need.sort((a,b)=>a[2]-b[2]);
   const want=new Set(need.slice(0,70).map(n=>`${lay}/${z}/${n[1]}/${n[0]}`));
@@ -6516,7 +6516,7 @@ function fwTick(){ fwSvTick(); fwPill(); const c=fw.me; if(c&&(!fw.pinAt||distM(
 function fwUi(){ fwSvBar(); fwSide(); fwBar(); fwPill(); fwSheet(null); fwPins(); }
 function fwPill(){ const el=$("#fwPill"); if(!el) return; const m=fw.me, stale=m&&Date.now()-m.t>12000; let t=fw.gpsErr||(m?`GPS 誤差約 ${m.acc} 公尺${fw.corr?"・已校正":m.acc>FW_AIM_M?"，偏大，請按「校正位置」":""}${stale?"（訊號中斷）":""}`:"GPS 定位中…");
   if(fw.raw==null) t+="・沒有指南針，北方朝上"; else if(Date.now()-fw.compassAt>4000) t+="・指南針中斷"; else if(fw.cAcc!=null&&(fw.cAcc<0||fw.cAcc>25)) t+="・指南針不準，手機畫 8 字校正"; el.textContent=t; el.classList.toggle("bad",!!fw.gpsErr||!!stale||!!(m&&m.acc>GPS_WARN_M)); }
-function fwSide(){ const up=fwUp(), c=fwCfg(); $("#fwSide").innerHTML=(fw.aim||fw.mv?"":`<button type="button" class="fb" data-fw="up">${up?"前方<br>朝上":"北方<br>朝上"}</button>`)+`<button type="button" class="fb" data-fw="zin" aria-label="放大">＋</button><button type="button" class="fb" data-fw="zout" aria-label="縮小">−</button>${fw.aim||fw.mv?"":`<button type="button" class="fb ${fw.corr?"on":""}" data-fw="calib">校正<br>位置</button>`}${fw.mv||(fw.follow&&!fw.aim)?"":`<button type="button" class="fb pri" data-fw="me">我的<br>位置</button>`}`; }
+function fwSide(){ const up=fwUp(), c=fwCfg(); $("#fwSide").innerHTML=(fw.aim||fw.mv?"":`<button type="button" class="fb" data-fw="up">${up?"前方<br>朝上":"北方<br>朝上"}</button>`)+`<button type="button" class="fb" data-fw="zin" aria-label="放大">＋</button><button type="button" class="fb" data-fw="zout" aria-label="縮小">−</button><button type="button" class="fb" data-fw="layer" data-k="${c.lay==="EMAP"?"PHOTO2":"EMAP"}">${c.lay==="EMAP"?"換成<br>航照":"電子<br>地圖"}</button>${fw.aim||fw.mv?"":`<button type="button" class="fb ${fw.corr?"on":""}" data-fw="calib">校正<br>位置</button>`}${fw.mv||(fw.follow&&!fw.aim)?"":`<button type="button" class="fb pri" data-fw="me">我的<br>位置</button>`}`; }
 function fwBar(){
   if(!fw.open) return; const d=fwSite(), n=((d&&d.devices)||[]).filter(x=>x.type!=="range").length, b=$("#fwBar"); $("#fwName").textContent=(TRY_BUILD?"試用版・":"")+(d?d.name||"未命名路口":"跟著我走"); $("#fwCross").style.display=fw.aim?"":"none"; if(fw.aim) $("#fwCrossT").textContent=fw.aim.mode==="me"?"對準你站的地方":fw.aim.mode==="add"?"設備放在這裡":"對準這裡";
   if(fw.aim){ b.innerHTML=`<div class="fw-ask"><div id="fwAimTxt"></div><div class="row" style="display:flex;gap:8px"><button type="button" class="fb" data-fw="aimno" style="flex:1">取消</button><button type="button" class="fb pri" id="fwAimOk" data-fw="aimok" style="flex:2">就是這裡</button></div></div>`; return fwAimTxt(); }
@@ -6527,7 +6527,7 @@ function fwBar(){
 /* 準星：對準航照上的實際位置。kani 2026-12-30「加設備時用準星做進去」：不管 GPS 多準，都要拖過地圖（或點桿子參考點）才能放，不直接用藍點 */
 const fwAimOk=()=>!!fw.c&&!!(fw.aim.moved||fw.aim.ref);
 function fwAimTxt(){ const a=fw.aim, el=$("#fwAimTxt"); if(!a||!el) return; const ok=fwAimOk();
-  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.moved?"已用準星對準，放大可以對得更準":a.mode==="me"?"站著不要動，拖動地圖，把準星對準航照上你站的地方（斑馬線角、路緣最好認），或點旁邊的桿子":fw.me?"拖動地圖，把準星對準實際位置，或點旁邊的桿子。藍點只是大概位置":"還沒有 GPS，請拖動地圖把準星對準實際位置"}`; $("#fwAimOk").disabled=!ok; }
+  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.moved?"已用準星對準，放大可以對得更準":a.mode==="me"?"站著不要動，拖動地圖，把準星對準地圖上你站的地方（換成航照，斑馬線角、路緣最好認），或點旁邊的桿子":fw.me?"拖動地圖，把準星對準實際位置，或點旁邊的桿子。藍點只是大概位置":"還沒有 GPS，請拖動地圖把準星對準實際位置"}`; $("#fwAimOk").disabled=!ok; }
 function fwAim(o){ const c=o.at&&hasCoord(o.at)?{lat:+o.at.lat,lng:+o.at.lng}:fw.follow&&fw.me?{lat:fw.me.lat,lng:fw.me.lng}:fw.c; if(!c) return toast("還沒有位置，請等 GPS 或移到空曠處");
   fw.aim=Object.assign({h:fw.h,moved:0,z0:fw.z},o); fw.c=c; fw.z=Math.max(fw.z,20.4); fwSheet(null); fwBar(); fwSide(); fwKick(); }
 function fwAimEnd(){ if(!fw.aim) return; if(fw.aim.z0) fw.z=fw.aim.z0; fw.aim=null; fw.follow=!!fw.me; fwBar(); fwSide(); fwKick(); }
@@ -6536,7 +6536,7 @@ function fwAimEnd(){ if(!fw.aim) return; if(fw.aim.z0) fw.z=fw.aim.z0; fw.aim=nu
 function fwSheet(k,html){ const s=$("#fwSheet"); if(!s) return; fw.sheet=k; s.hidden=!k; if(k){ s.innerHTML=html; s.scrollTop=0; } else s.innerHTML=""; }
 const fwHd=(t,x)=>`<div class="hd"><h3>${t}</h3><button type="button" class="fb" data-fw="${x||"shut"}" aria-label="關閉">✕</button></div>`;
 function fwViewSheet(){ const c=fwCfg();
-  fwSheet("view",fwHd("畫面")+`<div class="row">${Object.entries(FW_LAYERS).map(([k,v])=>`<button type="button" class="fb ${c.layer===k?"on":""}" data-fw="layer" data-k="${k}" aria-pressed="${c.layer===k}">${v}</button>`).join("")}</div>
+  fwSheet("view",fwHd("畫面")+`<div class="row">${Object.entries(FW_LAYERS).map(([k,v])=>`<button type="button" class="fb ${c.lay===k?"on":""}" data-fw="layer" data-k="${k}" aria-pressed="${c.lay===k}">${v}</button>`).join("")}</div>
     <label class="f">角度<input type="range" min="0" max="60" step="5" value="${c.tilt}" data-fwr="tilt"></label><label class="f">距離（左遠右近）<input type="range" min="16" max="21.5" step="0.1" value="${fw.z}" data-fwr="z"></label>
     <label class="f">方向微調（指南針偏掉時用，目前 <span id="fwTrim">${fw.trim}</span>°）</label><div class="row">${[-10,-2,2,10].map(v=>`<button type="button" class="fb" data-fw="trim" data-v="${v}">${v>0?"右 ":"左 "}${Math.abs(v)}°</button>`).join("")}<button type="button" class="fb" data-fw="trim" data-v="0">歸零</button></div>
     <label class="f">Google 地圖金鑰（街景嵌在畫面用，只存在這支手機）<input id="fwKey" type="password" autocomplete="off" spellcheck="false" placeholder="貼上金鑰" value="${esc(c.key)}"></label>
@@ -6633,7 +6633,7 @@ function fwClick(e){
   const t=e.target.closest("[data-fw]"); if(!t) return; const a=t.dataset.fw, id=t.dataset.id, d=fwSite();
   const F={
     close:()=>fwClose(), shut:()=>fwSheet(null), view:fwViewSheet,
-    layer:()=>{ fwSet({layer:t.dataset.k}); fwKick(); fwViewSheet(); }, trim:()=>{ const v=+t.dataset.v; fw.trim=v?wrapD(fw.trim+v):0; $("#fwTrim").textContent=fw.trim; },
+    layer:()=>{ fwSet({lay:t.dataset.k}); fwKick(); fwSide(); if(fw.sheet==="view") fwViewSheet(); }, trim:()=>{ const v=+t.dataset.v; fw.trim=v?wrapD(fw.trim+v):0; $("#fwTrim").textContent=fw.trim; },
     keysave:()=>{ const k=$("#fwKey").value.trim(); if(!fwKeyOk(k)) return toast("金鑰看起來不對，請重新複製一次"); fwSet({key:k,svOn:1}); fw.sv=null; fwSvBar(); fwSheet(null); toast("金鑰已存在這支手機，街景會顯示在上半部"); }, keydel:()=>{ fwSet({key:""}); fwSvBar(); fwViewSheet(); toast("已清除金鑰"); },
     svkey:fwViewSheet, svtog:()=>{ fwSet({svOn:fwCfg().svOn?0:1}); fwSvBar(); fwKick(); }, svfix:()=>{ fwSet({svFix:fwCfg().svFix?0:1}); fwSvBar(); },
     svbig:()=>{ const p=fwSvAt(); if(!p) return toast("還沒有位置"); if(state.dirty) flushSave(); window.open(fwSvUrl(p,fwHdg()),"_blank","noopener"); },

@@ -2117,7 +2117,7 @@ const TYPE_K={sig:1.5};   // kani 2026-12-09: 號誌桿 drawn 1.5× by default (
 const sizeK=d=>{ const v=+(d&&d.size); return (v>0?Math.max(SIZE_MIN,Math.min(SIZE_MAX,v)):1)*(TYPE_K[d&&d.type]||1); };
 function scaleKids(it,k){ (it.children||[]).forEach(c=>{ c.x*=k; c.y*=k; scaleOne(c,k); }); }
 function scaleOne(it,k){ it.w*=k; it.h*=k; if(it.size) it.size*=k; if(it.fontPt) it.fontPt*=k; if(it.pts) it.pts=it.pts.map(([x,y])=>[x*k,y*k]); scaleKids(it,k); }   // height of the symbols' middle above a block's bottom edge (code labels sit higher)
-const MASTER_ANGLE={"29":-1.30899693899575,"68":3.141592653589801};   // top-shape Angle inside the stencil masters (master26.xml 車牌)
+const MASTER_ANGLE={"29":-1.30899693899575,"68":1.5707963267949};   // kani 2026-12-31：68 號誌桿原本寫成 180 度，轉動後 Visio 差 90 度；數字要跟範本一致（tests/fixes.test.js 會比對） // top-shape Angle inside the stencil masters (master26.xml 車牌)
 function mShape(mid,x,y,o){ const m=VTPL.masters[mid]; return Object.assign({kind:"master",master:mid,x,y,w:m.w,h:m.h,name:m.name},o||{}); }
 function mScaled(mid,k,o){ const m=VTPL.masters[mid]; return mShape(mid,0,0,Object.assign({w:m.w*k,h:m.h*k},o||{})); }
 /* stencil symbol with a small label underneath, as one group */
@@ -6159,7 +6159,7 @@ document.addEventListener("click",e=>{ const t=e.target.closest("button"); if(!t
   if(t.id==="btnXlsGo") xlRun(t,"比對中…",()=>xlUpdate()); if(t.id==="btnXlsSend") xlRun(t,"讀取中…",xlSend); if(t.id==="btnXlsBak") xlRun(t,"讀取中…",xlRestore); });
 renderXls();
 
-const APP_VER="150", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="151", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -195,3 +195,17 @@ test('首頁收合（v148）：路口清單在最前面、收合狀態會記住�
   await p.click('.site'); A.equal(await vis('#fabBtn'), true); await p.click('#fabBtn'); await p.click('[data-jump="tab:map"]'); A.equal(await p.evaluate(() => state.tab), 'map');
   await p.click('#btnBack'); await p.click('#galBtn'); A.equal(await vis('#gal'), true); A.deepEqual(s.log.err, []); await s.close();
 });
+
+test('號誌桿、車牌轉動後匯出 Visio：角度＝範本原本的角度＋圖面上的角度（v150 以前號誌桿差 90 度）', async () => {
+  const s = await open(sites(1)), r = await s.p.evaluate(async () => {
+    const top = x => { const sh = new DOMParser().parseFromString(x, 'text/xml').getElementsByTagName('Shape')[0], a = [...sh.children].find(c => c.getAttribute('N') === 'Angle'); return a ? +a.getAttribute('V') : 0; };
+    const d = normalize({ lat: 25, lng: 121.5, devices: [{ id: 'a', type: 'sig', corner: 'NE', rot: 30 }, { id: 'b', type: 'cam', kind: '車牌', corner: 'SW', rot: 30 }] });
+    await needZip(); const z = await JSZip.loadAsync(await buildVsdx([{ site: d, map: null }])), own = {};
+    const rel = new DOMParser().parseFromString(await z.file('visio/masters/_rels/masters.xml.rels').async('string'), 'text/xml'), to = {}; [...rel.getElementsByTagName('Relationship')].forEach(e => { to[e.getAttribute('Id')] = e.getAttribute('Target'); });
+    for (const m of new DOMParser().parseFromString(await z.file('visio/masters/masters.xml').async('string'), 'text/xml').getElementsByTagName('Master')) { const id = m.getAttribute('ID'); own[id] = top(await z.file('visio/masters/' + to[m.getElementsByTagName('Rel')[0].getAttribute('r:id')]).async('string')); }
+    const pg = new DOMParser().parseFromString(await z.file('visio/pages/page1.xml').async('string'), 'text/xml');
+    const out = ['68', '29'].map(id => { const sh = [...pg.getElementsByTagName('Shape')].find(e => e.getAttribute('Master') === id), a = [...sh.children].find(c => c.getAttribute('N') === 'Angle'); return +(+a.getAttribute('V') - own[id]).toFixed(5); });
+    return out;
+  });
+  A.deepEqual(r, [-0.5236, -0.5236]); await s.close();   // 圖面順時針 30 度
+});

@@ -1603,7 +1603,7 @@ function renderEditor(){
     <!-- kani 2026-12-02: 拍攝方式 for new cameras + extra landmarks (中華桿、路燈桿、台電桿、民宅) -->
     <div class="add-opts">
       <div class="row"><span style="font-size:13px;font-weight:700">其他元件</span>
-        <div class="extras">${EXTRA_TYPES.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(ICON_MID[k]||TYPES[k].ico||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}${RANGE_NAMES.map(n=>`<button type="button" data-add="range" data-rk="${n}"><img src="${icoU(RANGES[n].mid)}" alt="">＋${n}<small>目前 ${(d.devices||[]).filter(x=>x.type==="range"&&x.rk===n).length}</small></button>`).join("")}<button type="button" data-add="label"><span class="txt-ico">T</span>＋文字<small>目前 ${c.label||0}</small></button>${EXTRA_TYPES2.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(TYPES[k].ico||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}</div></div>
+        <div class="extras">${EXTRA_TYPES.map(k=>`<button type="button" data-add="${k}"><img src="${icoU(ICON_MID[k]||TYPES[k].ico||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}${RANGE_NAMES.map(n=>`<button type="button" data-add="range" data-rk="${n}"><img src="${icoU(RANGES[n].mid)}" alt="">＋${n}<small>目前 ${(d.devices||[]).filter(x=>x.type==="range"&&x.rk===n).length}</small></button>`).join("")}<button type="button" data-add="label"><span class="txt-ico">T</span>＋文字<small>目前 ${c.label||0}</small></button>${EXTRA_TYPES2.map(k=>k==="sig"?SIG_KINDS.map(v=>`<button type="button" data-add="sig" data-sk2="${v}"><img src="${icoU(SIG_MID[v]||TYPES.sig.ico||TYPES.sig.mid)}" alt="">＋號誌桿 ${v.replace("度"," 度")}<small>目前 ${(d.devices||[]).filter(x=>x.type==="sig"&&(x.sk||"單支")===v).length}</small></button>`).join(""):`<button type="button" data-add="${k}"><img src="${icoU(TYPES[k].ico||TYPES[k].mid)}" alt="">＋${TYPES[k].name}<small>目前 ${c[k]||0}</small></button>`).join("")}</div></div>
       ${IN_ARTIFACT?"":`<label class="hint" style="display:flex;gap:6px;align-items:center;margin:0"><input type="checkbox" id="f-autogps" ${state.autoGps?"checked":""}> 新增機箱、攝影機、介面箱時用 GPS 定位（站在設備旁按）；其他元件只是圖示，直接拖到位置</label>`}
     </div>
   </section>
@@ -2249,10 +2249,10 @@ const SIZE_MIN=0.4, SIZE_MAX=3;
 const TYPE_K={sig:1.5};   // kani 2026-12-09: 號誌桿 drawn 1.5× by default (微調「大小」still multiplies on top)
 const sizeK=d=>{ const v=+(d&&d.size); return (v>0?Math.max(SIZE_MIN,Math.min(SIZE_MAX,v)):1)*(d&&d.type==="sig"&&SIG_MID[d.sk]?1:TYPE_K[d&&d.type]||1); };
 /* kani 2026-12-31「號誌桿有單支，90度，180度」：圖示庫的 號誌桿(單)／(左)／(橫)；沒選樣式＝單支。POLE_AT＝桿子（圓圈）離圖示中心多遠（吋） */
-const SIG_KINDS=["單支","90度","180度"], SIG_MID={"90度":"2","180度":"6"}, sigMid=d=>SIG_MID[d.sk]||"68", POLE_AT={"68":[0.1916,0],"2":[0.2451,0.2421],"6":[0,0],"9":[0,-0.3594]};
+const SIG_KINDS=["單支","90度","180度"], SIG_MID={"90度":"2","180度":"6"}, sigMid=d=>SIG_MID[d.sk]||"68", SIG_NONE="不畫桿子", SIG_ASK="請先選號誌桿種類（單支、90 度、180 度）", POLE_AT={"68":[0.1916,0],"2":[0.2451,0.2421],"6":[0,0],"9":[0,-0.3594]};
 function scaleKids(it,k){ (it.children||[]).forEach(c=>{ c.x*=k; c.y*=k; scaleOne(c,k); }); }
 function scaleOne(it,k){ it.w*=k; it.h*=k; if(it.size) it.size*=k; if(it.fontPt) it.fontPt*=k; if(it.pts) it.pts=it.pts.map(([x,y])=>[x*k,y*k]); scaleKids(it,k); }   // height of the symbols' middle above a block's bottom edge (code labels sit higher)
-const MASTER_ANGLE={"29":-1.30899693899575,"68":1.5707963267949,"9":3.1415926535898};   // top-shape Angle inside the stencil masters (master26.xml 車牌)
+const MASTER_ANGLE={"29":-1.30899693899575,"68":1.5707963267949,"9":3.1415926535898};   // kani 2026-12-31：68 號誌桿原本寫成 180 度，轉動後 Visio 差 90 度；數字要跟範本一致（tests/fixes.test.js 會比對） // top-shape Angle inside the stencil masters (master26.xml 車牌)
 function mShape(mid,x,y,o){ const m=VTPL.masters[mid]; return Object.assign({kind:"master",master:mid,x,y,w:m.w,h:m.h,name:m.name},o||{}); }
 function mScaled(mid,k,o){ const m=VTPL.masters[mid]; return mShape(mid,0,0,Object.assign({w:m.w*k,h:m.h*k},o||{})); }
 /* stencil symbol with a small label underneath, as one group */
@@ -3481,7 +3481,8 @@ function fieldPaneHtml(d){
       ${fx.fix?"":`<li><label class="fx-k" for="fx-corner">　 沒定位時放</label><span class="fx-v"><select id="fx-corner" data-fx="corner">${Object.entries(CORNERS).map(([k,v])=>`<option value="${k}" ${fx.corner===k?"selected":""}>${v}</option>`).join("")}</select></span></li>`}
     </ol>
     <ol class="fx-list" start="2">
-      <li><label class="fx-k" for="fx-mount">② 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>
+      <li><label class="fx-k" for="fx-mount">② 附掛位置種類</label><span class="fx-v"><select id="fx-mount" data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></span></li>${fx.mount==="號誌桿"?`
+      <li style="list-style:none"><label class="fx-k" for="fx-sk">　 號誌桿種類</label><span class="fx-v"><select id="fx-sk" data-fx="sk">${["",...SIG_KINDS,SIG_NONE].map(k=>`<option value="${k}" ${(fx.sk||"")===k?"selected":""}>${k||"請選擇"}</option>`).join("")}</select></span></li>`:""}
       <li><label class="fx-k" for="fx-no">③ 編號</label><span class="fx-v"><input id="fx-no" data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off" placeholder="桿號或門牌（沒有可空白）">${fx.noAuto&&fx.noSrc?`<small id="fx-nosrc" class="hint" style="display:block;width:100%;margin:2px 0 0">自動帶入：${esc(fx.noSrc)}，可直接修改</small>`:""}${(fx.near||[]).length?`<span style="display:flex;flex-wrap:wrap;gap:4px;width:100%;margin-top:4px"><small class="hint" style="margin:0;align-self:center">附近：</small>${fx.near.map((r,i)=>`<button type="button" class="btn small ghost" data-fxnear="${i}">${esc((REF_MOUNT[r.k]||"桿").replace(/桿$/,""))} ${esc(r.no||"無編號")}・${Math.round(r.d)}m</button>`).join("")}</span>`:""}</span></li>
       <li><label class="fx-k" for="fx-addsel">④ 安裝設備</label><span class="fx-v"><select id="fx-addsel" data-fx="addSel">${FX_DEVS.map(([k,lab])=>`<option value="${k}" ${fx.addSel===k?"selected":""}>${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small primary" data-fxaddsel>＋ 加入</button></span></li>
     </ol>
@@ -3633,7 +3634,8 @@ async function fxAdd(){
   if(!no&&MOUNTS.includes(fx.mount)){ const pre=fx.mount.replace(/桿$/,""); let k=1; while(fxGroups(d).some(([p])=>p===pre+k)) k++; no=pre+k; poleAuto=1; }   // kani 2026-12-18「不一定會有編號」：空白就自動編號（不印在圖上）
   const mount=MOUNTS.includes(fx.mount)?fx.mount:"", place=cleanTxt(fx.place,100)||(addr&&mount?cleanTxt(addr+"旁"+mount,100):"");
   const total=FX_DEVS.reduce((a,[k])=>a+fxQ(fx,k),0);
-  const err=!mount?"請選②附掛位置種類":!total?"請至少加一個④安裝設備":"";
+  const sk=mount==="號誌桿"?(SIG_KINDS.includes(fx.sk)||fx.sk===SIG_NONE?fx.sk:""):null;   // kani 2026-12-31「在加號誌桿的時候就要問種類了」
+  const err=!mount?"請選②附掛位置種類":sk===""?SIG_ASK:!total?"請至少加一個④安裝設備":"";
   if(err){ fx.msg={kind:"err",text:err}; return fxRender(); }
   const fix=fx.fix&&hasCoord(fx.fix)&&+fx.fix.lat>21&&+fx.fix.lat<27&&+fx.fix.lng>118&&+fx.fix.lng<123?fx.fix:null;
   const devs=[], shotOf={};
@@ -3643,7 +3645,9 @@ async function fxAdd(){
     if(fix&&isGpsDev(dv)){ dv.lat=+(+fix.lat).toFixed(6); dv.lng=+(+fix.lng).toFixed(6); if(fix.acc) dv.acc=fix.acc; if(fix.src!=="gps") dv.llFrom=fix.src; }
     devs.push(dv); } });
   // kani 2026-12-17：這個位置沒有攝影機時，另外放一個附掛種類的元件（民宅類＝民宅虛線方格），圖上才看得到
-  if(!devs.some(x=>x.type==="cam")){ const lt=({"中華桿":"cht","路燈桿":"lamp","台電桿":"tpc","引電桿":"lead","路牌桿":"rsign","號誌桿":"sig"})[mount]||(MOUNT_MID[mount]==="73"?"house":"");
+  if(sk&&sk!==SIG_NONE){ const host=devs.find(x=>x.type==="cam")||devs.find(x=>x.type==="box")||devs.find(isGpsDev), lm={id:uid(),type:"sig",sk,pole:no,mount,corner:CORNERS[fx.corner]?fx.corner:"NE"};   // 選了種類就畫出來（有攝影機也畫）
+    if(fx.skh!=null) lm.hdg=fx.skh; if(place) lm.place=place; if(fix&&fix.src!=="gps") Object.assign(lm,{lat:+(+fix.lat).toFixed(6),lng:+(+fix.lng).toFixed(6),llFrom:fix.src}); else if(host) lm.at=host.id; devs.push(lm); }
+  else if(sk===null&&!devs.some(x=>x.type==="cam")){ const lt=({"中華桿":"cht","路燈桿":"lamp","台電桿":"tpc","引電桿":"lead","路牌桿":"rsign"})[mount]||(MOUNT_MID[mount]==="73"?"house":"");
     if(lt&&TYPES[lt]){ const host=devs.find(x=>x.type==="box")||devs.find(isGpsDev), lm={id:uid(),type:lt,pole:no,mount,corner:CORNERS[fx.corner]?fx.corner:"NE"}; if(host) lm.at=host.id;
       if(lt==="house") lm.place=no; else if(place) lm.place=place; devs.push(lm); } }   // kani：民宅元件寫編號（例：78號），跟機箱稍微疊在一起，之後可再編輯
   // kani 2026-12-17：桿類附掛＋敘述寫門牌（例：65號前中華桿）→ 另放一個寫「65號」的民宅方格，依前／旁／對面擺放
@@ -3655,7 +3659,7 @@ async function fxAdd(){
   const old=fxGroups(d).some(([p])=>p===no);
   let siteNew=false; if(fix&&!hasCoord(d)){ d.lat=+(+fix.lat).toFixed(6); d.lng=+(+fix.lng).toFixed(6); if(fix.acc) d.gpsAcc=fix.acc; delete d.center; siteNew=true; }
   if(poleAuto) devs.forEach(x=>x.poleAuto=1);
-  { const ex=(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&REF_POLE_T.includes(x.type)&&!x.at);   // 同編號已經有參考點帶入的桿子
+  { const ex=(d.devices||[]).filter(x=>String(x.pole||"").trim()===no&&REF_POLE_T.includes(x.type)&&!x.at&&(x.type!=="sig"||!x.sk||(sk&&sk!==SIG_NONE)));   // 自己選過種類的號誌桿不會被拿掉；同編號已經有參考點帶入的桿子
     if(ex.length){ if(devs.some(x=>x.type==="cam")) d.devices=d.devices.filter(x=>!ex.includes(x)); else for(let i=devs.length-1;i>=0;i--) if(REF_POLE_T.includes(devs[i].type)&&devs[i].at) devs.splice(i,1); } }
   d.devices.push(...devs);
   const firstLoc=devs.find(hasCoord); const cor=firstLoc?cornerFromOffset(offsetM(d,firstLoc)):null;
@@ -3696,6 +3700,7 @@ document.addEventListener("input", e=>{ const t=e.target; if(!t.dataset||t.datas
   if(t.dataset.fx==="mount"){ delete fx.mountAuto; if(fx.fix) fxAutoNo(fx); } });
 document.addEventListener("change", async e=>{
   const t=e.target; if(!t.dataset||!state.draft) return; const d=state.draft;
+  if(t.id==="fx-mount") return fxRender();
   if(t.dataset.fx==="corner"){ fxOf(d).corner=CORNERS[t.value]?t.value:"NE"; return; }
   if(t.dataset.fxgmount!==undefined){ const no=t.dataset.fxgmount, m=MOUNTS.includes(t.value)?t.value:""; (d.devices||[]).forEach(x=>{ if(String(x.pole||"").trim()===no){ if(m) x.mount=m; else delete x.mount; } }); scheduleSave(); return fxRender(); }
   if(t.dataset.fxshot!==undefined){ const key=t.dataset.fxshot, files=[...(t.files||[])].filter(f=>/^image\//.test(f.type)||!f.type).slice(0,10); t.value=""; if(!files.length) return;
@@ -4641,8 +4646,8 @@ function skApplyLive(n){ const L=state.lastL, im=document.getElementById("skImg"
 })();
 /* ---------- kani 2026-12-18「元件是否能用拖曳方式至圖面」（測試版）：按住元件拖到配置圖上放開＝在那裡新增；只點一下照舊 ---------- */
 function dragPalHtml(){
-  const it=[["box"],["cam","全景"],["cam","車牌"],["ifbox"],...EXTRA_TYPES.map(k=>[k]),...EXTRA_TYPES2.map(k=>[k])];
-  return `<div class="dragpal" id="dragPal"><span class="hint" style="margin:0 2px 0 0;font-size:11px;width:100%">按住元件拖到圖上就新增（點一下照舊）：</span>${it.map(([k,kd])=>`<button type="button" data-add="${k}"${kd?` data-kind="${kd}"`:""} title="按住拖到圖面"><img src="${icoU(kd==="車牌"?"29":(ICON_MID[k]||TYPES[k].ico||TYPES[k].mid))}" alt=""><span>${kd?kd:TYPES[k].name}</span></button>`).join("")}<button type="button" data-add="label" title="按住拖到圖面"><span class="txt-ico">T</span><span>文字</span></button></div>`;
+  const it=[["box"],["cam","全景"],["cam","車牌"],["ifbox"],...EXTRA_TYPES.map(k=>[k]),...SIG_KINDS.map(k=>["sig",k]),...EXTRA_TYPES2.filter(k=>k!=="sig").map(k=>[k])];
+  return `<div class="dragpal" id="dragPal"><span class="hint" style="margin:0 2px 0 0;font-size:11px;width:100%">按住元件拖到圖上就新增（點一下照舊）：</span>${it.map(([k,kd])=>`<button type="button" data-add="${k}"${k==="sig"?` data-sk2="${kd}"`:kd?` data-kind="${kd}"`:""} title="按住拖到圖面"><img src="${icoU(k==="sig"&&SIG_MID[kd]?SIG_MID[kd]:kd==="車牌"?"29":(ICON_MID[k]||TYPES[k].ico||TYPES[k].mid))}" alt=""><span>${k==="sig"?"號誌桿 "+kd.replace("度"," 度"):kd?kd:TYPES[k].name}</span></button>`).join("")}<button type="button" data-add="label" title="按住拖到圖面"><span class="txt-ico">T</span><span>文字</span></button></div>`;
 }
 const svgAt=(svg,pt)=>{ const m=svg&&svg.getScreenCTM(); if(!m) return null; const q=svg.createSVGPoint(); q.x=pt.x; q.y=pt.y; const r=q.matrixTransform(m.inverse()); return {x:r.x,y:r.y}; };   // 螢幕座標 → 圖面座標
 function dropDevAt(dev,pt){
@@ -4949,7 +4954,7 @@ document.addEventListener("click", e=>{   // pop-up editor: switch between the s
 function addFromBtn(t){
     const busy=k=>state.draft.devices.filter(x=>x.corner===k&&!x.pos&&!hasCoord(x)).length;
     const corner=["NE","NW","SE","SW"].reduce((a,k)=>busy(k)<busy(a)?k:a,"NE");   // drops onto the drawing where there is room
-    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam"){ const lc=[...state.draft.devices].reverse().find(x=>x.type==="cam"); dev.kind=t.dataset.kind||(lc&&lc.kind)||"全景"; if(lc&&lc.ctype&&dev.kind===(lc.kind||"全景")) dev.ctype=lc.ctype; dev.aim=1; }   /* kani 2026-12-14: same 拍攝模式 as the last camera; points at the junction */   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1";
+    const dev={id:uid(), type:t.dataset.add, corner}; if(dev.type==="cam"){ const lc=[...state.draft.devices].reverse().find(x=>x.type==="cam"); dev.kind=t.dataset.kind||(lc&&lc.kind)||"全景"; if(lc&&lc.ctype&&dev.kind===(lc.kind||"全景")) dev.ctype=lc.ctype; dev.aim=1; }   /* kani 2026-12-14: same 拍攝模式 as the last camera; points at the junction */   /* kani 2026-12-02: dropdown removed; change 全景/車牌 in the camera card */ if(dev.type==="range") dev.rk=t.dataset.rk||"全景範圍1"; if(dev.type==="sig"&&SIG_KINDS.includes(t.dataset.sk2)) dev.sk=t.dataset.sk2;
     if(dev.type==="ifbox"&&state.draft.ifboxPlace&&!state.draft.devices.some(x=>x.type==="ifbox")) dev.place=state.draft.ifboxPlace;   // kani 2026-12-14: 介面箱地點 = 圖面說明「介面箱」
     state.draft.devices.push(dev); if(dev.type==="cam") syncCamRange(state.draft,dev);
     state.openDev=dev.id; state.adjSel=dev.id; scheduleSave(); renderEditor();
@@ -6564,7 +6569,7 @@ function fwExUp(){ const el=$("#fwExUp"); if(!el||!ex.db) return; const f=Object
 
 /* kani 2026-12-30「可以加桿子與元件，或是民宅元件嗎」：不加設備，只放一個元件（桿子、民宅、網路點、公梯、文字） */
 const FW_SOLO=["cht","lamp","tpc","lead","rsign","sig","house","net","ladder","label"], fwMountOf=t=>t==="house"?"民宅":Object.keys(FW_POLE).find(k=>FW_POLE[k]===t)||"";
-function fwSolo(fx,t){ if(fx.solo===t){ delete fx.solo; return fwAddSheet(); } if(FX_DEVS.some(([k])=>fxQ(fx,k))) return toast("已經選了設備數量，要只放一個元件請先減到 0"); const m=fwMountOf(t); fx.solo=t; fx.msg=null;
+function fwSolo(fx,t){ if(fx.solo===t){ delete fx.solo; delete fx.sk; delete fx.skh; return fwAddSheet(); } if(FX_DEVS.some(([k])=>fxQ(fx,k))) return toast("已經選了設備數量，要只放一個元件請先減到 0"); const m=fwMountOf(t); fx.solo=t; fx.msg=null;
   if(m&&fx.mount!==m){ fx.mount=m; delete fx.mountAuto; if(fx.noAuto||fx.fix.src==="ref"){ fx.no=""; delete fx.noAuto; delete fx.noSrc; } fxAutoNo(fx).then(()=>{ if(fw.sheet==="add"&&state.fx===fx&&!fwTyping()) fwAddSheet(); }); } fwAddSheet(); }
 const fwTyping=()=>{ const el=document.activeElement; return !!(el&&el.closest&&el.closest("#fwSheet")&&/^(INPUT|SELECT)$/.test(el.tagName)); };
 const fwSoloLabel=fx=>fx.solo==="label"&&!cleanTxt(fx.text,60);   // 文字標示沒寫字不能放
@@ -6574,7 +6579,10 @@ async function fwPut(d,fx,x){   // 放一個單獨的元件：固定在準星（
   if(shots.gen&&shots.gen.files.length) await photosTo(d,p,shots.gen.files,{lat:p.lat,lng:p.lng}); fxDrop({shots});
 }
 /* kani 2026-12-31「等的選項沒有出來，有三個元件」：號誌桿三種直接放在元件按鈕，不用先點號誌桿 */
-const fwSigBtns=fx=>SIG_KINDS.map(k=>`<button type="button" class="fb ${fx.solo==="sig"&&(fx.sk||"單支")===k?"on":""}" data-fw="sk" data-k="${k}" aria-pressed="${fx.solo==="sig"&&(fx.sk||"單支")===k}"><svg viewBox="-26 -26 52 52" width="34" height="34" aria-hidden="true" style="display:block;margin:0 auto 2px"><g stroke="currentColor" stroke-width="3" fill="none"><path d="M0 0H-12M-12 -5H-25V5H-12Z"/>${k==="90度"?`<path d="M0 0V12M-5 12V25H5V12Z"/>`:k==="180度"?`<path d="M0 0H12M12 -5H25V5H12Z"/>`:""}</g><circle r="4" fill="currentColor"/></svg>號誌桿 ${k.replace("度"," 度")}</button>`).join("");
+const fwSigBtns=(fx,ask)=>SIG_KINDS.map(k=>`<button type="button" class="fb ${(ask||fx.solo==="sig")&&fx.sk===k?"on":""}" data-fw="${ask?"msk":"sk"}" data-k="${k}" aria-pressed="${(ask||fx.solo==="sig")&&fx.sk===k}"><svg viewBox="-26 -26 52 52" width="34" height="34" aria-hidden="true" style="display:block;margin:0 auto 2px"><g stroke="currentColor" stroke-width="3" fill="none"><path d="M0 0H-12M-12 -5H-25V5H-12Z"/>${k==="90度"?`<path d="M0 0V12M-5 12V25H5V12Z"/>`:k==="180度"?`<path d="M0 0H12M12 -5H25V5H12Z"/>`:""}</g><circle r="4" fill="currentColor"/></svg>${ask?"":"號誌桿 "}${k.replace("度"," 度")}</button>`).join("");
+/* kani 2026-12-31「在加號誌桿的時候就要問種類了」：加設備時附掛桿子選號誌桿，也要先選種類才能加入 */
+const fwSigAsk=fx=>fx.mount!=="號誌桿"?"":`<h3>號誌桿是哪一種？</h3><div class="row fw-solo">${fwSigBtns(fx,1)}<button type="button" class="fb ${fx.sk===SIG_NONE?"on":""}" data-fw="msk" data-k="${SIG_NONE}" aria-pressed="${fx.sk===SIG_NONE}">${SIG_NONE}</button></div>${SIG_KINDS.includes(fx.sk)?fwSigHdg(fx):""}`;
+const fwSigHdg=fx=>`<p class="hint">橫臂方向${fx.skh!=null?`：朝 ${esc(hdgTxt(fx.skh))}`:"（可不設，圖面上再轉）"}。手機朝橫臂伸出去的方向${fx.sk==="90度"?"（兩支裡靠右手邊那支）":fx.sk==="180度"?"（哪一支都可以）":""}，拿穩再按。</p><button type="button" class="fb" data-fw="skh">用目前方向</button>`;
 /* 加設備表單：直接用自動畫的 state.fx 和 fxAdd（桿號自動帶入、照片、拍攝範圍都一樣） */
 function fwAddSheet(){
   const d=fwSite(); if(!d) return; const fx=fxOf(d), pole=FW_POLE[fx.mount], tot=FX_DEVS.reduce((a,[k])=>a+fxQ(fx,k),0);
@@ -6584,11 +6592,11 @@ function fwAddSheet(){
     <h3>只放一個元件</h3><div class="row fw-solo">${FW_SOLO.map(t=>t==="sig"?fwSigBtns(fx):`<button type="button" class="fb ${fx.solo===t?"on":""}" data-fw="solo" data-k="${t}" aria-pressed="${fx.solo===t}">${TYPES[t].name}</button>`).join("")}</div>`+(fx.solo?`
     ${fx.solo==="label"?`<label class="f">文字內容<input data-fx="text" value="${esc(fx.text||"")}" maxlength="60" autocomplete="off"></label>`:fwMountOf(fx.solo)?`<label class="f">${fx.solo==="house"?"門牌或名稱（例：78號，可空白）":"桿號（沒有可空白）"}<input data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off">${fx.noAuto&&fx.noSrc?`<small>自動帶入：${esc(fx.noSrc)}</small>`:""}</label>`:""}
     ${fx.solo==="sig"?`<h3>號誌桿 ${(fx.sk||"單支").replace("度"," 度")}</h3>
-    <p class="hint">橫臂方向${fx.skh!=null?`：朝 ${esc(hdgTxt(fx.skh))}`:"（可不設，圖面上再轉）"}。手機朝橫臂伸出去的方向${fx.sk==="90度"?"（兩支裡靠右手邊那支）":fx.sk==="180度"?"（哪一支都可以）":""}，拿穩再按。</p><button type="button" class="fb" data-fw="skh">用目前方向</button>`:""}
+    ${fwSigHdg(fx)}`:""}
     ${fx.solo==="label"||fx.solo==="house"?"":`<label class="f">位置說明（可空白）<input data-fx="place" value="${esc(fx.place)}" maxlength="100" autocomplete="off"></label>`}
     <ul>${shots.slice(shots.lastIndexOf("<li>"))}</ul><p class="hint">要改成加攝影機、主機等設備，再按一次「${TYPES[fx.solo].name}」取消。</p>
     <button type="button" class="fb pri" data-fw="addok" style="width:100%;margin-top:8px">加入${TYPES[fx.solo].name}</button>`:`<h3 style="margin-top:14px">或是加設備</h3>
-    <label class="f">附掛位置種類<select data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></label>
+    <label class="f">附掛位置種類<select data-fx="mount">${["",...MOUNTS].map(m=>`<option value="${esc(m)}" ${fx.mount===m?"selected":""}>${m||"請選擇"}</option>`).join("")}</select></label>${fwSigAsk(fx)}
     <label class="f">桿號或門牌（沒有可空白）<input data-fx="no" value="${esc(fx.no)}" maxlength="30" autocomplete="off">${fx.noAuto&&fx.noSrc?`<small>自動帶入：${esc(fx.noSrc)}</small>`:""}</label>
     <label class="f">位置說明<input data-fx="place" value="${esc(fx.place)}" maxlength="100" autocomplete="off" placeholder="空白自動產生"></label>
     <div class="fw-q">${FX_DEVS.map(([k,lab])=>`<div><span>${esc(lab)}</span><button type="button" class="fb" data-fw="q" data-k="${k}" data-v="-1" aria-label="${esc(lab)} 減一">−</button><b>${fxQ(fx,k)}</b><button type="button" class="fb" data-fw="q" data-k="${k}" data-v="1" aria-label="${esc(lab)} 加一">＋</button></div>`).join("")}</div>
@@ -6600,7 +6608,8 @@ async function fwAddOk(){
   const d=fwSite(); if(!d) return; const fx=fxOf(d), n0=d.devices.length, tot=FX_DEVS.reduce((a,[k])=>a+fxQ(fx,k),0), t=FW_POLE[fx.mount];
   const txt=(o,k,v,n)=>{ v=cleanTxt(v,n); if(v) o[k]=v; return o; };
   if(fx.solo){ const s=fx.solo, x={type:s}; if(s==="label") txt(x,"text",fx.text,60); else if(s==="house") txt(x,"place",fx.no,30); else { if(FW_POLE[fx.mount]===s){ x.pole=cleanTxt(fx.no,30); x.mount=fx.mount; } txt(x,"place",fx.place,100); if(s==="sig"){ x.sk=fx.sk||"單支"; if(fx.skh!=null) x.hdg=fx.skh; } } return fwPut(d,fx,x); }
-  if(!tot&&t) return fwPut(d,fx,txt({type:t,pole:cleanTxt(fx.no,30),mount:fx.mount},"place",fx.place,100));
+  if(!tot&&t){ if(t==="sig"&&!SIG_KINDS.includes(fx.sk)){ toast(fx.sk?"請至少加一個設備，或選一種號誌桿":SIG_ASK); return fwAddSheet(); }
+    return fwPut(d,fx,txt(Object.assign({type:t,pole:cleanTxt(fx.no,30),mount:fx.mount},t==="sig"?Object.assign({sk:fx.sk},fx.skh!=null?{hdg:fx.skh}:{}):{}),"place",fx.place,100)); }
   const wait=fxAdd(); if(d.devices.length===n0) return fwAddSheet();   // 有錯誤訊息，留在表單（表單內容、照片都還在）
   if(!d.fxLL&&d.devices.length&&fw.newLL!==d.id&&Math.abs(+d.lat-fx.fix.lat)<1e-6){ d.fxLL=[+d.lat,+d.lng]; fw.newLL=d.id; }   // 路口位置是用第一個設備帶入的 → 生成時改用全部設備的中心
   fwSheet(null); fwAimEnd(); fwPins(); fwBar(); await wait; if(fw.open) fwPins();
@@ -6650,7 +6659,7 @@ function fwClick(e){
     aimok:fwAimDone, addno:()=>{ const x=d&&fxOf(d); if(x){ fxDrop(x); state.fx=null; } fwSheet(null); fwAimEnd(); if(d&&!d.devices.length&&siteBlank(d)&&!(d.fwOff||[]).length){ fw.sid=null; deleteSiteQuiet(d.id); } },
     q:()=>{ const fx=fxOf(d), k=t.dataset.k; fx.qty[k]=Math.max(0,Math.min(FX_MAXQ,fxQ(fx,k)+ +t.dataset.v)); fx.msg=null; fwAddSheet(); },
     hdg:()=>{ const h=fwHdg(); if(h==null) return toast("讀不到指南針，請手機畫 8 字校正後再試"); const fx=fxOf(d), k=t.dataset.k; (fx.shots[k]=Object.assign({files:[],urls:[]},fx.shots[k])).hdg=h; fwAddSheet(); toast(`鏡頭方向 ${hdgTxt(h)}`); },
-    sk:()=>{ const fx=fxOf(d), k=t.dataset.k, on=fx.solo==="sig"; if(on&&(fx.sk||"單支")===k) return fwSolo(fx,"sig"); fx.sk=k; if(on) fwAddSheet(); else fwSolo(fx,"sig"); }, skh:()=>{ const h=fwHdg(); if(h==null) return toast("讀不到指南針，請手機畫 8 字校正後再試"); fxOf(d).skh=norm360(Math.round(h)); fwAddSheet(); },
+    sk:()=>{ const fx=fxOf(d), k=t.dataset.k, on=fx.solo==="sig"; if(on&&(fx.sk||"單支")===k) return fwSolo(fx,"sig"); fx.sk=k; if(on) fwAddSheet(); else fwSolo(fx,"sig"); }, msk:()=>{ fxOf(d).sk=t.dataset.k; fxOf(d).msg=null; fwAddSheet(); }, skh:()=>{ const h=fwHdg(); if(h==null) return toast("讀不到指南針，請手機畫 8 字校正後再試"); fxOf(d).skh=norm360(Math.round(h)); fwAddSheet(); },
     solo:()=>fwSolo(fxOf(d),t.dataset.k),
     addok:()=>{ const fx=fxOf(d); if(fwSoloLabel(fx)) return toast("請先寫文字內容"); t.disabled=true; fwAddOk(); }, list:fwListSheet, dev:()=>{ if(fw.aim||fw.mv) return; fwDevSheet(id); },
     exone:()=>{ if(fw.aim||fw.mv) return; const r=exRows().find(x=>x.id===id); if(r) fwExSheet(r); }, expick:()=>{ const r=exRows().find(x=>x.id===id); if(r) fwPick(r,true); fwSheet(null); },
@@ -6759,7 +6768,7 @@ if(TRY_BUILD){ const b=document.createElement("div"); b.className="try-bar"; b.i
 if(!IN_ARTIFACT) $("#btnFw").hidden=false;
 document.addEventListener("click",e=>{ const t=e.target.closest&&e.target.closest("[data-fwopen]"); if(t) fwOpen(t.dataset.fwopen==="site"&&!!state.draft); });
 
-const APP_VER="150", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
+const APP_VER="151", SW_CACHE="intersection-v1", UPD_KEY="intersection-autoupd";
 if(!IN_ARTIFACT && "serviceWorker" in navigator && (location.protocol==="https:"||location.hostname==="localhost")){
   navigator.serviceWorker.register("sw.js").catch(()=>{});   // no sw.js uploaded → works as before, just not offline
   let newVer=null, lastTouch=Date.now(), reloading=false;

@@ -72,6 +72,19 @@ test('號誌桿：單支、90 度、180 度三種樣式和橫臂方向；桿子�
   A.deepEqual(r.k, [['單支', null], ['90度', 0], ['180度', null]].map(x => x[1] == null ? [x[0], undefined] : x)); A.deepEqual(r.m.sort(), [['2', -90], ['6', 0], ['68', 0]]); r.off.forEach(v => near(v, 0, 0.005, '圓圈')); A.equal(r.old, 1.5); A.deepEqual(r.v, [true, true, true]); A.deepEqual(s.log.err, []); await s.close();
 });
 
+test('加號誌桿一定先問種類：加設備選附掛桿子、自動畫、設備分頁都要選；選了就畫出來，也可以不畫桿子', async () => {
+  const s = await open([]), p = s.p; await start(p); await p.evaluate(() => { loadRefs = async () => []; fwOpen(); gps(25.04, 121.5, 5); });
+  const go = async q => { await p.click('[data-fw=add]'); await drag(p); await p.click('#fwAimOk'); await p.selectOption('#fwSheet [data-fx=mount]', '號誌桿'); A.equal(await p.locator('#fwSheet [data-fw=msk]').count(), 4); A.equal(await p.locator('#fwSheet [data-fw=msk].on').count(), 0, '沒有預設'); if (q) await p.click(`#fwSheet [data-fw=q][data-k=${q}][data-v="1"]`); await p.click('[data-fw=addok]'); A.match(await p.textContent('body'), /請先選號誌桿種類/); };
+  const types = () => p.evaluate(() => state.draft ? state.draft.devices.filter(x => x.type !== 'range').map(x => x.type + (x.sk || '')) : []);
+  await go('pano'); A.deepEqual(await types(), []); await p.click('#fwSheet [data-fw=msk][data-k="90度"]'); await p.click('[data-fw=addok]'); await p.waitForFunction(() => state.draft.devices.some(x => x.type === 'sig')); A.deepEqual(await types(), ['cam', 'sig90度']);
+  A.ok(await p.evaluate(() => { const [c, g] = ['cam', 'sig'].map(t => state.draft.devices.find(x => x.type === t)); return c.lat === g.lat && c.lng === g.lng && g.llFrom === 'aim' && !g.at; }));
+  await go('box'); await p.click('#fwSheet [data-fw=msk][data-k="不畫桿子"]'); await p.click('[data-fw=addok]'); await p.waitForFunction(() => state.draft.devices.some(x => x.type === 'box')); A.deepEqual(await types(), ['cam', 'sig90度', 'box']);
+  await go(''); await p.click('#fwSheet [data-fw=msk][data-k="180度"]'); await p.click('[data-fw=addok]'); await p.waitForFunction(() => state.draft.devices.filter(x => x.type === 'sig').length === 2); A.deepEqual((await types()).slice(-1), ['sig180度']);
+  // 自動畫、設備分頁
+  const r = await p.evaluate(async () => { const d = state.draft, n = () => d.devices.length; fwClose(); const fx = fxOf(d); fx.mount = '號誌桿'; fx.qty = { pano: 1 }; const a = n(); await fxAdd(); const b = n(), m = fx.msg && fx.msg.text; fxOf(d).sk = '單支'; await fxAdd(); const g = d.devices.filter(x => x.type === 'sig').pop(); const kinds = [...document.querySelectorAll('#secAdd [data-add=sig]')].map(x => x.dataset.sk2); addFromBtn({ dataset: { add: 'sig', sk2: '180度' } }); return { same: a === b, m, sk: g.sk, at: !!g.at, kinds, last: d.devices[d.devices.length - 1].sk }; });
+  A.deepEqual(r, { same: true, m: '請先選號誌桿種類（單支、90 度、180 度）', sk: '單支', at: true, kinds: ['單支', '90度', '180度'], last: '180度' }); A.deepEqual(s.log.err, []); await s.close();
+});
+
 test('路牌桿：可以當附掛位置，圖面和 Visio 都寫「牌」', async () => {
   const s = await open([]), p = s.p; await start(p); await p.evaluate(() => { loadRefs = async () => []; fwOpen(); gps(25.04, 121.5, 5); }); await p.click('[data-fw=add]'); await drag(p); await p.click('#fwAimOk'); await p.selectOption('#fwSheet [data-fx=mount]', '路牌桿'); await p.click('[data-fw=q][data-k=pano][data-v="1"]'); await p.click('[data-fw=addok]');
   const r = await p.evaluate(() => { const d = state.draft, L = layoutSite(d, null); d.devices.push({ id: 'z', type: 'rsign', lat: d.devices[0].lat, lng: d.devices[0].lng, llFrom: 'aim', corner: 'NE' }); const L2 = layoutSite(d, null); const f = l => flattenMasters(l.items); return [d.devices[0].mount, f(L).filter(x => x.glyph === '牌').length, f(L2).filter(x => x.master === '9').length, cleanMount('路牌'), exType('路牌桿') && exType('路牌桿').type]; });

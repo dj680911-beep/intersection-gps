@@ -431,6 +431,7 @@ img.ico,.extras img,.dragpal img{background:var(--ico-bg);border-radius:3px}
 .fw-pin{position:absolute;left:0;top:0;pointer-events:auto;border:2px solid #fff;background:#0B5FCC;color:#fff;border-radius:14px;min-width:28px;height:28px;padding:0 6px;font-size:13px;font-weight:700;line-height:24px;white-space:nowrap;box-shadow:0 1px 4px rgba(0,0,0,.6);margin:0;cursor:pointer}
 .fw-pin::before{content:"";position:absolute;inset:-8px}
 .fw-pin.ex{background:#6B7278}.fw-pin.ex.on{background:#6B7278;border-color:#FFC93C;box-shadow:0 0 0 2px #FFC93C}
+.fw-pin.est{background:#FFF4D6;color:#5A3A00;border:2px dashed #C25E00}.fw-pin.est::after{content:"推估";position:absolute;left:50%;top:100%;transform:translateX(-50%);margin-top:2px;background:#C25E00;color:#fff;border-radius:6px;padding:0 5px;font-size:12px;line-height:16px}
 .fw-pin.mv{background:#D9480F;border-color:#fff;z-index:3;opacity:.92}
 .fw-map{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .fw-mvx{position:absolute;left:0;top:0;width:96px;height:96px;margin:-48px 0 0 -48px;pointer-events:none;z-index:4}.fw-mvx svg{display:block;width:100%;height:100%}
@@ -458,6 +459,8 @@ img.ico,.extras img,.dragpal img{background:var(--ico-bg);border-radius:3px}
 .fw-sheet label.f{display:block;margin:8px 0 0;font-size:15px;color:var(--muted)}
 .fw-sheet label.f input,.fw-sheet label.f select{display:block;width:100%;margin-top:3px;min-height:48px;font-size:17px;padding:8px 10px;border:1px solid #B4C0CA;border-radius:8px;background:var(--bg);color:var(--ink)}
 .fw-sheet .fbtn{display:inline-flex;align-items:center;justify-content:center}
+.fw-find{display:flex;gap:8px;margin-top:8px}.fw-find input{flex:1;min-width:0;min-height:48px;font-size:17px;padding:8px 10px;border:1px solid #B4C0CA;border-radius:8px;background:var(--bg);color:var(--ink)}.fw-findres{max-height:34vh;overflow:auto}.fw-findres:empty{display:none}
+.fw-sheet li.pl{flex-wrap:wrap;background:var(--bg);padding:8px;border-radius:8px 8px 0 0;margin-top:8px}.fw-sheet li.pl b{font-size:17px}.fw-sheet li.pl .t{min-width:180px}.fw-tag{display:inline-block;font-style:normal;border-radius:6px;padding:0 7px;font-size:13px;font-weight:700;background:#C25E00;color:#fff;margin-left:4px}.fw-tag.no{background:#A3261C}.fw-tag.ok{background:#2B7A4B}
 .fw-solo{display:flex;flex-wrap:wrap;gap:8px;margin-top:6px}
 .fw-q{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:8px}.fw-q>div{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:2px 2px 2px 8px;font-size:15px}.fw-q span{flex:1;min-width:0;font-size:14px;overflow-wrap:anywhere}.fw-q b{min-width:18px;text-align:center}.fw-q .fb{min-width:40px;min-height:44px;padding:0}
 .fw-warn{background:#FFF4D6;color:#1C1A12;border:1px solid #E8A317;border-radius:8px;padding:8px 10px;font-size:15px;margin:8px 0}
@@ -1497,8 +1500,9 @@ document.addEventListener("keydown", e=>{ if(e.key==="Enter"&&e.target&&e.target
 const svgI=Object.fromEntries(Object.entries({data:'<path d="M12 21s7-6.2 7-11.5a7 7 0 0 0-14 0C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',dev:'<rect x="3" y="7" width="12" height="10" rx="2"/><path d="M15 11l6-3v8l-6-3"/>',map:'<path d="M9 3v6H3M15 3v6h6M9 21v-6H3M15 21v-6h6"/>',field:'<path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3"/>',sketch:'<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 15c2-5 3-5 4-2s2 2 4-2"/>',menu:'<path d="M4 7h16M4 12h16M4 17h16"/>',x:'<path d="M6 6l12 12M18 6L6 18"/>',back:'<path d="M15 5l-7 7 7 7"/>',undo:'<path d="M9 7L4 12l5 5M4 12h10a6 6 0 0 1 6 6"/>',redo:'<path d="M15 7l5 5-5 5M20 12H10a6 6 0 0 0-6 6"/>'}).map(([k,p])=>[k,`<svg class="t-ic" viewBox="0 0 24 24" aria-hidden="true">${p}</svg>`]));
 const TABS=[["data","資料"],["dev","設備"],["map","圖面"],["field","自動畫"],["sketch","手寫匯入"]];   // 自動畫、手寫匯入放最後，開路口預設資料分頁（kani 12/18）
 const wideEd=()=>matchMedia("(min-width:1200px)").matches;
-const tabOf=()=>TABS.some(t=>t[0]===state.tab)?state.tab:"data";
-function setTab(k,scroll){ state.tab=k;
+const tabOf=()=>TABS.some(t=>t[0]===state.tab)&&(IN_ARTIFACT||state.tab!=="field")?state.tab:"data";
+function setTab(k,scroll){ if(k==="field"&&!IN_ARTIFACT) return fwOpen(true);   // kani 2026-12-31「整合自動畫到這裏來」：自動畫分頁直接開地圖；Claude 雲端版不能開地圖，保留表單
+  state.tab=k;
   // kani 2026-12-17「路型有問題」：有座標卻從沒查過路型（例：自動畫只按 GPS、沒按生成圖面）→ 切到圖面時自動查一次，不再停在示意十字路口
   { const d=state.draft; if(k==="map"&&d&&hasCoord(d)&&!IN_ARTIFACT&&!d.blankBase&&!d.roadAuto&&!roadRun.has(d.id)&&!(Array.isArray(d.arms)&&d.arms.length)){ state.roadTried=state.roadTried||{}; if(!state.roadTried[d.id]){ state.roadTried[d.id]=1; setTimeout(()=>autoRoads(d),0); } } } const ed=$("#editor"); if(ed) ed.dataset.tab=k; document.querySelectorAll(".tabs [data-tab]").forEach(b=>{ const on=b.dataset.tab===k; b.classList.toggle("on",on); b.setAttribute("aria-selected",on); }); if(scroll!==false) window.scrollTo({top:0}); }
 document.addEventListener("click", e=>{ const b=e.target.closest&&e.target.closest(".tabs [data-tab]"); if(b) setTab(b.dataset.tab); });
@@ -1613,7 +1617,7 @@ function renderEditor(){
     ${sitePhotoCount(d)?`<div class="row" style="margin-top:10px"><button class="btn small" type="button" id="btnPhotoZip">下載這個路口的照片（${sitePhotoCount(d)} 張）</button></div>`:""}
   </section>
 
-  ${fieldPaneHtml(d)}
+  ${IN_ARTIFACT?fieldPaneHtml(d):""}
 
   <section class="card" id="secSketch" data-pane="sketch"><h3>手寫匯入</h3><p class="hint" style="margin:0 0 6px">① 拍手寫草圖或選相簿 → ② 按「兩點對位」，先在手寫圖點 2 點、再到下方配置圖點對應的 2 點 → ③ 照著半透明草圖把元件拖到圖上（道路照原本方式產生，之後照常改圖）。照片只存這台裝置。</p><div id="skBar">${sketchBarHtml(d)}</div></section>
   <section class="card" id="sec5" data-pane="map"><h3 style="display:flex;align-items:center;gap:8px">配置圖預覽<button class="btn small" type="button" data-svopen style="margin-left:auto;min-height:32px">會勘記錄</button><button class="btn small ghost" type="button" id="btnHelp" style="min-height:32px" aria-haspopup="dialog">ⓘ 操作說明</button></h3>
@@ -1652,11 +1656,12 @@ function renderEditor(){
 function addrResHtml(K){ K=K||"addrRes"; const r=state[K]; if(!r) return "";
   if(r.busy) return `<p class="hint" style="margin:4px 0">搜尋中…${r.step?esc(r.step):""}</p>`;
   if(r.err) return `<p class="msg err" style="margin:4px 0">${esc(r.err)}</p>`;
-  return `<p class="hint" style="margin:4px 0">${r.note?esc(r.note)+"；":""}點一下要用的結果：</p><div style="display:flex;flex-direction:column;gap:4px">${r.list.map((x,i)=>`<button type="button" class="btn small" style="text-align:left;justify-content:flex-start;white-space:normal" ${K==="addrRes"?"data-addrpick":"data-fxpick"}="${i}">${esc(x.label)}</button>`).join("")}</div>`; }
+  return `<p class="hint" style="margin:4px 0">${r.note?esc(r.note)+"；":""}點一下要用的結果：</p><div style="display:flex;flex-direction:column;gap:4px">${r.list.map((x,i)=>`<button type="button" class="${K==="fwFindRes"?"fb":"btn small"}" style="text-align:left;justify-content:flex-start;white-space:normal" ${K==="fwFindRes"?`data-fw="findpick" data-i`:K==="addrRes"?"data-addrpick":"data-fxpick"}="${i}">${esc(x.label)}</button>`).join("")}</div>`; }
 const fullHalf=t=>String(t||"").replace(/[\uFF10-\uFF19]/g,c=>String.fromCharCode(c.charCodeAt(0)-0xFEE0)).replace(/\s+/g," ").trim();
 /* kani 2026-12-09 (定位搜尋很慢): each request now gives up after 8 s, a new search cancels the old one,
    answers are remembered (same address again = instant), and 台→臺 is applied first so fewer retries are needed */
 let addrLast=0, addrSeq=0, addrCtl=null; const addrMem=new Map();
+async function nomSlot(){ const now=Date.now(), at=Math.max(now,addrLast+1100); addrLast=at; if(at>now) await new Promise(r=>setTimeout(r,at-now)); }   // 住址搜尋、門牌反查、清單推估共用：先排隊佔位，全部合起來每秒最多 1 次
 async function addrSearch(raw,K){ K=K||"addrRes";   // v106：K＝結果放在 state[K]、畫在 #K（第四分頁用 fxAddrRes）
   const q0=fullHalf(raw); const show=()=>{ const el=$("#"+K); if(el) el.innerHTML=addrResHtml(K); };
   if(q0.length<3){ state[K]={err:"請輸入地址，例如：臺北市中正區重慶南路一段122號"}; return show(); }
@@ -1666,9 +1671,8 @@ async function addrSearch(raw,K){ K=K||"addrRes";   // v106：K＝結果放在 s
   state[K]={busy:true}; show();
   const ask=async q=>{
     if(addrMem.has(q)) return addrMem.get(q);
-    const w=1100-(Date.now()-addrLast); if(w>0) await new Promise(r=>setTimeout(r,w));   // Nominatim: ≤1 request per second
+    await nomSlot();   // Nominatim: ≤1 request per second
     if(stale()) throw Object.assign(new Error("stale"),{stale:true});
-    addrLast=Date.now();
     const u="https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=tw&limit=5&accept-language=zh-TW&q="+encodeURIComponent(q);
     const tmr=setTimeout(()=>ctl.abort(),8000);
     try{ const r=await fetch(u,{headers:{"Accept":"application/json"},signal:ctl.signal}); if(!r.ok) throw new Error("HTTP "+r.status);
@@ -1716,7 +1720,7 @@ function refreshEditorBits(){ clearTimeout(typeRefT);
   document.querySelectorAll(".roadType").forEach(rt=>{ rt.textContent=roadTypeName(d); });
   document.querySelectorAll("[data-tpl]").forEach(b=>b.classList.toggle("primary", matchTpl(d)&&matchTpl(d)[0]===b.dataset.tpl));
 }
-function render(){ renderList(); renderEditor(); }
+function render(){ renderList(); renderEditor(); fwSync(); }
 
 /* ---------- camera numbering: one letter per pole (A, B, C…), number per camera on it ---------- */
 function letterOf(i){ let s=""; i++; while(i){ const r=(i-1)%26; s=String.fromCharCode(65+r)+s; i=Math.floor((i-1)/26);} return s; }
@@ -1793,6 +1797,7 @@ const SCALE_MIN=20, SCALE_MAX=350, SCALE_STEP=10;
 const rotOf=site=>norm360(site&&site.rotDeg);
 const rotEN=(o,r)=>{ if(!o||!r) return o; const a=r*Math.PI/180, c=Math.cos(a), s=Math.sin(a); return {e:o.e*c+o.n*s, n:-o.e*s+o.n*c}; };   // world metres → paper metres
 const unrotEN=(o,r)=>rotEN(o,-r);
+const isEst=d=>!!d.est&&d.llFrom==="addr";   // kani 2026-12-31「整合自動畫到這裏來」：匯入清單時用地址查到、還沒確認的位置
 const isPinned=d=>d.llFrom==="aim"||d.llFrom==="exist";   // kani 2026-12-30「跟著我走」：準星對準的、既有設備資料的座標 → ★ 固定在那一點，不吸附、不推離
 const scaleOf=site=>{ const v=+site.scaleM; return v>0?Math.min(SCALE_MAX,Math.max(SCALE_MIN,v)):SCALE_M; };
 /* kani 2026-12-02: long 路口名稱 ran out of its title box: shrink the font, then break into 2 lines */
@@ -3494,7 +3499,7 @@ function fieldPaneHtml(d){
     ${fx.msg?`<p class="msg ${fx.msg.kind}" style="margin:8px 0 0">${esc(fx.msg.text)}</p>`:""}
     <div class="row" style="margin-top:12px;gap:6px;justify-content:space-between"><button type="button" class="btn small ghost" data-fxreset>清空重填</button><button type="button" class="btn primary" data-fxadd ${fx.adding?"disabled":""}>${fx.adding?"加入中…":"✅ 加入清單"}</button></div>
   </section>
-  <section class="card" data-pane="field">${IN_ARTIFACT?"":`<button type="button" class="btn" data-fwopen="site" style="width:100%;margin-bottom:8px">跟著我走（地圖上加設備）</button>`}<div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：按生成圖面時依設備位置調整）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn" data-svopen style="margin-left:auto">會勘記錄</button><button type="button" class="btn primary" data-fxgo>生成圖面</button></div></section>
+  <section class="card" data-pane="field"><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span style="font-size:14px">比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動：按生成圖面時依設備位置調整）"}</span>${d.scaleManual?`<button type="button" class="btn small ghost" data-fxautoscale>改回自動</button>`:""}<button type="button" class="btn" data-svopen style="margin-left:auto">會勘記錄</button><button type="button" class="btn primary" data-fxgo>生成圖面</button></div></section>
   <section class="card" id="secField2" data-pane="field"><h3>已建立的附掛位置</h3>
     ${groups?`<p class="hint" style="margin:0 0 2px">點一下任一個位置（或「編輯」）會跳出視窗，可以隨時改種類、編號、地址、敘述和設備。</p>`+groups:`<p class="hint" style="margin:0">還沒有。設備填了「桿號／編號」就會出現在這裡。</p>`}
   </section>`;
@@ -3565,7 +3570,7 @@ async function fxSnapRefs(d){
   let n=0;
   fxGroups(d).forEach(([no,list])=>{
     const mt=(list.find(x=>x.mount)||{}).mount||"", kinds=SNAP_KINDS[mt]; if(!kinds) return;
-    const loc=list.filter(x=>isGpsDev(x)&&hasCoord(x)); if(!loc.length||loc.some(x=>x.noSnap||x.llFrom==="ref"||isPinned(x)||x.pos||x.llFrom==="snap")) return;
+    const loc=list.filter(x=>isGpsDev(x)&&hasCoord(x)); if(!loc.length||loc.some(x=>x.noSnap||isEst(x)||x.llFrom==="ref"||isPinned(x)||x.pos||x.llFrom==="snap")) return;
     const p=wgsToTwd97(+loc[0].lat,+loc[0].lng), e0=p[0]-bx, n0=p[1]-by, acc=+loc[0].acc||10, R=/^(import|paste|addr)$/.test(loc[0].llFrom||"")?5:Math.max(8,Math.min(15,acc*1.5));   // 清單／貼上的座標通常是地圖上點的，比 GPS 準，只吸 5 m 內
     const free=refs.filter(r=>kinds.includes(r.k)&&!used.has(Math.round(r.e)+","+Math.round(r.n)));
     const nn=normNo(no); let best=nn.length>=4?free.find(r=>r.k==="t"&&normNo(r.no)===nn):null, why="桿號相同";
@@ -3587,7 +3592,7 @@ async function fxGenerate(d){
   if(!d) return;
   fxSiteFromDevs(d);
   if(hasCoord(d)){ const ns=await fxSnapRefs(d); if(state.draft!==d) return; if(ns){ fxSiteFromDevs(d); setTimeout(()=>toast(`${ns} 個附掛位置已吸附到附近的參考桿（附掛位置點一下可以取消）`),2600); } }
-  if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在④座標按 GPS 或貼座標"); setTab("map"); return; }
+  if(!hasCoord(d)){ toast("還沒有任何定位，圖面會用示意路口；先在地圖上放好設備的位置"); setTab("map"); return; }
   const bx=(d.devices||[]).find(x=>x.type==="box"&&hasCoord(x)); if(bx) afterDevFix(d,bx); else geoFill(d,d);
   d.refHide=1; state.refSel=null;   // kani 2026-12-18：出圖後沒點選帶入的參考點一律拿掉（勾「顯示附近桿子參考點」可再叫出來）   // kani 2026-12-18：出圖後把沒點到的電桿／路燈參考點拿掉（用過參考點才收；勾「顯示附近桿子參考點」可再叫出來）
   const sc=fxAutoScale(d); scheduleSave(); renderEditor(); setTab("map");
@@ -3922,7 +3927,7 @@ function openFxGroupDialog(no,msg){
       <div class="field"><label for="fxg-no">編號（桿號／門牌／名稱）</label><input id="fxg-no" value="${esc(no)}" maxlength="30" autocomplete="off"></div>
       <div class="field"><label for="fxg-addr">地址</label><input id="fxg-addr" value="${esc(g("addr"))}" maxlength="100" autocomplete="off"></div>
       <div class="field"><label for="fxg-place">相關敘述</label><input id="fxg-place" value="${esc(g("place"))}" maxlength="100" autocomplete="off" placeholder="例：中正路100號旁路燈桿"></div>
-      <div class="field"><label>座標</label><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">${!loc.length?"圖示元件，不需定位":ll?`★ ${fmt6(ll.lat)}, ${fmt6(ll.lng)}`:"⚠ 還沒定位"}</span>${ll&&ll.snapInfo?`<span class="hint" style="margin:0;color:var(--ok,#2b7a4b)">已吸附到 ${esc(ll.snapInfo)}</span><button type="button" class="btn small ghost" data-fxunsnap="${esc(no)}">取消吸附</button>`:""}${gps&&loc.length?`<button type="button" class="btn small" data-fxgloc>${ll?"重新定位":"定位"}</button>`:""}</div></div>
+      <div class="field"><label>座標</label><div class="row" style="gap:6px;align-items:center;flex-wrap:wrap"><span class="hint" style="margin:0">${!loc.length?"圖示元件，不需定位":ll?`★ ${fmt6(ll.lat)}, ${fmt6(ll.lng)}${isEst(ll)?"（地址推估，還沒確認）":""}`:"⚠ 還沒定位"}</span>${ll&&ll.snapInfo?`<span class="hint" style="margin:0;color:var(--ok,#2b7a4b)">已吸附到 ${esc(ll.snapInfo)}</span><button type="button" class="btn small ghost" data-fxunsnap="${esc(no)}">取消吸附</button>`:""}${gps&&loc.length?`<button type="button" class="btn small" data-fxgloc>${ll?"重新定位":"定位"}</button>`:""}</div></div>
     </div>
     <div class="field" style="margin-top:10px"><label>安裝設備（點一下編輯）</label><div class="devs">${list.map(x=>fxTile(d,x)).join("")}</div></div>
     <div class="row" style="gap:6px;margin-top:8px;flex-wrap:wrap"><select id="fxg-addsel" aria-label="要加入的設備">${FX_DEVS.map(([k,lab])=>`<option value="${k}">${esc(lab)}</option>`).join("")}</select><button type="button" class="btn small" data-fxgadd>＋ 加入這個位置</button></div>
@@ -3944,7 +3949,7 @@ function fxgSave(dlg,close){
     else if(x.type==="house"&&oNum&&nNum&&x.place===oNum) x.place=nNum;   // 從敘述抓的門牌（例：65號）→ 跟著新敘述改
     else if(x.type!=="box"&&x.type!=="house"){ if(place) x.place=place; else delete x.place; }
     if(isGpsDev(x)){ if(addr) x.addr=addr; else delete x.addr; } });
-  scheduleSave(); if(close){ try{dlg.close();}catch(e){} dlg.remove(); } renderEditor(); return nno;
+  scheduleSave(); if(close){ try{dlg.close();}catch(e){} dlg.remove(); } renderEditor(); fwSync(); return nno;
 }
 function fxgAddDev(no,k){
   const d=state.draft, list=fxGrpDevs(d,no), f=FX_DEVS.find(x=>x[0]===k); if(!d||!list.length||!f) return;
@@ -3953,7 +3958,7 @@ function fxgAddDev(no,k){
   const place=(list.find(x=>x.place&&x.type!=="house")||{}).place, addr=(list.find(x=>x.addr)||{}).addr;
   if(type==="cam"){ dv.kind=kind; dv.aim=1; }
   if(type!=="box"&&place) dv.place=place; if(addr&&isGpsDev(dv)) dv.addr=addr; if(COUNT_TYPES.includes(type)) dv.qty=1;
-  if(isGpsDev(dv)&&hasCoord(ref)&&isGpsDev(ref)){ dv.lat=ref.lat; dv.lng=ref.lng; if(ref.acc) dv.acc=ref.acc; if(ref.llFrom) dv.llFrom=ref.llFrom; }
+  if(isGpsDev(dv)&&hasCoord(ref)&&isGpsDev(ref)){ dv.lat=ref.lat; dv.lng=ref.lng; if(ref.acc) dv.acc=ref.acc; if(ref.llFrom) dv.llFrom=ref.llFrom; if(ref.est) dv.est=1; }
   d.devices.push(dv); if(type==="cam") syncCamRange(d,dv); scheduleSave(); toast(`已在 ${no} 加入 ${lab}`);
 }
 document.addEventListener("click", e=>{
@@ -3965,12 +3970,13 @@ document.addEventListener("click", e=>{
   if(t.dataset.fxgdone!==undefined) return fxgSave(dlg,true);
   if(t.dataset.fxgdev){ const id=t.dataset.fxgdev; if(fxgSave(dlg,true)==null) return; const dv=state.draft.devices.find(x=>x.id===id); if(dv){ state.adjSel=dv.id; openDevDialog(dv,{edit:true}); } return; }
   if(t.dataset.fxgadd!==undefined){ const k=(dlg.querySelector("#fxg-addsel")||{}).value; const no=fxgSave(dlg,false); if(no==null) return; fxgAddDev(no,k); renderEditor(); return openFxGroupDialog(no); }
+  if(t.dataset.fxgloc!==undefined&&fw.open){ const no=fxgSave(dlg,true); if(no!=null) fwPlAim(no); return; }
   if(t.dataset.fxgloc!==undefined){ const no=fxgSave(dlg,true); if(no!=null) fxLocateGroup(no); return; }
   if(t.dataset.fxgdel!==undefined){
     if(!t.dataset.sure){ t.dataset.sure="1"; t.textContent="再按一次確認刪除（整組設備）"; return; }
     const ids=new Set(fxGrpDevs(state.draft,dlg.dataset.no).map(x=>x.id));
     state.draft.devices=state.draft.devices.filter(x=>!ids.has(x.id)&&!ids.has(x.cam)&&!ids.has(x.at)); if(ids.has(state.adjSel)) state.adjSel=null;
-    try{dlg.close();}catch(_){} dlg.remove(); scheduleSave(); renderEditor(); return toast("已刪除這個附掛位置");
+    try{dlg.close();}catch(_){} dlg.remove(); scheduleSave(); renderEditor(); fwSync(); return toast("已刪除這個附掛位置");
   }
 });
 document.addEventListener("click", e=>{
@@ -4001,7 +4007,7 @@ async function nlscVillage(lat,lng){
 }
 /* OpenStreetMap 反查最近的路名和門牌（≤ 每秒 1 次，和住址搜尋共用間隔） */
 async function osmAddress(lat,lng){
-  const w=1100-(Date.now()-addrLast); if(w>0) await new Promise(r=>setTimeout(r,w)); addrLast=Date.now();
+  await nomSlot();
   const ctl=new AbortController(), tmr=setTimeout(()=>ctl.abort(),8000);
   try{ const r=await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=18&addressdetails=1&accept-language=zh-TW&lat=${(+lat).toFixed(6)}&lon=${(+lng).toFixed(6)}`,{headers:{"Accept":"application/json"},signal:ctl.signal}); if(!r.ok) throw new Error("HTTP "+r.status);
     const a=((await r.json())||{}).address||{}, road=cleanTxt(a.road,30); if(!road) return "";
@@ -5024,7 +5030,7 @@ document.addEventListener("click", async e=>{
     { let no=cleanTxt(r.no,30), auto=0; if(!no){ const pre=fx.mount.replace(/桿$/,""); let k=1; while(fxGroups(d).some(([q])=>q===pre+k)) k++; no=pre+k; auto=1; } fx.no=no; delete fx.noAuto; delete fx.noSrc;
       if(!fxGroups(d).some(([q])=>q===no)){ const pt={id:uid(),type:({t:"tpc",l:"lamp",s:"sig"})[r.k]||"tpc",pole:no,mount:fx.mount,lat:fx.fix.lat,lng:fx.fix.lng,llFrom:"ref",corner:"NE"}; if(auto) pt.poleAuto=1; d.devices.push(pt); } }
     scheduleSave(); fx.msg={kind:"ok",text:`已在圖上放入 ${fx.mount}${r.no?" "+r.no:""}（座標取自${r.src}）。要在這支桿上加設備，選好安裝設備後按「加入」`};
-    state.refSel=null; renderEditor(); setTab("field"); return; }
+    state.refSel=null; renderEditor(); setTab("field"); if(!IN_ARTIFACT){ fwAim({mode:"add",at:fx.fix,ref:{k:{台電桿:"t",路燈桿:"l",號誌桿:"s"}[fx.mount]||"p",no:fx.no}}); fwAddSheet(); } return; }
   if(t.id==="btnBackup"){
     await flushSave(); if(!state.sites.length) return toast("還沒有路口可以備份");
     await offer(`路口資料備份_${stamp()}.json`, await backupJsonFull()); lsPut(BK_KEY,{t:Date.now()}); keepStorage(); return bkRemind();
@@ -5587,13 +5593,13 @@ const IMP_SITE=[["name","路口名稱*"],["dept","所屬單位"],["surveyor","�
 const IMP_FX=[["site","路口名稱*"],["dept","所屬單位"],["surveyor","現勘人員"],["surveyDate","勘查時間"],["mount","附掛位置種類*"],["no","編號"],["pano","全景攝影機"],["plate","車牌攝影機"],["ball","球型攝影機"],["box","主機"],["ifbox","介面箱"],["ir","I.R"],["cop","COP"],["poe","POE SWITCH"],["g4","4G"],["lat","Y北緯"],["lng","x東經"],["addr","地址"],["place","相關敘述"],["hdg","鏡頭方向(度)"]];
 /* kani 2026-12-18「攝影機試算表是一隻一列」：清單改成一列一個設備（攝影機一支一列），同路口＋同編號的列合成一個附掛位置；舊的「數量欄」格式照樣能匯入 */
 // kani 2026-12-18「主要是攝影機一列一隻，其他設備可以並進去」：一列＝一支攝影機（攝影機類型＋方向），主機／介面箱／I.R…數量填在同一列
-const IMP_FX_ROW=[["site","路口名稱*"],["dept","所屬單位"],["surveyor","現勘人員"],["surveyDate","勘查時間"],["mount","附掛位置種類*"],["no","編號"],["cam","攝影機類型"],["hdg","鏡頭方向(度)"],["box","主機"],["ifbox","介面箱"],["ir","I.R"],["cop","COP"],["poe","POE SWITCH"],["g4","4G"],["lat","Y北緯"],["lng","x東經"],["addr","地址"],["place","相關敘述"]];
+const IMP_FX_ROW=[["site","路口名稱*"],["dept","所屬單位"],["surveyor","現勘人員"],["surveyDate","勘查時間"],["mount","附掛位置種類*"],["no","編號"],["cam","攝影機類型"],["hdg","鏡頭方向(度)"],["box","主機"],["ifbox","介面箱"],["ir","I.R"],["cop","COP"],["poe","POE SWITCH"],["g4","4G"],["lat","Y北緯"],["lng","x東經"],["addr","地址"],["place","相關敘述"],["sk","號誌桿種類"]];
 const IMP_FX_OLD=[["dtype","設備類型"],["qty","數量"]];   // 12/18 早一版範本（一列一個設備）也能讀
 const IMP_FX_ALL=IMP_FX.concat(IMP_FX_ROW,IMP_FX_OLD).filter((c,i,a)=>a.findIndex(x=>x[0]===c[0])===i);
 const FX_DTYPE={"全景":"pano","全景攝影機":"pano","全景鏡頭":"pano","車牌":"plate","車牌攝影機":"plate","車牌鏡頭":"plate","車道":"plate","球型":"ball","球型攝影機":"ball","球機":"ball","主機":"box","機箱":"box","主機（機箱）":"box","介面箱":"ifbox","I.R":"ir","IR":"ir","紅外線":"ir","COP":"cop","POE":"poe","POESWITCH":"poe","4G":"g4"};
 const fxDtype=v=>{ const t=String(v||"").replace(/\s+/g,"").toUpperCase().replace("(","（").replace(")","）"); return FX_DTYPE[t]||FX_DTYPE[String(v||"").replace(/\s+/g,"")]||""; };
 function fxMergeRows(rows){   // 同路口＋同編號的列合成一個附掛位置；攝影機依列順序各自帶方向，其他設備數量相加
-  const out=[], bad=[], grp=new Map(), CAMK=["pano","plate","ball"], SHARED=["site","dept","surveyor","surveyDate","mount","no","lat","lng","addr","place","poleAuto"];
+  const out=[], bad=[], grp=new Map(), CAMK=["pano","plate","ball"], SHARED=["site","dept","surveyor","surveyDate","mount","no","lat","lng","addr","place","poleAuto","sk"];
   // kani 12/18 實測：編號空白不要整批略過 → 同座標（約 1 m 內）的列合在一起，自動給編號（圖上不印）；範本的範例文字（○○分局、王小明）不帶入
   const autoN={};
   rows.forEach((o,i)=>{
@@ -5603,18 +5609,19 @@ function fxMergeRows(rows){   // 同路口＋同編號的列合成一個附掛�
     if(!cleanTxt(o.no,30)){ const la=parseFloat(o.lat), ln=parseFloat(o.lng);
       key=cleanTxt(o.site,60)+"|@"+(isFinite(la)&&isFinite(ln)?la.toFixed(5)+","+ln.toFixed(5):"row"+i);
       if(!grp.has(key)){ const m=cleanMount(o.mount)||"位置", ak=cleanTxt(o.site,60)+"|"+m; autoN[ak]=(autoN[ak]||0)+1; o.no=m.replace(/桿$/,"")+autoN[ak]; o.poleAuto=1; } else o.no=grp.get(key).no; }
-    let g=grp.get(key); if(!g){ g={_c:{pano:[],plate:[],ball:[]}}; grp.set(key,g); out.push(g); }
+    let g=grp.get(key); if(!g){ g={_c:{pano:[],plate:[],ball:[]},_r:o._row||i+2}; grp.set(key,g); out.push(g); }
     SHARED.forEach(c=>{ if(!String(g[c]||"").trim()&&o[c]) g[c]=o[c]; });
     const hs=String(o.hdg||"").split(/[,，、\s]+/).filter(Boolean).map(v=>parseFloat(v)).map(v=>isFinite(v)?norm360(Math.round(v)):null);
     const add=(k,n)=>{ n=Math.max(0,Math.min(FX_MAXQ,n)); if(!n) return; if(g._c[k]){ for(let j=0;j<n;j++) g._c[k].push(hs.length?hs.shift():null); } else g[k]=Math.min(FX_MAXQ,(parseInt(g[k],10)||0)+n); };
     let ok=true;
-    if(String(o.cam||"").trim()){ const k=fxDtype(o.cam); if(CAMK.includes(k)) add(k,1); else { bad.push(`第 ${i+2} 列：攝影機類型「${cleanTxt(o.cam,20)}」看不懂（全景／車牌／球型）`); ok=false; } }
-    if(String(o.dtype||"").trim()){ const k=fxDtype(o.dtype); if(k) add(k,parseInt(o.qty,10)||1); else { bad.push(`第 ${i+2} 列：設備類型「${cleanTxt(o.dtype,20)}」看不懂`); ok=false; } }
+    if(String(o.cam||"").trim()){ const k=fxDtype(o.cam); if(CAMK.includes(k)) add(k,1); else { bad.push(`第 ${o._row||i+2} 列：攝影機類型「${cleanTxt(o.cam,20)}」看不懂（全景／車牌／球型）`); ok=false; } }
+    if(String(o.dtype||"").trim()){ const k=fxDtype(o.dtype); if(k) add(k,parseInt(o.qty,10)||1); else { bad.push(`第 ${o._row||i+2} 列：設備類型「${cleanTxt(o.dtype,20)}」看不懂`); ok=false; } }
     FX_DEVS.forEach(([k])=>{ const n=parseInt(o[k],10); if(n>0) add(k,n); });   // 主機、介面箱、I.R…（舊範本的全景／車牌／球型數量欄也走這裡）
   });
   out.forEach(g=>{ CAMK.forEach(k=>{ if(g._c[k].length) g[k]=g._c[k].length; }); g.hdgArr=[...g._c.pano,...g._c.plate,...g._c.ball]; delete g._c; });
   return {rows:out,bad};
 }
+const skOf=v=>{ const t=fullHalf(v).replace(/[\s°度]/g,""); return /^(單支|單)$/.test(t)?"單支":/^90/.test(t)?"90度":/^180/.test(t)?"180度":/不畫|不放/.test(t)?SIG_NONE:""; };
 /* 「附掛位置」一列 → 設備（規則同 自動畫：附掛種類、編號、數量、座標、地址、敘述、門牌民宅方格、鏡頭方向） */
 function fxBuildDevs(site,o){
   const mount=cleanMount(o.mount), addr=cleanTxt(o.addr,100); let no=cleanTxt(o.no,30);
@@ -5632,7 +5639,11 @@ function fxBuildDevs(site,o){
     devs.push(dv); } });
   if(!devs.length) return {err:"至少要有一個設備數量"};
   const host=devs.find(x=>x.type==="cam")||devs.find(x=>x.type==="box")||devs.find(isGpsDev);
-  if(!devs.some(x=>x.type==="cam")){ const lt=({"中華桿":"cht","路燈桿":"lamp","台電桿":"tpc","引電桿":"lead","路牌桿":"rsign","號誌桿":"sig"})[mount]||(MOUNT_MID[mount]==="73"?"house":"");
+  // kani 2026-12-31「整合自動畫到這裏來」：清單可填號誌桿種類；沒填就記著，生成圖面前補選
+  const sk=mount==="號誌桿"?skOf(o.sk):"";
+  if(sk&&sk!==SIG_NONE) devs.push(Object.assign({id:uid(),type:"sig",sk,pole:no,mount,corner:"NE"},o.poleAuto?{poleAuto:1}:{},host?{at:host.id}:{},place?{place}:{}));
+  else if(mount==="號誌桿"&&!sk&&!IN_ARTIFACT&&host) host.skAsk=1;
+  if(!sk&&!devs.some(x=>x.type==="cam")){ const lt=({"中華桿":"cht","路燈桿":"lamp","台電桿":"tpc","引電桿":"lead","路牌桿":"rsign","號誌桿":"sig"})[mount]||(MOUNT_MID[mount]==="73"?"house":"");
     if(lt) devs.push(Object.assign({id:uid(),type:lt,pole:no,mount,corner:"NE"},o.poleAuto?{poleAuto:1}:{},host?{at:host.id}:{},lt==="house"?{place:no}:place?{place}:{})); }
   const hm=MOUNT_MID[mount]!=="73"&&String(place||"").match(/(\d+(?:之\d+)?號)\s*(前|旁|對面|後|邊)?/);
   if(hm&&host&&!devs.some(x=>x.type==="house")&&!(site.devices||[]).some(x=>x.type==="house"&&x.place===hm[1])) devs.push({id:uid(),type:"house",place:hm[1],pole:no,mount,at:host.id,rel:hm[2]||"旁",corner:"NE"});
@@ -5679,11 +5690,11 @@ async function buildImportTemplate(){
 }
 /* kani 2026-12-17：自動畫匯入清單＝一張工作表、多欄位（說明放在標題列的註解，範例列匯入時略過） */
 const FX_NOTE={site:"必填。同一個路口每列都填一樣的名稱；在「自動畫」分頁匯入時會加到目前開著的路口。",dept:"可空白，只要填第一列。路口原本沒填才會帶入。",surveyor:"可空白，只要填第一列。",surveyDate:"可空白。民國 115/12/02 或西元 2026-12-02 都可以。",
-  mount:"必填，下拉選：" ,no:"可空白。有桿號或門牌就填（例：P-1、78號）；空白時座標相同的列算同一個位置，程式自動編號、不印在圖上。",pano:"數量，0 或空白＝沒有（上限 "+FX_MAXQ+"）。",cam:"下拉選 全景／車牌／球型。一列一支攝影機；同一個路口＋同一個編號的列會合成一個附掛位置。這個位置沒有攝影機就空白。",devq:"數量（0 或空白＝沒有）。跟這支攝影機同一列填就好；同編號各列的數量會加總。",lat:"WGS84 小數，例：25.041500。可空白。",lng:"WGS84 小數，例：121.543600。可空白。",addr:"可空白。同編號只要填一列（座標也是）。",
-  place:"可空白。寫門牌＋前／旁／對面（例：65號前中華桿），圖上會多一個寫「65號」的民宅方格。同編號只要填一列。",hdg:"這一列攝影機的方向：北＝0、東＝90、南＝180、西＝270。空白＝自動朝向道路。"};
+  mount:"必填，下拉選：" ,no:"可空白。有桿號或門牌就填（例：P-1、78號）；空白時座標相同的列算同一個位置，程式自動編號、不印在圖上。",pano:"數量，0 或空白＝沒有（上限 "+FX_MAXQ+"）。",cam:"下拉選 全景／車牌／球型。一列一支攝影機；同一個路口＋同一個編號的列會合成一個附掛位置。這個位置沒有攝影機就空白。",devq:"數量（0 或空白＝沒有）。跟這支攝影機同一列填就好；同編號各列的數量會加總。",lat:"WGS84 小數，例：25.041500。可空白；空白但有完整地址（含縣市、門牌號）時，匯入後會用地址推估位置，要再確認。",lng:"WGS84 小數，例：121.543600。可空白。",addr:"可空白。同編號只要填一列（座標也是）。",
+  place:"可空白。寫門牌＋前／旁／對面（例：65號前中華桿），圖上會多一個寫「65號」的民宅方格。同編號只要填一列。",sk:"附掛位置種類是「號誌桿」才要填：單支／90度／180度／不畫桿子。空白＝生成圖面前再選。同編號只要填一列。",hdg:"這一列攝影機的方向：北＝0、東＝90、南＝180、西＝270。空白＝自動朝向道路。"};
 function fxSheet(wb,name){   // kani 2026-12-18：攝影機一支一列，其他設備數量填在同一列；同編號＝同一個附掛位置
   const C=IMP_FX_ROW, ws=wb.addWorksheet(name); ws.addRow(C.map(c=>c[1])); const h=ws.getRow(1); h.font={bold:true}; h.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FFB7E1CD"}};
-  ws.columns.forEach((c,i)=>{ c.width=[24,16,10,12,14,10,12,12,6,7,6,6,10,5,12,12,26,22][i]||12; }); ws.views=[{state:"frozen",ySplit:1,xSplit:1}];
+  ws.columns.forEach((c,i)=>{ c.width=[24,16,10,12,14,10,12,12,6,7,6,6,10,5,12,12,26,22,14][i]||12; }); ws.views=[{state:"frozen",ySplit:1,xSplit:1}];
   C.forEach(([k],i)=>{ const n=k==="mount"?FX_NOTE.mount+MOUNTS.join("／"):FX_NOTE[k]||(FX_DEVS.some(x=>x[0]===k)?FX_NOTE.devq:""); if(n) h.getCell(i+1).note=n; });
   const col=k=>C.findIndex(c=>c[0]===k)+1, S=EXAMPLE_MARK+"中正路／民生路", P1={site:S,mount:"中華桿",no:"P-1"};
   [Object.assign({dept:"○○分局 ○○派出所",surveyor:"王小明",surveyDate:today(),cam:"全景",hdg:45,ir:1,lat:25.1283,lng:121.7419,addr:"基隆市仁愛區中正路65號",place:"65號前中華桿"},P1),
@@ -5695,6 +5706,7 @@ function fxSheet(wb,name){   // kani 2026-12-18：攝影機一支一列，其他
   const q=FX_DEVS.filter(x=>x[2]!=="cam").map(x=>col(x[0]));
   for(let r=2;r<=500;r++){ ws.getCell(r,col("mount")).dataValidation={type:"list",allowBlank:true,formulae:['"'+MOUNTS.join(",")+'"']};
     ws.getCell(r,col("cam")).dataValidation={type:"list",allowBlank:true,formulae:['"全景,車牌,球型"']};
+    ws.getCell(r,col("sk")).dataValidation={type:"list",allowBlank:true,formulae:['"'+SIG_KINDS.concat(SIG_NONE).join(",")+'"']};
     q.forEach(c=>{ ws.getCell(r,c).dataValidation={type:"whole",operator:"between",allowBlank:true,formulae:[0,FX_MAXQ]}; }); }
   return ws;
 }
@@ -5748,17 +5760,18 @@ async function importXlsx(file){
   if(!state.db) lsSave();
   if(state.draft&&touched.some(s=>s.id===state.draft.id)) draftFromList();
   sortSites(); render(); toast(`已從 Excel 匯入 ${touched.length} 個路口、${nd} 個設備${nfx?`（含 ${nfx} 個附掛位置）`:""}${bad.length?`；⚠ ${bad.length} 列有問題：${bad.slice(0,3).join("、")}${bad.length>3?"…":""}`:""}`,bad.length?9000:0);
+  if(fxSites.length&&!IN_ARTIFACT) return fwAfterImport(fxSites.map(s=>s.id),bad);   // kani 2026-12-31「整合自動畫到這裏來」：位置齊全的先生成，其他列出來等確認
   if(fxSites.length) setTimeout(()=>fxAutoGenAll(fxSites),1500);   // kani 2026-12-17：清單匯入後自動生成圖面（查路型、門牌區里、比例尺）
 }
 /* 匯入的每個路口在背景依序生成圖面：一次一個路口（地圖伺服器有流量限制），做完就存檔；打開路口就看得到 */
-async function fxAutoGenAll(list){
+async function fxAutoGenAll(list,on){
   const todo=list.filter(st=>hasCoord(st)); if(!todo.length) return;
   let k=0;
   for(const st0 of todo){ k++; let st=liveSite(st0); if(!st) continue;
-    toast(`自動生成圖面 ${k}/${todo.length}：${st.name||"路口"}…`);
+    if(on) on(st.id,"run"); toast(`自動生成圖面 ${k}/${todo.length}：${st.name||"路口"}…`);
     try{ fxSiteFromDevs(st); st.refHide=1; try{ if(await fxSnapRefs(st)) fxSiteFromDevs(st); }catch(e){} st=liveSite(st0); if(!st) continue; fxAutoScale(st); const bx=(st.devices||[]).find(x=>x.type==="box"&&hasCoord(x));
       await Promise.all([geoFill(st,bx||st,true).catch(()=>{}), autoRoads(st,true).catch(()=>{})]); }catch(e){}
-    st=liveSite(st0); if(!st) continue; saveLive(st); if(state.draft===st) renderEditor();   // 生成途中被打開也接得上；查到的區里也會寫進總表
+    st=liveSite(st0); if(!st) continue; saveLive(st); if(state.draft===st) renderEditor(); if(on) on(st.id,"done");   // 生成途中被打開也接得上；查到的區里也會寫進總表
   }
   render(); toast(`已自動生成 ${todo.length} 個路口的圖面，點路口就能看`);
 }
@@ -6366,7 +6379,7 @@ function fwGps(p){
   const best=Math.min(...fw.buf.map(q=>q.acc)), good=fw.buf.filter(q=>q.acc<=Math.max(best*1.5,best+5)), md=a=>{ a.sort((x,y)=>x-y); return a[a.length>>1]; }, ma=md(good.map(q=>q.lat)), mo=md(good.map(q=>q.lng)), dd=q=>distM(ma,mo,q.lat,q.lng), lim=Math.max(2,md(good.map(dd))*2.5), keep=good.filter(q=>dd(q)<=lim); let w=0,la=0,lo=0;   // 以中位數為準，離太遠的讀數不算進平均
   keep.forEach(q=>{ const v=1/Math.max(1,q.acc)**2; w+=v; la+=q.lat*v; lo+=q.lng*v; }); la/=w; lo/=w;
   fw.me={lat:la,lng:lo,acc:Math.round(Math.max(best,...keep.map(q=>distM(la,lo,q.lat,q.lng)))),t:now};   // 連續讀數的誤差彼此相關，不宣稱平均後比最好的一筆更準
-  if(!fw.c||!fw.placed){ fw.c={lat:la,lng:lo}; fw.placed=1; }
+  if(!fw.c||!fw.placed){ if(fw.c&&(fw.aim&&fw.aim.moved||fwFar(fwSite()))){ fw.follow=false; fwSide(); } else fw.c={lat:la,lng:lo}; fw.placed=1; }
   if(!fw.asked) fwAskSite(); fwRefs(); fwPill(); fwKick();
 }
 function fwStart(){
@@ -6379,12 +6392,15 @@ function fwStop(){ if(fw.wid!=null) navigator.geolocation.clearWatch(fw.wid); fw
 document.addEventListener("visibilitychange",()=>{ if(!fw.open) return; if(document.hidden){ fwStop(); if(state.dirty) flushSave(); } else { fw.buf=[]; fwStart(); } });
 
 /* ---------- 開啟、關閉 ---------- */
+const fwFar=d=>!!(d&&hasCoord(d)&&fw.me&&distM(fw.me.lat,fw.me.lng,+d.lat,+d.lng)>300);   // 人不在這個路口（例：在辦公室用電腦）→ 地圖停在路口，不跳到自己的位置
 function fwOpen(inSite){
   if(IN_ARTIFACT) return toast("Claude 內的頁面不能定位，請用手機版網址");
   try{ if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function") DeviceOrientationEvent.requestPermission().then(r=>{ if(r!=="granted") toast("沒有方向感測權限，地圖改成北方朝上，可以用兩指旋轉"); }).catch(()=>{}); }catch(e){}
   if(!fw.el) fwBuild(); coolGps();
   Object.assign(fw,{open:true,aim:null,mv:null,sheet:null,ask:null,follow:true,buf:[],me:null,c:null,placed:0,asked:inSite?1:0,sid:inSite&&state.draft?state.draft.id:null,raw:null,h2:null,iosOff:null,corr:null,offN:0,refAt:null,refs:[],sv:null,road:null,gpsErr:"",drag0:0});
-  const d=fwSite(), r=recentFix(10000); if(r){ fw.me={lat:r.lat,lng:r.lng,acc:r.accuracy,t:Date.now()}; fw.c={lat:r.lat,lng:r.lng}; fw.placed=1; } else if(d&&hasCoord(d)) fw.c={lat:+d.lat,lng:+d.lng};
+  const d=fwSite(), r=recentFix(10000); if(r){ fw.me={lat:r.lat,lng:r.lng,acc:r.accuracy,t:Date.now()}; fw.c={lat:r.lat,lng:r.lng}; fw.placed=1; }
+  if(d&&hasCoord(d)&&(!fw.me||fwFar(d))){ fw.c={lat:+d.lat,lng:+d.lng}; if(fw.me) fw.follow=false; }
+  if(!fw.c){ const l=state.sites.filter(hasCoord).sort((a,b)=>(b.updatedAt||0)-(a.updatedAt||0))[0]; if(l) fw.c={lat:+l.lat,lng:+l.lng}; }   // 沒有 GPS、路口也沒座標：先停在最近改過的路口附近
   fw.el.hidden=false; document.body.classList.add("fw-on"); exLoad().then(()=>{ if(fw.open){ fwPins(); fwBar(); } });
   if(fw.me&&!fw.asked) fwAskSite();
   $("#fwSv").querySelectorAll("iframe").forEach(x=>x.remove()); fwStart(); fwRefs(); fwUi(); fwKick();
@@ -6407,6 +6423,7 @@ function fwBuild(){
       <div class="fw-pill" id="fwPill" role="status"></div><div class="fw-side" id="fwSide"></div><div class="fw-attr">底圖：內政部國土測繪中心</div></div>
     <div id="fwBar"></div><div class="fw-sheet" id="fwSheet" hidden></div>`;
   document.body.appendChild(el); fwGest($("#fwMap")); el.addEventListener("click",fwClick);
+  el.addEventListener("keydown",e=>{ if(e.key==="Enter"&&e.target.id==="fwFind"&&!e.isComposing){ e.preventDefault(); fwFind(); } });
   el.addEventListener("change",fwChange); el.addEventListener("input",e=>{ const t=e.target, k=t.dataset.fwr; if(k==="tilt"){ fwSet({tilt:+t.value}); fwKick(); } if(k==="z"){ fw.z=+t.value; fwKick(); } if(k==="q"){ fw.q=t.value; fwNearList(); } });
 }
 
@@ -6447,8 +6464,8 @@ function fwDraw(){
 function fwPrune(){ const w=fw.want; if(!w) return; const ready=[...w].every(k=>{ const i=fw.tiles.get(k); return i&&i._ok; }); fw.tiles.forEach((im,k)=>{ if(w.has(k)){ if(im._bad&&Date.now()-im._bad>15000&&navigator.onLine!==false){ im.remove(); fw.tiles.delete(k); } return; } if(ready||fw.tiles.size>220){ im.remove(); fw.tiles.delete(k); } }); }
 function fwZoom(z){ z=Math.max(15,Math.min(22,z)); const mv=fw.mv; if(mv&&fw.c){ const c=fwPx(fw.c.lat,fw.c.lng), q=Math.pow(2,fw.z-z); fw.c=fwLL(mv.w[0]-(mv.w[0]-c[0])*q,mv.w[1]-(mv.w[1]-c[1])*q); } fw.z=z; }   // 移動元件時以元件為中心縮放
 /* kani 2026-12-31「加的元件可以在地圖直接移動做微調」：同一次加在同一點的（例：同一支桿的攝影機和主機）一起移；放開就存，可以放回原位 */
-const FW_MVK=["lat","lng","corner","llFrom","pos","gps0","llOrig","snapInfo","acc","boxFix"];
-function fwSetLL(d,x,p,src){ x.lat=p.lat; x.lng=p.lng; ["pos","gps0","llOrig","snapInfo","acc","boxFix"].forEach(k=>delete x[k]); x.llFrom=src; const c=cornerFromOffset(offsetM(d,x)); if(c) x.corner=c; }
+const FW_MVK=["est","lat","lng","corner","llFrom","pos","gps0","llOrig","snapInfo","acc","boxFix"];
+function fwSetLL(d,x,p,src){ x.lat=p.lat; x.lng=p.lng; ["est","pos","gps0","llOrig","snapInfo","acc","boxFix"].forEach(k=>delete x[k]); x.llFrom=src; const c=cornerFromOffset(offsetM(d,x)); if(c) x.corner=c; }
 function fwMvStart(id,mid){
   const d=fwSite(), x=d&&d.devices.find(v=>v.id===id); if(!x||!hasCoord(x)||fw.aim) return false; if(x.ex){ toast("既有設備請點它，再按「校正位置」"); return false; }
   const g=d.devices.filter(v=>v===x||(!v.ex&&v.type!=="range"&&hasCoord(v)&&+v.lat===+x.lat&&+v.lng===+x.lng));
@@ -6472,7 +6489,7 @@ function fwGest(m){
       if(pin&&pin.dataset.fw==="dev"&&!fw.aim&&!P.size){ const h=hold={id:e.pointerId,p:XY(e),t:setTimeout(()=>{ if(hold!==h) return; hold=null; if(!fw.open||!fwMvStart(pin.dataset.id)) return; grab(h.id,h.p); fw.drag0=1; try{ navigator.vibrate&&navigator.vibrate(30); }catch(_){} },300)}; } return; }
     try{ m.setPointerCapture(e.pointerId); }catch(_){} P.set(e.pointerId,XY(e)); if(P.size===2) g=Object.assign(two(),{z:fw.z,h:fw.h,rot:false}); });
   m.addEventListener("pointermove",e=>{ if(hold&&hold.id===e.pointerId){ const q=XY(e); if(Math.hypot(q.x-hold.p.x,q.y-hold.p.y)>8){ const h=hold; drop(); grab(h.id,h.p); } else return; }   // 還沒按住就滑開＝拖地圖
-    const o=P.get(e.pointerId); if(!o||!fw.c) return; const n=XY(e); if(P.size===1){ if(!fw.drag0&&Math.hypot(n.x-o.x,n.y-o.y)<4) return; fw.drag0=1; const V=fwView(), a=fwUnproj(V,o.x,o.y), b=fwUnproj(V,n.x,n.y), c=fwPx(fw.c.lat,fw.c.lng); if(fw.mv){ fw.mv.w=[fw.mv.w[0]+b[0]-a[0],fw.mv.w[1]+b[1]-a[1]]; fw.mv.dirty=1; P.set(e.pointerId,n); return fwKick(); } fw.c=fwLL(c[0]+a[0]-b[0],c[1]+a[1]-b[1]); if(fw.follow){ fw.follow=false; fwBar(); fwSide(); } if(fw.aim){ fw.aim.moved=1; fw.aim.ref=null; fwAimTxt(); } }
+    const o=P.get(e.pointerId); if(!o||!fw.c) return; const n=XY(e); if(P.size===1){ if(!fw.drag0&&Math.hypot(n.x-o.x,n.y-o.y)<4) return; fw.drag0=1; const V=fwView(), a=fwUnproj(V,o.x,o.y), b=fwUnproj(V,n.x,n.y), c=fwPx(fw.c.lat,fw.c.lng); if(fw.mv){ fw.mv.w=[fw.mv.w[0]+b[0]-a[0],fw.mv.w[1]+b[1]-a[1]]; fw.mv.dirty=1; P.set(e.pointerId,n); return fwKick(); } fw.c=fwLL(c[0]+a[0]-b[0],c[1]+a[1]-b[1]); if(fw.follow){ fw.follow=false; fwBar(); fwSide(); } if(fw.aim){ fw.aim.moved=1; fw.aim.ref=null; fw.aim.via=""; fwAimTxt(); } }
     P.set(e.pointerId,n); if(P.size===2&&g){ const t=two(); fwZoom(g.z+Math.log2(t.d/g.d)); const da=wrapD(t.a-g.a); if(!fw.mv&&(!fwUp()||fw.aim)){ if(Math.abs(da)>8) g.rot=true; if(g.rot){ const h=g.h-da; if(fw.aim) fw.aim.h=h; else fw.rot=h; fw.h=h; } } }
     fwKick(); });
   const up=e=>{ if(hold&&hold.id===e.pointerId) drop(); P.delete(e.pointerId); if(!P.size) fwMvSave(); if(P.size<2) g=null; if(!P.size) fw.drag0=0; }; m.addEventListener("pointerup",up); m.addEventListener("pointercancel",up);
@@ -6491,7 +6508,7 @@ function fwPins(){
   fw.refs.forEach((r,i)=>{ const k=REF_KIND[r.k]||REF_KIND.t; add(r.lat,r.lng,"ref","",`${k[0]} ${r.no}`,{fw:"ref",i}).style.background=k[1]; });
   const d=fwSite(), used=new Set(((d&&d.devices)||[]).map(x=>x.ex).filter(Boolean));
   exNear().list.slice(0,150).forEach(x=>{ if(!used.has(x.r.id)) add(x.r.lat,x.r.lng,"ex",fwIcon(x.r.type),`既有設備 ${x.r.kind||""}${TYPES[x.r.type].name} ${x.r.no}`,{fw:"exone",id:x.r.id}); });
-  ((d&&d.devices)||[]).filter(x=>hasCoord(x)&&x.type!=="range").forEach(x=>add(x.lat,x.lng,x.old?"ex on":"",fwIcon(x.type),devLabel(d,x),{fw:"dev",id:x.id}));
+  ((d&&d.devices)||[]).filter(x=>hasCoord(x)&&x.type!=="range").forEach(x=>add(x.lat,x.lng,x.old?"ex on":isEst(x)?"est":"",fwIcon(x.type),devLabel(d,x)+(isEst(x)?"（地址推估，還沒確認）":""),{fw:"dev",id:x.id}));
   fwKick();
 }
 const fwDir=(a,b)=>norm360(Math.atan2((b.lng-a.lng)*Math.cos(a.lat*Math.PI/180),b.lat-a.lat)*180/Math.PI);
@@ -6524,18 +6541,19 @@ function fwPill(){ const el=$("#fwPill"); if(!el) return; const m=fw.me, stale=m
 function fwSide(){ const up=fwUp(), c=fwCfg(); $("#fwSide").innerHTML=(fw.aim||fw.mv?"":`<button type="button" class="fb" data-fw="up">${up?"前方<br>朝上":"北方<br>朝上"}</button>`)+`<button type="button" class="fb" data-fw="zin" aria-label="放大">＋</button><button type="button" class="fb" data-fw="zout" aria-label="縮小">−</button><button type="button" class="fb" data-fw="layer" data-k="${c.lay==="EMAP"?"PHOTO2":"EMAP"}">${c.lay==="EMAP"?"換成<br>航照":"電子<br>地圖"}</button>${fw.aim||fw.mv?"":`<button type="button" class="fb ${fw.corr?"on":""}" data-fw="calib">校正<br>位置</button>`}${fw.mv||(fw.follow&&!fw.aim)?"":`<button type="button" class="fb pri" data-fw="me">我的<br>位置</button>`}`; }
 function fwBar(){
   if(!fw.open) return; const d=fwSite(), n=((d&&d.devices)||[]).filter(x=>x.type!=="range").length, b=$("#fwBar"); $("#fwName").textContent=(TRY_BUILD?"試用版・":"")+(d?d.name||"未命名路口":"跟著我走"); $("#fwCross").style.display=fw.aim?"":"none"; if(fw.aim) $("#fwCrossT").textContent=fw.aim.mode==="me"?"對準你站的地方":fw.aim.mode==="add"?"設備放在這裡":"對準這裡";
-  if(fw.aim){ b.innerHTML=`<div class="fw-ask"><div id="fwAimTxt"></div><div class="row" style="display:flex;gap:8px"><button type="button" class="fb" data-fw="aimno" style="flex:1">取消</button><button type="button" class="fb pri" id="fwAimOk" data-fw="aimok" style="flex:2">就是這裡</button></div></div>`; return fwAimTxt(); }
+  if(fw.aim){ if(fw.aimBar===fw.aim&&$("#fwAimTxt")) return fwAimTxt(); fw.aimBar=fw.aim;   // 正在打地址時不重畫，字才不會不見
+    b.innerHTML=`<div class="fw-ask"><div id="fwAimTxt"></div>${fw.aim.mode==="me"?"":`<div class="fw-find"><input id="fwFind" type="search" enterkeyhint="search" autocomplete="off" maxlength="300" aria-label="貼座標或找地址" placeholder="貼座標，或打地址" value="${esc(fw.aim.find||"")}"><button type="button" class="fb" data-fw="find">找位置</button></div><div id="fwFindRes" class="fw-findres"></div>`}<div class="row" style="display:flex;gap:8px"><button type="button" class="fb" data-fw="aimno" style="flex:1">取消</button><button type="button" class="fb pri" id="fwAimOk" data-fw="aimok" style="flex:2">就是這裡</button></div></div>`; return fwAimTxt(); }
   if(fw.mv){ const v=fw.mv; b.innerHTML=`<div class="fw-ask"><b>移動「${esc(v.name)}」${v.n>1?`（同一點的 ${v.n} 個一起移）`:""}</b><br>用手指拖動，十字就是它的位置；手指不必壓在圖示上，兩指可以放大<div class="row" style="display:flex;gap:8px"><button type="button" class="fb" data-fw="mvno" style="flex:1">放回原位</button><button type="button" class="fb pri" data-fw="mvok" style="flex:2">完成</button></div></div>`; return; }
   if(fw.ask){ b.innerHTML=`<div class="fw-ask">附近已經有建檔的路口，要接續嗎？<div class="row" style="display:flex;flex-wrap:wrap;gap:8px">${fw.ask.map(x=>`<button type="button" class="fb pri" data-fw="cont" data-id="${esc(x.s.id)}">接續「${esc(x.s.name||"未命名路口")}」（${x.m} 公尺）</button>`).join("")}<button type="button" class="fb" data-fw="contno">新建路口</button></div></div>`; return; }
-  const E=exNear(); b.innerHTML=`<div class="fw-bar"><button type="button" class="fb" data-fw="near">周邊設備<br>${ex.db?E.list.length+" 個":"未載入"}</button><button type="button" class="fb pri" data-fw="add">＋ 加設備<br>桿子、民宅</button><button type="button" class="fb" data-fw="list" ${n?"":"disabled"}>確認元件<br>${n} 個</button></div>`;
+  const E=exNear(), W=d?fxPlaces(d).filter(g=>g.st||g.sig).length:0; b.innerHTML=`<div class="fw-bar"><button type="button" class="fb" data-fw="near">周邊設備<br>${ex.db?E.list.length+" 個":"未載入"}</button><button type="button" class="fb pri" data-fw="add">＋ 加設備<br>桿子、民宅</button><button type="button" class="fb" data-fw="list">設備清單<br>${W?`${W} 處要確認`:n?n+" 個":"可匯入"}</button></div>`;
 }
 /* 準星：對準航照上的實際位置。kani 2026-12-30「加設備時用準星做進去」：不管 GPS 多準，都要拖過地圖（或點桿子參考點）才能放，不直接用藍點 */
 const fwAimOk=()=>!!fw.c&&!!(fw.aim.moved||fw.aim.ref);
 function fwAimTxt(){ const a=fw.aim, el=$("#fwAimTxt"); if(!a||!el) return; const ok=fwAimOk();
-  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.moved?"已用準星對準，放大可以對得更準":a.mode==="me"?"站著不要動，拖動地圖，把準星對準地圖上你站的地方（換成航照，斑馬線角、路緣最好認），或點旁邊的桿子":fw.me?"拖動地圖，把準星對準實際位置，或點旁邊的桿子。藍點只是大概位置":"還沒有 GPS，請拖動地圖把準星對準實際位置"}`; $("#fwAimOk").disabled=!ok; }
-function fwAim(o){ const c=o.at&&hasCoord(o.at)?{lat:+o.at.lat,lng:+o.at.lng}:fw.follow&&fw.me?{lat:fw.me.lat,lng:fw.me.lng}:fw.c; if(!c) return toast("還沒有位置，請等 GPS 或移到空曠處");
-  fw.aim=Object.assign({h:fw.h,moved:0,z0:fw.z},o); fw.c=c; fw.z=Math.max(fw.z,20.4); fwSheet(null); fwBar(); fwSide(); fwKick(); }
-function fwAimEnd(){ if(!fw.aim) return; if(fw.aim.z0) fw.z=fw.aim.z0; fw.aim=null; fw.follow=!!fw.me; fwBar(); fwSide(); fwKick(); }
+  el.innerHTML=`<b>${esc(a.title)}</b><br>${a.ref?`已對準${esc((REF_KIND[a.ref.k]||REF_KIND.t)[0])} ${esc(a.ref.no||"（沒有編號）")}`:a.via?`已跳到${esc(a.via)}。位置對就按「就是這裡」，不對再拖動地圖`:!fw.c?"還沒有位置：在下面貼座標或打地址，或等 GPS":a.moved?"已用準星對準，放大可以對得更準":a.mode==="me"?"站著不要動，拖動地圖，把準星對準地圖上你站的地方（換成航照，斑馬線角、路緣最好認），或點旁邊的桿子":fw.me?"拖動地圖，把準星對準實際位置，或點旁邊的桿子。藍點只是大概位置":"還沒有 GPS：拖動地圖把準星對準實際位置，或在下面貼座標、打地址"}`; $("#fwAimOk").disabled=!ok; }
+function fwAim(o){ const c=o.at&&hasCoord(o.at)?{lat:+o.at.lat,lng:+o.at.lng}:fw.follow&&fw.me?{lat:fw.me.lat,lng:fw.me.lng}:fw.c; state.fwFindRes=null;
+  fw.aim=Object.assign({h:fw.h,moved:0,z0:fw.z},o); if(c) fw.c=c; fw.z=Math.max(fw.z,20.4); fwSheet(null); fwBar(); fwSide(); fwKick(); }
+function fwAimEnd(){ if(!fw.aim) return; if(fw.aim.z0) fw.z=fw.aim.z0; fw.aim=null; fw.follow=!!fw.me&&!!fw.c&&distM(fw.me.lat,fw.me.lng,fw.c.lat,fw.c.lng)<=300; fwBar(); fwSide(); fwKick(); }
 
 /* ---------- 各個面板 ---------- */
 function fwSheet(k,html){ const s=$("#fwSheet"); if(!s) return; fw.sheet=k; s.hidden=!k; if(k){ s.innerHTML=html; s.scrollTop=0; } else s.innerHTML=""; }
@@ -6614,14 +6632,116 @@ async function fwAddOk(){
   if(!d.fxLL&&d.devices.length&&fw.newLL!==d.id&&Math.abs(+d.lat-fx.fix.lat)<1e-6){ d.fxLL=[+d.lat,+d.lng]; fw.newLL=d.id; }   // 路口位置是用第一個設備帶入的 → 生成時改用全部設備的中心
   fwSheet(null); fwAimEnd(); fwPins(); fwBar(); await wait; if(fw.open) fwPins();
 }
-/* 確認要生成的元件：勾＝放進圖面；取消勾選先收在 fwOff，隨時可以勾回來 */
-function fwListSheet(){
-  const d=fwSite(); if(!d) return; const on=d.devices.filter(x=>x.type!=="range"), off=d.fwOff||[];
-  const li=(x,a)=>`<li><input type="checkbox" data-fwon="${esc(x.id)}" ${a?"checked":""} aria-label="放進圖面"><span class="t">${esc(a?devLabel(d,x):TYPES[x.type].short)}${x.type==="cam"?`・${esc(x.kind||"全景")}`:""}${x.pole&&!x.poleAuto?`・${esc(x.pole)}`:""}<small>${x.old?esc(x.note||"既設"):"新設"}${hasCoord(x)?"":"・沒有座標，會放在主機旁邊"}${x.acc>GPS_WARN_M?`・誤差約 ${esc(x.acc)} 公尺`:""}</small></span>${x.old&&a?`<button type="button" class="fb ${x.oldPlain?"":"on"}" data-fw="gray" data-id="${esc(x.id)}">${x.oldPlain?"一般顏色":"灰色既設"}</button>`:a?`<button type="button" class="fb" data-fw="dev" data-id="${esc(x.id)}">修改</button>`:""}</li>`;
-  const ne=on.filter(x=>!x.old), ol=on.filter(x=>x.old);
-  fwSheet("list",fwHd("確認要生成的元件")+`<p class="hint">打勾的會放進圖面，也會算進圖例數量和總表（既設的也一起算）。</p><h3>新設 ${ne.length}</h3><ul>${ne.map(x=>li(x,1)).join("")||"<li>沒有</li>"}</ul><h3 style="margin-top:12px">既設 ${ol.length}</h3><ul>${ol.map(x=>li(x,1)).join("")||"<li>沒有。可以到「周邊設備」勾選</li>"}</ul>${off.length?`<h3 style="margin-top:12px">不放進圖面 ${off.length}</h3><ul>${off.map(x=>li(x,0)).join("")}</ul>`:""}
-    <button type="button" class="fb pri" data-fw="gen" style="width:100%;margin-top:10px" ${on.length?"":"disabled"}>生成圖面</button><button type="button" class="fb" data-fw="survey" style="width:100%;margin-top:8px" ${on.length?"":"disabled"}>會勘記錄</button>`);
+/* ---------- kani 2026-12-31「我想要整合自動畫到這裏來」：設備清單（匯入、依附掛位置編輯、推估／待定位、生成圖面） ----------
+   位置三種狀態：已確認、推估（est＋llFrom:"addr"，用地址查到的）、待定位（沒有座標）。同一個附掛位置的設備一起定位 */
+function fxPlaces(d){
+  const out=[], by=new Map();
+  (d.devices||[]).forEach(x=>{ if(x.type==="range") return; const no=x.old?"":String(x.pole||"").trim(); let g=no&&by.get(no); if(!g){ g={no,key:no||x.id,list:[]}; if(no) by.set(no,g); out.push(g); } g.list.push(x); });
+  out.forEach(g=>{ const f=k=>String((g.list.find(x=>x[k])||{})[k]||""); g.loc=g.list.filter(isGpsDev); g.mt=f("mount"); g.addr=f("addr"); g.place=f("place"); g.auto=g.list.some(x=>x.poleAuto); g.old=g.list.every(x=>x.old);
+    g.st=g.loc.length&&!g.loc.some(hasCoord)?"wait":g.loc.some(isEst)?"est":""; g.sig=g.list.some(x=>x.skAsk); });
+  return out;
 }
+const fwPlName=g=>g.no?(g.auto?g.mt||g.no:g.no):TYPES[g.list[0].type].name;
+function fwPlSet(d,g,p,src){   // 整個附掛位置放到同一點；同編號但原本就在別處的元件（例：另外放的民宅）不動
+  if(!hasCoord(d)){ d.lat=p.lat; d.lng=p.lng; d.fxLL=[p.lat,p.lng]; delete d.center; }
+  const o=g.loc.find(hasCoord), was=o&&{lat:+o.lat,lng:+o.lng}; g.list.filter(x=>isGpsDev(x)||(was&&hasCoord(x)&&+x.lat===was.lat&&+x.lng===was.lng)).forEach(x=>fwSetLL(d,x,p,src));
+  const c=(g.loc[0]||{}).corner; if(c) (d.devices||[]).forEach(x=>{ if(g.list.includes(x)||g.list.some(v=>v.id===x.cam)) x.corner=c; });
+}
+function fwPlSk(d,g,k){   // 補選號誌桿種類
+  g.list.forEach(x=>delete x.skAsk); const sig=g.list.find(x=>x.type==="sig");
+  if(k===SIG_NONE){ if(sig) d.devices=d.devices.filter(x=>x!==sig); return; } if(!SIG_KINDS.includes(k)) return;
+  if(sig){ sig.sk=k; return; } const h=g.list.find(x=>x.type==="cam")||g.list[0], lm={id:uid(),type:"sig",sk:k,pole:g.no,mount:"號誌桿",corner:h.corner||"NE",at:h.id}; if(g.auto) lm.poleAuto=1; if(g.place) lm.place=g.place; d.devices.push(lm);
+}
+function fwPlAim(key){ const d=fwSite(), g=d&&fxPlaces(d).find(x=>x.key===key); if(!g) return; const at=g.loc.find(hasCoord);
+  if(!g.loc.length) return toast("這個位置只有圖示元件，不需要定位"); fwAim({mode:"grp",key,at,find:at?"":g.addr,title:`把準星對準「${fwPlName(g)}」的實際位置`}); }
+/* 勾＝放進圖面；取消勾選先收在 fwOff，隨時可以勾回來 */
+function fwListSheet(){
+  const d=fwSite(), keep=fw.sheet==="list"?$("#fwSheet").scrollTop:0, P=d?fxPlaces(d):[], on=d?d.devices.filter(x=>x.type!=="range"):[], off=d&&d.fwOff||[];
+  const li=(x,a)=>`<li><input type="checkbox" data-fwon="${esc(x.id)}" ${a?"checked":""} aria-label="放進圖面"><span class="t">${esc(a?devLabel(d,x):TYPES[x.type].short)}${x.type==="cam"?`・${esc(x.kind||"全景")}`:x.type==="sig"&&x.sk?`・${esc(x.sk)}`:""}${!a&&x.pole&&!x.poleAuto?`・${esc(x.pole)}`:""}<small>${x.old?esc(x.note||"既設"):"新設"}${hasCoord(x)||!isGpsDev(x)?"":"・沒有座標，會放在主機旁邊"}${x.acc>GPS_WARN_M?`・誤差約 ${esc(x.acc)} 公尺`:""}</small></span>${x.old&&a?`<button type="button" class="fb ${x.oldPlain?"":"on"}" data-fw="gray" data-id="${esc(x.id)}">${x.oldPlain?"一般顏色":"灰色既設"}</button>`:a?`<button type="button" class="fb" data-fw="dev" data-id="${esc(x.id)}">修改</button>`:""}</li>`;
+  const pl=g=>{ const k=esc(g.key), b=(f,t,c)=>`<button type="button" class="fb ${c||""}" data-fw="${f}" data-id="${k}">${t}</button>`;
+    return (g.no||g.st?`<li class="pl"><span class="t"><b>${esc(fwPlName(g))}</b>${g.no&&!g.auto&&g.mt?`　${esc(g.mt)}`:""}${g.st==="wait"?`<i class="fw-tag no">待定位</i>`:g.st==="est"?`<i class="fw-tag">推估</i>`:""}<small>${esc(g.addr||g.place)||(g.st==="wait"?"沒有地址":"")}</small></span>${g.st==="wait"?b("gaim","用準星放","pri"):g.st==="est"?b("gsee","看位置")+b("gok","位置正確","pri"):""}${g.no?b("gedit","編輯"):""}${g.sig?`<span style="flex-basis:100%">號誌桿是哪一種？</span>${[...SIG_KINDS,SIG_NONE].map(v=>`<button type="button" class="fb" data-fw="gsk" data-id="${k}" data-k="${v}">${v.replace("度"," 度")}</button>`).join("")}`:""}</li>`:"")+g.list.map(x=>li(x,1)).join(""); };
+  const sec=(h,l)=>l.length?`<h3 style="margin-top:12px">${h}</h3><ul>${l.map(pl).join("")}</ul>`:"";
+  const W=P.filter(g=>g.st==="wait"), E=P.filter(g=>g.st==="est"), S=P.filter(g=>!g.st&&g.sig), N=P.filter(g=>!g.st&&!g.sig&&!g.old), O=P.filter(g=>g.old&&!g.st), cnt=l=>l.reduce((a,g)=>a+g.list.length,0);
+  fwSheet("list",fwHd("設備清單")+`<div class="row"><button type="button" class="fb" data-fw="tpl">下載清單範本</button><label class="fb fbtn pri">匯入清單（Excel）<input type="file" accept=".xlsx" hidden data-fwf="fxlist"></label>${fw.res&&fw.res.ids.length>1?`<button type="button" class="fb" data-fw="res">匯入結果（${fw.res.ids.length} 個路口）</button>`:""}</div>${fwImpMsg()}${fwEstBar(W)}
+    ${sec(`待定位 ${W.length} 處`,W)}${sec(`推估，要確認 ${E.length} 處`,E)}${sec(`號誌桿還沒選種類 ${S.length} 處`,S)}
+    <h3 style="margin-top:12px">新設 ${cnt(N)}</h3><ul>${N.map(pl).join("")||`<li>${on.length?"沒有":"還沒有設備。可以匯入清單，或按「＋ 加設備」"}</li>`}</ul><h3 style="margin-top:12px">既設 ${cnt(O)}</h3><ul>${O.map(pl).join("")||"<li>沒有。可以到「周邊設備」勾選</li>"}</ul>${off.length?`<h3 style="margin-top:12px">不放進圖面 ${off.length}</h3><ul>${off.map(x=>li(x,0)).join("")}</ul>`:""}
+    <p class="hint" style="margin-top:12px">打勾的會放進圖面，也會算進圖例數量和總表（既設的也一起算）。</p>${d?`<div class="row"><span>比例尺 <b>${scaleOf(d)} 公尺</b>${d.scaleManual?"（手動）":"（自動）"}</span>${d.scaleManual?`<button type="button" class="fb" data-fw="autosc">改回自動</button>`:""}</div>`:""}
+    <button type="button" class="fb pri" data-fw="gen" style="width:100%;margin-top:10px" ${on.length?"":"disabled"}>生成圖面</button><button type="button" class="fb" data-fw="survey" style="width:100%;margin-top:8px" ${on.length?"":"disabled"}>會勘記錄</button>`);
+  $("#fwSheet").scrollTop=keep;
+}
+function fwGenAsk(){ const P=fxPlaces(fwSite()), n=f=>P.filter(f).length, w=n(g=>g.st==="wait"), e=n(g=>g.st==="est"), s=n(g=>g.sig);
+  fwSheet("genask",fwHd("還有位置沒確認")+`<ul>${w?`<li>待定位 ${w} 處：沒有座標，會先放在主機旁邊</li>`:""}${e?`<li>推估 ${e} 處：用地址查到的，可能差幾十公尺</li>`:""}${s?`<li>號誌桿沒選種類 ${s} 處：會先照原本的畫法</li>`:""}</ul><button type="button" class="fb pri" data-fw="list" style="width:100%;margin-top:10px">先去確認</button><button type="button" class="fb" data-fw="gen" data-sure="1" style="width:100%;margin-top:8px">照樣生成</button>`); }
+let fwSyncT=0; function fwSync(){ if(!document.body.classList.contains("fw-on")||fwSyncT) return; fwSyncT=requestAnimationFrame(()=>{ fwSyncT=0; if(!fw.open) return; fwPins(); if(!fw.aim) fwBar(); if(fw.sheet==="list") fwListSheet(); if(fw.sheet==="res") fwResSheet(); }); }
+
+/* 準星畫面：貼座標或找地址，地圖先跳過去，按「就是這裡」才加入 */
+function fwGoto(p,via){ if(!fw.aim) return; if(!inTW(p.lat,p.lng)) return toast(NOT_TW); fw.follow=false; fw.c={lat:p.lat,lng:p.lng}; fw.placed=1; Object.assign(fw.aim,{moved:1,ref:null,via}); state.fwFindRes=null; $("#fwFindRes").innerHTML=""; const i=$("#fwFind"); if(i) i.blur(); fwAimTxt(); fwSide(); fwKick(); }
+function fwFind(){ const v=$("#fwFind").value.trim(); if(!v) return toast("請貼座標，或打地址"); const r=parseCoords(v); if(r&&!r.error) return fwGoto(r,"貼上的座標");
+  if(!/[\u4e00-\u9fff]/.test(v)||/https?:|goo\.gl/i.test(v)){ $("#fwFindRes").innerHTML=`<p class="fw-warn">${esc((r&&r.error)||"看不出座標")}</p>`; return; } $("#fwFind").blur(); addrSearch(v,"fwFindRes"); }
+
+/* ---------- 地址推估：只送地址給 OpenStreetMap，一次一筆、每秒最多 1 次；要有門牌才算，離路口超過 300 公尺不用 ---------- */
+const est={on:0,stop:0,k:0,n:0,hit:0,no:new Set()}, EST_FAR=300;
+const estAble=g=>g.st==="wait"&&!!g.addr;
+function estQuery(addr,d){ const t=fullHalf(addr).replace(/台/g,"臺"), m=t.match(/^(.*?)(\d+)(?:\s*[之-]\s*(\d+))?\s*號/); if(!m||!/[\u4e00-\u9fff]/.test(m[1])) return null; const city=/^(臺灣省?)?[\u4e00-\u9fff]{2}[縣市]/.test(m[1]); return {q:(city?"":String(d.district||"").trim())+m[1]+m[2]+(m[3]?"之"+m[3]:"")+"號",no:m[2]+(m[3]?"-"+m[3]:""),city}; }
+async function estAsk(q){ if(addrMem.has("#"+q)) return addrMem.get("#"+q); while(addrCtl) await new Promise(r=>setTimeout(r,300)); await nomSlot(); if(est.stop) return null;
+  const ctl=new AbortController(), tm=setTimeout(()=>ctl.abort(),8000);
+  try{ const r=await fetch("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&countrycodes=tw&limit=10&accept-language=zh-TW&q="+encodeURIComponent(q),{headers:{"Accept":"application/json"},signal:ctl.signal}); if(!r.ok) throw new Error("HTTP "+r.status);
+    const j=await r.json(), a=(Array.isArray(j)?j:[]).map(x=>({lat:+x.lat,lng:+x.lon,no:fullHalf((x.address||{}).house_number).replace(/號/g,"").replace(/\s*之\s*/g,"-").trim()})).filter(x=>x.no&&inTW(x.lat,x.lng)); if(addrMem.size>600) addrMem.delete(addrMem.keys().next().value); addrMem.set("#"+q,a); return a; }
+  finally{ clearTimeout(tm); } }
+async function estRun(ids){
+  if(est.on||!ids.length) return; if(navigator.onLine===false) return toast("目前沒有網路，等有網路再推估");
+  const todo=[]; ids.forEach(id=>{ const s=liveSite({id}); if(s) fxPlaces(s).filter(estAble).forEach(g=>todo.push([id,g.key])); }); if(!todo.length) return;
+  Object.assign(est,{on:1,stop:0,k:0,n:todo.length,hit:0}); let fail=0; fwSync();
+  try{ for(const [id,key] of todo){ if(est.stop||fail>=3) break; est.k++; fwSync(); let s=liveSite({id}), g=s&&fxPlaces(s).find(x=>x.key===key); if(!g||!estAble(g)) continue;
+      const Q=estQuery(g.addr,s), a0=g.addr; if(!Q){ est.no.add(id+key); continue; } let l; try{ l=await estAsk(Q.q); if(!l) break; fail=0; }catch(e){ fail++; continue; }
+      s=liveSite({id}); g=s&&fxPlaces(s).find(x=>x.key===key); if(!g||!estAble(g)||g.addr!==a0) continue;   // 等的時候被改掉、放好或刪除了
+      const loc=(s.devices||[]).filter(x=>isGpsDev(x)&&hasCoord(x)), sure=loc.filter(x=>!isEst(x)), A=sure.length?sure:loc.length?loc:hasCoord(s)?[s]:[], far=p=>Math.min(...A.map(x=>distM(p.lat,p.lng,+x.lat,+x.lng)));
+      l=l.filter(p=>p.no===Q.no); if(A.length) l=l.filter(p=>far(p)<=EST_FAR).sort((p,q)=>far(p)-far(q)); else if(!Q.city) l=[];   // 沒寫縣市、附近又沒有位置可以比對 → 不猜
+      if(!l.length){ est.no.add(id+key); continue; } const p={lat:+l[0].lat.toFixed(6),lng:+l[0].lng.toFixed(6)};
+      fwPlSet(s,g,p,"addr"); g.loc.forEach(x=>x.est=1); fxSiteFromDevs(s); est.hit++; saveLive(s); if(fw.sid===id&&!fw.placed&&!fw.aim) fw.c=p; fwSync(); }
+  } finally { est.on=0; fwSync(); }
+  toast(fail>=3?"地址服務暫時連不上，查到的已保留，等一下再按「用地址推估」":est.stop?`已停止，推估了 ${est.hit} 處，剩下的隨時可以繼續`:`地址推估完成：查到 ${est.hit} 處${est.n-est.hit?`，${est.n-est.hit} 處查不到，請用準星放`:""}`,5000);
+}
+function fwEstBar(W){ if(est.on) return `<p class="fw-warn">正在用地址推估位置 ${est.k}／${est.n}… <button type="button" class="fb" data-fw="eststop">停止</button></p>`;
+  const l=W.filter(g=>g.addr); return l.length?`<p class="hint">有 ${l.length} 處只有地址。推估只會把地址傳給 OpenStreetMap，不傳單位、人員和編號。</p><button type="button" class="fb" data-fw="est">${l.every(g=>est.no.has(((fwSite()||{}).id||"")+g.key))?"重新用地址推估":"用地址推估"} ${l.length} 處</button>`:""; }
+
+/* ---------- 匯入清單 ---------- */
+async function fwImport(file){
+  if(!file) return; if(file.size>5*1024*1024) return toast("檔案太大（上限 5 MB）"); await needXlsx(); const wb=new ExcelJS.Workbook(); await wb.xlsx.load(await file.arrayBuffer());
+  const ws=fxFindSheet(wb); if(!ws) return toast("找不到設備清單（標題列要有「附掛位置種類」），請用「下載清單範本」的格式",5000);
+  const all=sheetObjs(ws,IMP_FX_ALL).filter(o=>!String(o.site||"").startsWith(EXAMPLE_MARK)&&(o.mount||o.no)), mg=fxMergeRows(all.slice(0,500)), rows=mg.rows.slice(0,200), bad=mg.bad.slice(); if(all.length>500||mg.rows.length>200) bad.push("一次最多 500 列、200 個位置，後面的沒有匯入，請分成兩個檔案");
+  if(!rows.length){ fw.res={ids:[],bad,n:0,skip:0,gen:{}}; fwListSheet(); return toast("沒有可匯入的列（範例列會略過）"); }
+  const d=fwSite(), nm=o=>cleanTxt(o.site,60), names=[...new Set(rows.map(nm).filter(Boolean))], cur=String((d&&d.name)||"").trim()||(d&&names[0])||"";
+  // 有開著路口：同名、沒寫路口名稱、或整份只有一個路口名稱 → 加到這裡；其他名稱加到同名路口，沒有就新建
+  const here=o=>d?!nm(o)||nm(o)===cur||names.length===1:!nm(o), at=o=>here(o)?d:liveSite(state.sites.find(s=>(!d||s.id!==d.id)&&String(s.name||"").trim()===nm(o)));
+  const same=(s,o)=>!!s&&fxPlaces(s).some(g=>g.no&&(o.poleAuto?g.auto&&g.mt===cleanMount(o.mount)&&(()=>{ const x=g.loc.find(hasCoord), l=impLL(o.lat,o.lng); return l&&!l.err?!!x&&distM(+x.lat,+x.lng,l.lat,l.lng)<1.5:!!cleanTxt(o.addr,100)&&g.addr===cleanTxt(o.addr,100); })():g.no===cleanTxt(o.no,30)));
+  const dup=rows.filter(o=>same(at(o),o)); fw.imx={rows,bad,dup,here:rows.filter(here),name:cur,sid:d?d.id:null};
+  if(!dup.length) return fwImpGo(0);
+  fwSheet("impdup",fwHd("清單裡有已經建立的位置","impno")+`<p class="hint">這 ${dup.length} 個位置在路口裡已經有了（同編號，或同一點）：</p><ul>${dup.slice(0,8).map(o=>`<li>${esc(nm(o)||cur||"目前路口")}　${esc(o.poleAuto?o.mount:o.no)}</li>`).join("")}${dup.length>8?`<li>…還有 ${dup.length-8} 個</li>`:""}</ul><button type="button" class="fb pri" data-fw="impskip" style="width:100%;margin-top:10px">略過這些，只加新的</button><button type="button" class="fb" data-fw="impadd" style="width:100%;margin-top:8px">全部再加一份</button>`);
+}
+async function fwImpGo(skip){
+  const X=fw.imx; fw.imx=null; if(!X) return; if(state.dirty) await flushSave(); let d=fwSite(); if(X.sid&&(!d||d.id!==X.sid)) return toast("路口已經換了，請重新匯入");
+  if(!d&&X.here.length) d=fwNeedSite(); if(d&&!String(d.name||"").trim()&&X.name) d.name=X.name;
+  const by=new Map(), bad=X.bad.slice(); let n=0, nskip=0;
+  X.rows.forEach(o=>{ if(skip&&X.dup.includes(o)){ nskip++; return; } const nm=cleanTxt(o.site,60), mine=X.here.includes(o); let s=mine?d:by.get(nm)||liveSite(state.sites.find(v=>(!d||v.id!==d.id)&&String(v.name||"").trim()===nm)), fresh=!s; if(fresh) s=normalize({name:nm,surveyDate:today()});
+    const r=fxBuildDevs(s,o); if(r.err){ bad.push(`第 ${o._r} 列${nm?`「${nm}」`:""}：${r.err}`); return; } if(fresh) state.sites.push(s); by.set(mine?"":nm,s); fxSiteInfo(s,o);
+    s.devices=(s.devices||[]).concat(r.devs); r.devs.forEach(x=>{ if(x.type==="cam") syncCamRange(s,x); }); n++; });
+  const L=[...by.values()]; L.forEach(s=>{ fxSiteFromDevs(s); (s.devices||[]).forEach(x=>{ if(x.llFrom!=="import"||!hasCoord(x)) return; const c=cornerFromOffset(offsetM(s,x)); if(c) (s.devices||[]).forEach(v=>{ if(v===x||v.at===x.id||v.cam===x.id) v.corner=c; }); }); s.updatedAt=Date.now(); });
+  try{ if(d&&L.includes(d)) scheduleSave(); await flushSave(); lsSave(); }catch(e){ return toast("手機空間不足，匯入的資料沒有存成功："+(e.message||e),6000); }
+  L.forEach(s=>queueCloud(s.id)); sortSites(); renderList(); toast(n?`已匯入 ${n} 個位置${L.length>1?`，共 ${L.length} 個路口`:""}${nskip?`；略過已有的 ${nskip} 個`:""}`:nskip?"都已經有了，沒有新增":"沒有可以匯入的列",4000);
+  fwAfterImport(L.map(s=>s.id),bad,n,nskip);
+}
+/* 匯入後：位置齊全的路口自動生成圖面；只有地址的開始推估；其他列出來等確認 */
+const fwPend=s=>{ const P=fxPlaces(s), c=f=>P.filter(f).length; return {w:c(g=>g.st==="wait"),e:c(g=>g.st==="est"),s:c(g=>g.sig)}; };
+function fwAfterImport(ids,bad,n,skip){
+  const L=ids.map(id=>liveSite({id})).filter(Boolean), ok=L.filter(s=>{ const p=fwPend(s); return !(p.w+p.e+p.s)&&hasCoord(s); }), R=fw.res={ids,bad:bad||[],n:n||0,skip:skip||0,gen:{}};
+  if(ok.length) setTimeout(()=>fxAutoGenAll(ok,(id,v)=>{ R.gen[id]=v; fwSync(); }),1500); ok.forEach(s=>R.gen[s.id]="run");
+  if(!fw.open){ if(ok.length===L.length) return; fwOpen(false); fw.asked=1; fw.ask=null; }   // 從首頁匯入：有要確認的才開地圖
+  if(!fwSite()&&ids.length) fwJump(ids[0],1); if(ids.length>1) fwResSheet(); else fwListSheet(); if(navigator.onLine!==false) estRun(ids);
+}
+function fwImpMsg(){ const b=fw.res&&fw.res.bad||[]; return b.length?`<div class="fw-warn"><b>${b.length} 列沒有匯入</b><br>${b.slice(0,10).map(esc).join("<br>")}${b.length>10?"<br>…":""}</div>`:""; }
+function fwResSheet(){ const R=fw.res; if(!R) return; const L=R.ids.map(id=>liveSite({id})).filter(Boolean), W=L.flatMap(s=>fxPlaces(s).filter(estAble)), keep=fw.sheet==="res"?$("#fwSheet").scrollTop:0;
+  fwSheet("res",fwHd("匯入結果")+fwImpMsg()+(est.on?fwEstBar([]):W.length?`<button type="button" class="fb" data-fw="est">用地址推估 ${W.length} 處</button>`:"")+`<p class="hint">位置齊全的路口會自動生成圖面。點一下路口，地圖就跳過去。</p><ul>${L.map(s=>{ const p=fwPend(s), g=R.gen[s.id], t=p.w+p.e+p.s; return `<li><span class="t">${esc(s.name||"未命名路口")}<small>${t?[p.w&&`待定位 ${p.w}`,p.e&&`推估 ${p.e}`,p.s&&`號誌桿沒選種類 ${p.s}`].filter(Boolean).join("・"):g==="done"?"圖面已生成":g==="run"?"圖面生成中…":"位置都確認了，打開後按「生成圖面」"}</small></span><i class="fw-tag ${t?"":"ok"}">${t?"要確認":"齊全"}</i><button type="button" class="fb" data-fw="resgo" data-id="${esc(s.id)}">打開</button></li>`; }).join("")||"<li>沒有匯入任何路口</li>"}</ul>`); $("#fwSheet").scrollTop=keep; }
+function fwJump(id,quiet){ const s=state.sites.find(x=>x.id===id); if(!s) return; if(fw.aim) fwAimEnd(); if(!state.draft||state.draft.id!==id) openSite(id); fw.sid=id; fw.ask=null; fw.asked=1; const d=fwSite(); if(hasCoord(d)){ fw.c={lat:+d.lat,lng:+d.lng}; fw.placed=1; fw.follow=false; } fwPins(); fwBar(); fwSide(); fwKick(); if(!quiet) fwListSheet(); }
 function fwDevSheet(id){ const d=fwSite(), x=d&&d.devices.find(v=>v.id===id); if(!x) return;
   fwSheet("dev",fwHd(esc(devLabel(d,x)))+`<p class="hint">${x.old?esc(x.note||"既設"):"新設"}${x.pole?`・${esc(x.pole)}`:""}${hasHdg(x)?`・朝 ${esc(hdgTxt(norm360(x.hdg)))}`:""}${photoIds(x).length?`・照片 ${photoIds(x).length} 張`:""}</p><div class="row"><button type="button" class="fb" data-fw="devaim" data-id="${esc(id)}">${x.ex?"校正位置":"用準星對準"}</button>${x.ex||!hasCoord(x)?"":`<button type="button" class="fb" data-fw="mvgo" data-id="${esc(id)}">在地圖上移動</button>`}${x.type==="cam"?`<button type="button" class="fb" data-fw="devhdg" data-id="${esc(id)}">鏡頭用目前方向</button>`:""}<label class="fb fbtn">拍照<input type="file" accept="image/*" capture="environment" hidden data-fwph="${esc(id)}"></label><button type="button" class="fb" data-fw="devmore" data-id="${esc(id)}">詳細資料</button><button type="button" class="fb dan" data-fw="devdel" data-id="${esc(id)}">刪除</button></div>`); }
 /* 照片先存好再掛上去；方向用按下拍照前的手機朝向 */
@@ -6634,6 +6754,7 @@ function fwChange(e){
     else { const x=d.devices.find(v=>v.id===id); if(x){ d.devices=d.devices.filter(v=>v!==x&&v.cam!==id); d.fwOff.push(x); } } scheduleSave(); fwPins(); fwBar(); return fwListSheet(); }
   if(t.dataset.fwmap!==undefined){ fw.imp.map[t.dataset.fwmap]=+t.value; return fwImpSheet(); }
   const files=t.files?[...t.files]:[]; if(!files.length) return;
+  if(t.dataset.fwf==="fxlist"){ const f=files[0]; t.value=""; return fwImport(f).catch(err=>toast("清單讀取失敗："+(err.message||err),5000)); }
   if(t.dataset.fwf==="xlsx"){ const f=files[0]; t.value=""; return exReadXlsx(f).catch(err=>toast("Excel 讀取失敗："+(err.message||err),5000)); }
   const pics=files.filter(f=>/^image\//.test(f.type)||!f.type).slice(0,10); t.value="";
   if(t.dataset.fwph){ const d=fwSite(), x=d&&d.devices.find(v=>v.id===t.dataset.fwph); if(x) photosTo(d,x,pics,Object.assign(fw.me?{lat:+fw.me.lat.toFixed(6),lng:+fw.me.lng.toFixed(6),acc:fw.me.acc}:{},fw.shotH!=null?{hdg:fw.shotH}:{})).then(r=>{ toast(r.n?`已加入 ${r.n} 張照片`:"照片沒有存成功"); if(fw.sheet==="dev") fwDevSheet(x.id); }); return; }
@@ -6665,11 +6786,19 @@ function fwClick(e){
     exone:()=>{ if(fw.aim||fw.mv) return; const r=exRows().find(x=>x.id===id); if(r) fwExSheet(r); }, expick:()=>{ const r=exRows().find(x=>x.id===id); if(r) fwPick(r,true); fwSheet(null); },
     exaim:()=>{ const r=exRows().find(x=>x.id===id); if(r) fwAim({mode:"ex",id,at:hasCoord(r)?r:null,title:`把準星對準「${r.no||r.addr||TYPES[r.type].name}」的實際位置`}); },
     gray:()=>{ const x=d.devices.find(v=>v.id===id); if(x){ if(x.oldPlain) delete x.oldPlain; else x.oldPlain=1; scheduleSave(); fwListSheet(); } },
-    devaim:()=>{ const x=d.devices.find(v=>v.id===id); if(x) fwAim(x.ex?{mode:"ex",id:x.ex,at:x,title:"把準星對準既有設備的實際位置"}:{mode:"dev",id,at:x,title:`把準星對準「${devLabel(d,x)}」的實際位置`}); },
+    devaim:()=>{ const x=d.devices.find(v=>v.id===id), g=x&&fxPlaces(d).find(v=>v.st&&v.list.includes(x)); if(g) return fwPlAim(g.key); if(x) fwAim(x.ex?{mode:"ex",id:x.ex,at:x,title:"把準星對準既有設備的實際位置"}:{mode:"dev",id,at:x,title:`把準星對準「${devLabel(d,x)}」的實際位置`}); },
     devhdg:()=>{ const x=d.devices.find(v=>v.id===id), h=fwHdg(); if(h==null) return toast("讀不到指南針，請手機畫 8 字校正後再試"); fxAim(d,x,h); scheduleSave(); fwDevSheet(id); toast(`鏡頭方向 ${hdgTxt(h)}`); },
     devmore:()=>{ fwSheet(null); openDevDialog(d.devices.find(v=>v.id===id),{edit:1}); },
     devdel:()=>{ if(!t.dataset.sure){ t.dataset.sure="1"; t.textContent="再按一次刪除"; return; } d.devices=d.devices.filter(v=>v.id!==id&&v.cam!==id); scheduleSave(); fwSheet(null); fwPins(); fwBar(); toast("已刪除"); },
-    gen:()=>{ d.devices=d.devices.filter(x=>!x.old).concat(d.devices.filter(x=>x.old));   /* 新設的主機排第一：圖面以它為中心 */ scheduleSave(); fwClose(); state.fx=null; fxGenerate(d); }, survey:()=>{ fwClose(); openSurveyDlg(); },
+    gen:()=>{ if(!t.dataset.sure&&fxPlaces(d).some(g=>g.st||g.sig)) return fwGenAsk(); d.devices=d.devices.filter(x=>!x.old).concat(d.devices.filter(x=>x.old));   /* 新設的主機排第一：圖面以它為中心 */ scheduleSave(); fwClose(); state.fx=null; fxGenerate(d); }, survey:()=>{ fwClose(); openSurveyDlg(); },
+    find:fwFind, findpick:()=>{ const r=((state.fwFindRes||{}).list||[])[+t.dataset.i]; if(r) fwGoto({lat:+r.lat,lng:+r.lon},`「${r.label}」`); },
+    gaim:()=>fwPlAim(id), gsee:()=>{ const g=fxPlaces(d).find(x=>x.key===id), x=g&&g.loc.find(hasCoord); if(!x) return; fwSheet(null); fw.follow=false; fw.c={lat:+x.lat,lng:+x.lng}; fw.z=Math.max(fw.z,20); fwSide(); fwKick(); toast("推估的位置在畫面中間；按住圖示可以拖到正確位置"); },
+    gok:()=>{ const g=fxPlaces(d).find(x=>x.key===id), x=g&&g.loc.find(hasCoord); if(!x) return; fwPlSet(d,g,{lat:+x.lat,lng:+x.lng},"aim"); scheduleSave(); fwPins(); fwBar(); fwListSheet(); },
+    gedit:()=>openFxGroupDialog(id), gsk:()=>{ const g=fxPlaces(d).find(x=>x.key===id); if(!g) return; fwPlSk(d,g,t.dataset.k); scheduleSave(); fwPins(); fwBar(); fwListSheet(); },
+    tpl:()=>buildFxTemplate().then(b=>offer("設備清單_匯入範本.xlsx",new Blob([b]))).catch(err=>toast("範本產生失敗："+(err.message||err))),
+    impskip:()=>fwImpGo(1), impadd:()=>fwImpGo(0), impno:()=>{ fw.imx=null; fwListSheet(); }, res:fwResSheet, resgo:()=>fwJump(id),
+    est:()=>estRun(fw.sheet==="res"&&fw.res?fw.res.ids:d?[d.id]:[]), eststop:()=>{ est.stop=1; toast("做完這一筆就停"); },
+    autosc:()=>{ delete d.scaleManual; fxAutoScale(d); scheduleSave(); fwListSheet(); toast(`比例尺改回自動：${scaleOf(d)} 公尺`); },
     dl:()=>exDownload(t), demo:exDemo, exsave:()=>exSave(t), exout:()=>exExport().catch(err=>toast("匯出失敗："+(err.message||err))), exmine:()=>exResolve(id,1), extheirs:()=>exResolve(id,0), impok:exImpOk,
     exclr:()=>{ if(!t.dataset.sure){ t.dataset.sure="1"; const n=Object.values(ex.fix).filter(v=>v.up).length; t.textContent=n?`有 ${n} 筆校正還沒存回，再按一次清除`:"再按一次確認清除"; return; } exPut(null,{}).then(()=>{ fwPins(); fwBar(); fwNearSheet(); toast("已清除手機裡的既有設備（圖面上已加入的不受影響）"); }); }
   };
@@ -6683,6 +6812,7 @@ function fwAimDone(){
   if(a.mode==="add"){ const d=fwNeedSite(), fx=fxOf(d); if(!String(fx.mount||"").trim()&&!FX_DEVS.some(([k])=>fxQ(fx,k))) { fx.no=""; fx.place=""; fx.addr=""; } fx.fix=Object.assign({src},p); if(a.ref){ fx.mount=REF_MOUNT[a.ref.k]||"其他桿"; fx.no=cleanTxt(a.ref.no,30); delete fx.noAuto; delete fx.noSrc; delete fx.mountAuto; }
     fwAddSheet(); fxPrefetch(p); const re=()=>{ if(fw.sheet==="add"&&state.fx===fx&&!fwTyping()) fwAddSheet(); }; fxAutoNo(fx).then(re); return fxAutoAddr(fx).then(re); }
   if(a.mode==="dev"){ const d=fwSite(), x=d&&d.devices.find(v=>v.id===a.id); if(x){ fwSetLL(d,x,p,src); scheduleSave(); toast("位置已更新"); } }
+  if(a.mode==="grp"){ const d=fwSite(), g=d&&fxPlaces(d).find(x=>x.key===a.key); fwAimEnd(); if(!g) return; fwPlSet(d,g,p,src); scheduleSave(); fwPins(); fwBar(); toast(`「${fwPlName(g)}」的位置已確認`); if(fxPlaces(d).some(x=>x.st||x.sig)) fwListSheet(); return; }
   if(a.mode==="me") fwCalib(p);
   if(a.mode==="ex") exFix(a.id,p);
   fwAimEnd(); fwPins(); fwBar();
